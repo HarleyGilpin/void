@@ -1,6 +1,6 @@
 [in_aid_of_the_myreque]
-id = 1990 # this and varps works
+id = 1990
 persist = true
 format = "map"
 default = "unstarted"
-values = { unstarted = 0, started = 1 }
+values = { unstarted = 0, started = 20, completed = 430 }
