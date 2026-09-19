@@ -50,9 +50,12 @@ object ActivitySelectors {
         if (!Settings["bots.ai.enabled", false]) {
             return RandomActivitySelector()
         }
-        val key = System.getenv("TYPESAFE_API_KEY")
+        val key = JevKey.find(Settings["bots.ai.keyFile", "~/.config/typesafe/env"])
         if (key.isNullOrBlank()) {
-            logger.warn { "bots.ai.enabled is set but TYPESAFE_API_KEY is not; using random activity selection." }
+            logger.warn {
+                "bots.ai.enabled is set but no api key was found in TYPESAFE_API_KEY or bots.ai.keyFile; " +
+                    "using random activity selection."
+            }
             return RandomActivitySelector()
         }
         // Bots matter more than this does: a bad config file degrades selection rather than

@@ -42,9 +42,25 @@ object BotAiLog {
         val alternatives: List<Pair<String, Double>>,
     ) {
         override fun toString(): String {
-            val runners = alternatives.drop(1).take(2).joinToString(", ") { "${it.first} ${percent(it.second)}" }
             val from = if (previous.isEmpty()) "idle" else previous
-            return "$bot ($archetype) $from -> $chosen ${percent(confidence)}" + if (runners.isEmpty()) "" else " over $runners"
+            val chance = alternatives.firstOrNull { it.first == chosen }?.second ?: 0.0
+            val top = alternatives.firstOrNull()
+            // Choices are sampled rather than taken at the maximum, so the chosen option often
+            // isn't the top one. Say so, and name what the model actually preferred.
+            val preferred = if (top != null && top.first != chosen) " (sampled; top ${top.first} ${percent(top.second)})" else ""
+            val others = alternatives.asSequence()
+                .filter { it.first != chosen && it.first != top?.first }
+                .take(2)
+                .joinToString(", ") { "${it.first} ${percent(it.second)}" }
+            return buildString {
+                append("$bot ($archetype) $from -> $chosen ${percent(chance)}")
+                append(preferred)
+                if (others.isNotEmpty()) {
+                    append(" over ").append(others)
+                }
+                // Concentration of the distribution, not the likelihood of the chosen option.
+                append(" conf ").append(percent(confidence))
+            }
         }
     }
 
