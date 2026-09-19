@@ -92,7 +92,7 @@ class BotChatReplies(
             BotAiLog.chatSkipped(speaker.accountName, text, "no_bot_free_nearby")
             return
         }
-        val candidates = candidates(responses)
+        val candidates = candidates(responses, bot)
         if (candidates.isEmpty()) {
             BotAiLog.chatSkipped(speaker.accountName, text, "no_candidates")
             return
@@ -102,18 +102,27 @@ class BotChatReplies(
         request(speaker, bot, text, candidates, responses != null)
     }
 
-    private fun candidates(responses: IntArray?): Map<Int, String> {
+    private fun candidates(responses: IntArray?, bot: Player): Map<Int, ReplyOption> {
         val ids = if (responses != null && responses.isNotEmpty()) responses.toList() else pool.ids.toList()
-        val candidates = LinkedHashMap<Int, String>()
+        val produces = produces(bot)
+        val candidates = LinkedHashMap<Int, ReplyOption>()
         for (id in ids.take(settings.chatMaxCandidates)) {
-            val text = pool.text(id) ?: ChatReplyPool.render(phrase(id) ?: continue)
-            if (text.isBlank()) {
+            val definition = phrase(id)
+            // A phrase whose blank cannot be filled is not offered at all, so the model never picks
+            // something the bot is unable to say.
+            val option = if (definition == null) pool.text(id)?.let { ReplyOption(id, it) } else ReplyOption.of(definition, produces)
+            if (option == null || option.text.isBlank()) {
                 continue
             }
-            candidates[id] = text
+            candidates[id] = option
         }
         return candidates
     }
+
+    /** What the bot's current activity yields, e.g. "item:raw_shrimp", used to fill in a phrase. */
+    private fun produces(bot: Player): Set<String> = bot.bot.frames.firstOrNull()?.behaviour?.produces
+        ?: bot.bot.previous?.produces
+        ?: emptySet()
 
     private var phrases: ((Int) -> QuickChatPhraseDefinition?)? = null
 
@@ -156,11 +165,11 @@ class BotChatReplies(
         return now - last < ticks
     }
 
-    private fun request(speaker: Player, bot: Player, heard: String, candidates: Map<Int, String>, quickChat: Boolean) {
+    private fun request(speaker: Player, bot: Player, heard: String, candidates: Map<Int, ReplyOption>, quickChat: Boolean) {
         val criteria = LinkedHashMap<String, String>(candidates.size + 1)
         criteria[SILENCE] = "stay quiet and carry on with what they were doing"
-        for ((id, text) in candidates) {
-            criteria[id.toString()] = text
+        for ((id, option) in candidates) {
+            criteria[id.toString()] = option.text
         }
         val state = state(speaker, bot, heard, quickChat)
         val request = JevRequest(bot.accountName, settings.model, state, questions(criteria))
@@ -237,7 +246,7 @@ class BotChatReplies(
      * safe from any thread; the game thread drains it next tick and fills the phrase's parameters
      * from the bot's stats at that point.
      */
-    private fun reply(bot: Player, response: JevResponse, candidates: Map<Int, String>, heard: String) {
+    private fun reply(bot: Player, response: JevResponse, candidates: Map<Int, ReplyOption>, heard: String) {
         val answers = response.answers
         val reply = answers["reply"]
         val respond = answers["respond"]?.noul ?: 0.0
@@ -252,17 +261,19 @@ class BotChatReplies(
             else -> null
         }
         val id = if (silent == null) choice?.toIntOrNull() else null
-        val delay = if (id == null) 0 else delay(candidates[id].orEmpty(), response.latencyMs)
+        val option = if (id == null) null else candidates[id]
+        val delay = if (option == null) 0 else delay(option.text, response.latencyMs)
         BotAiLog.chat(bot.accountName, heard, choice ?: "", probability, respond, candidates.size, silent, delay, response)
-        if (id == null) {
+        if (option == null) {
             pending.remove(bot.accountName)
             return
         }
-        // Empty data: generateData fills the phrase's slots from the bot's own stats on the game
-        // thread, so a level in a reply is the real one at the moment it is said.
+        // Data is empty for most phrases, so generateData fills their slots from the bot's own
+        // stats on the game thread and a level in a reply is the real one when it is said. Phrases
+        // naming what the bot is gathering carry their value, since generateData cannot fill those.
         val send = Runnable {
             try {
-                if (!bot.instructions.trySend(QuickChatPublic(0, id, byteArrayOf())).isSuccess) {
+                if (!bot.instructions.trySend(QuickChatPublic(0, option.id, option.data)).isSuccess) {
                     logger.debug { "Dropped a chat reply for '${bot.accountName}'; its instruction channel was unavailable." }
                 }
             } finally {
