@@ -31,6 +31,13 @@ object BotAiLog {
     /** The last decisions, newest last, for the in-game command. */
     fun recent(): List<Decision> = recent.toList()
 
+    /**
+     * @param alternatives the options actually available when the choice was made, ranked and
+     * renormalised. Not the model's full distribution: activities at capacity or otherwise blocked
+     * are filtered out before sampling, so ranking against the raw plan reports a winner that was
+     * never on the table.
+     * @param modelTop the option the model preferred, whether or not it was still available.
+     */
     class Decision(
         val tick: Int,
         val bot: String,
@@ -40,6 +47,9 @@ object BotAiLog {
         val confidence: Double,
         val stickTicks: Int,
         val alternatives: List<Pair<String, Double>>,
+        val modelTop: String = "",
+        val modelTopProbability: Double = 0.0,
+        val modelTopAvailable: Boolean = true,
     ) {
         override fun toString(): String {
             val from = if (previous.isEmpty()) "idle" else previous
@@ -48,6 +58,9 @@ object BotAiLog {
             // Choices are sampled rather than taken at the maximum, so the chosen option often
             // isn't the top one. Say so, and name what the model actually preferred.
             val preferred = if (top != null && top.first != chosen) " (sampled; top ${top.first} ${percent(top.second)})" else ""
+            // The single most useful thing to see: the model's favourite wasn't selectable, so the
+            // choice came from whatever was left.
+            val unavailable = if (!modelTopAvailable && modelTop.isNotEmpty()) " [wanted $modelTop ${percent(modelTopProbability)}, unavailable]" else ""
             val others = alternatives.asSequence()
                 .filter { it.first != chosen && it.first != top?.first }
                 .take(2)
@@ -55,6 +68,7 @@ object BotAiLog {
             return buildString {
                 append("$bot ($archetype) $from -> $chosen ${percent(chance)}")
                 append(preferred)
+                append(unavailable)
                 if (others.isNotEmpty()) {
                     append(" over ").append(others)
                 }
@@ -64,19 +78,43 @@ object BotAiLog {
         }
     }
 
+    /**
+     * @param available what could actually be chosen, id to renormalised probability, ranked
+     * highest first. Filtering happens after the model answers, so this is usually a subset of the
+     * plan and is the only set the sampler ever saw.
+     */
     fun decision(
         bot: String,
         archetype: String,
         previous: String,
         chosen: String,
         plan: BotPlan,
+        available: List<Pair<String, Double>>,
         candidates: Int,
     ) {
         if (!enabled) {
             return
         }
-        val ranked = plan.weights.entries.sortedByDescending { it.value }.map { it.key to it.value }
-        val decision = Decision(GameLoop.tick, bot, archetype, previous, chosen, plan.confidence, plan.stickTicks, ranked)
+        val wanted = plan.weights.entries.maxByOrNull { it.value }
+        val modelTop = wanted?.key ?: ""
+        val modelTopAvailable = available.any { it.first == modelTop }
+        // How much of the model's opinion survived filtering. A low number means the request was
+        // largely wasted: it spent its mass on activities that were full or blocked by the time
+        // the plan was used.
+        val survived = available.sumOf { plan.weights[it.first] ?: 0.0 }
+        val decision = Decision(
+            tick = GameLoop.tick,
+            bot = bot,
+            archetype = archetype,
+            previous = previous,
+            chosen = chosen,
+            confidence = plan.confidence,
+            stickTicks = plan.stickTicks,
+            alternatives = available,
+            modelTop = modelTop,
+            modelTopProbability = wanted?.value ?: 0.0,
+            modelTopAvailable = modelTopAvailable,
+        )
         remember(decision)
         if (echo) {
             logger.info { decision.toString() }
@@ -90,17 +128,25 @@ object BotAiLog {
                 "archetype" to archetype,
                 "previous" to previous,
                 "chosen" to chosen,
-                "chosen_probability" to (plan.weights[chosen] ?: 0.0),
-                "top_choice" to (ranked.firstOrNull()?.first ?: ""),
-                // Sampling from the distribution instead of taking its maximum is the whole point,
-                // so whether the two agree is worth being able to count.
-                "sampled_top" to (ranked.firstOrNull()?.first == chosen),
+                // Within the available set, which is what the sampler drew from.
+                "chosen_probability" to (available.firstOrNull { it.first == chosen }?.second ?: 0.0),
+                "chosen_model_probability" to (plan.weights[chosen] ?: 0.0),
+                "top_choice" to (available.firstOrNull()?.first ?: ""),
+                // Sampling instead of taking the maximum is the point, so whether the two agree is
+                // worth counting. Measured against the available set, never the raw plan.
+                "sampled_top" to (available.firstOrNull()?.first == chosen),
+                "model_top" to modelTop,
+                "model_top_probability" to (wanted?.value ?: 0.0),
+                "model_top_available" to modelTopAvailable,
+                "available_mass" to survived,
+                "available_count" to available.size,
+                "plan_age_ticks" to (GameLoop.tick - plan.tick),
                 "confidence" to plan.confidence,
                 "stick_ticks" to plan.stickTicks,
                 "bank_first" to plan.bankFirst,
                 "leaving_area" to plan.leavingArea,
                 "candidates" to candidates,
-                "considered" to ranked.take(ALTERNATIVES).map { linkedMapOf("id" to it.first, "p" to it.second) },
+                "considered" to available.take(ALTERNATIVES).map { linkedMapOf("id" to it.first, "p" to it.second) },
                 "latency_ms" to plan.latencyMs,
                 "input_tokens" to plan.inputTokens,
             ),

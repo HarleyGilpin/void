@@ -92,6 +92,9 @@ class JevActivitySelector(
             previous = memory?.lastActivity ?: "",
             chosen = activity.id,
             plan = plan,
+            // The sampler only ever saw these, renormalised. Reporting against the raw plan names
+            // a winner that may have been filtered out before the draw.
+            available = weights.map { it.first.id to it.second / total }.sortedByDescending { it.second },
             candidates = candidates.size,
         )
         return activity

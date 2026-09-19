@@ -12,6 +12,9 @@ class BotAiLogDecisionTest {
         alternatives: List<Pair<String, Double>>,
         confidence: Double = 0.89,
         previous: String = "varrock_copper_mining",
+        modelTop: String = "",
+        modelTopProbability: Double = 0.0,
+        modelTopAvailable: Boolean = true,
     ) = BotAiLog.Decision(
         tick = 100,
         bot = "BrightDim",
@@ -21,6 +24,9 @@ class BotAiLogDecisionTest {
         confidence = confidence,
         stickTicks = 300,
         alternatives = alternatives,
+        modelTop = modelTop,
+        modelTopProbability = modelTopProbability,
+        modelTopAvailable = modelTopAvailable,
     )
 
     private val ranked = listOf(
@@ -70,6 +76,36 @@ class BotAiLogDecisionTest {
         val line = decision("varrock_tin_mining", ranked).toString()
 
         assertTrue(line.contains("over lumbridge_tin_mining 1%"), line)
+    }
+
+    @Test
+    fun `An unavailable model favourite is called out`() {
+        // The case that made the metric misleading: the model wanted a capacity limited activity
+        // that was full by the time the plan was used, so the draw came from what was left.
+        val line = decision(
+            chosen = "lumbridge_net_fishing",
+            alternatives = listOf("lumbridge_net_fishing" to 0.24, "lumbridge_crayfish" to 0.10),
+            modelTop = "magic_tutor",
+            modelTopProbability = 0.93,
+            modelTopAvailable = false,
+        ).toString()
+
+        assertTrue(line.contains("[wanted magic_tutor 93%, unavailable]"), line)
+        assertTrue(line.contains("-> lumbridge_net_fishing 24%"), line)
+        assertFalse(line.contains("sampled; top magic_tutor"), line)
+    }
+
+    @Test
+    fun `An available model favourite is not called out`() {
+        val line = decision(
+            chosen = "varrock_copper_mining",
+            alternatives = ranked,
+            modelTop = "varrock_copper_mining",
+            modelTopProbability = 0.89,
+            modelTopAvailable = true,
+        ).toString()
+
+        assertFalse(line.contains("wanted"), line)
     }
 
     @Test
