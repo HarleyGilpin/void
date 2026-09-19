@@ -18,7 +18,7 @@ class JevSettings(
     val areaWeight: Double = 0.6,
     // Bots replying to nearby chat.
     val chatEnabled: Boolean = Settings["bots.ai.chat.enabled", false],
-    val chatMaxCandidates: Int = Settings["bots.ai.chat.maxCandidates", 45],
+    val chatMaxCandidates: Int = Settings["bots.ai.chat.maxCandidates", 120],
     val chatMaxLength: Int = Settings["bots.ai.chat.maxLength", 120],
     // A flood guard only; zero disables it. Bots being busy is what paces replies.
     val chatSpeakerCooldownTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.speakerCooldownSeconds", 1]),

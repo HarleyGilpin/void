@@ -35,6 +35,7 @@ class BotChatReplies(
     private val logger = InlineLogger("BotChatReplies")
 
     private val speakerCooldown = HashMap<String, Int>()
+    private val truncated = HashSet<Int>()
 
     /**
      * Bots with a reply in flight or waiting to be said.
@@ -104,6 +105,11 @@ class BotChatReplies(
 
     private fun candidates(responses: IntArray?, bot: Player): Map<Int, ReplyOption> {
         val ids = if (responses != null && responses.isNotEmpty()) responses.toList() else pool.ids.toList()
+        if (ids.size > settings.chatMaxCandidates && truncated.add(ids.size)) {
+            // Silent truncation would quietly remove whole groups of replies from the end of the
+            // pool, which looks like the model refusing to use them.
+            logger.warn { "Offering only ${settings.chatMaxCandidates} of ${ids.size} replies; raise bots.ai.chat.maxCandidates." }
+        }
         val produces = produces(bot)
         val candidates = LinkedHashMap<Int, ReplyOption>()
         for (id in ids.take(settings.chatMaxCandidates)) {
