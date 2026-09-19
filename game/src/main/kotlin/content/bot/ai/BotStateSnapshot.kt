@@ -127,6 +127,19 @@ object BotStateSnapshot {
         else -> "master"
     }
 
+    /**
+     * Combat level runs from three to a hundred and thirty eight, so it cannot reuse the skill
+     * bands. Boundaries follow how players actually talk about each other.
+     */
+    internal fun combat(level: Int): String = when {
+        level < 20 -> "brand new"
+        level < 45 -> "low level"
+        level < 75 -> "mid level"
+        level < 100 -> "high level"
+        level < 126 -> "very high level"
+        else -> "maxed"
+    }
+
     internal fun space(player: Player): String = when (player.inventory.spaces) {
         player.inventory.size -> "empty"
         0 -> "full"

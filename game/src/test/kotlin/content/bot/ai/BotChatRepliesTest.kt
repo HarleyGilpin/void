@@ -2,11 +2,13 @@ package content.bot.ai
 
 import content.bot.Bot
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.skill.level.PlayerLevels
 import world.gregs.voidps.network.client.Instruction
 import world.gregs.voidps.network.client.instruction.QuickChatPublic
 import world.gregs.voidps.type.Tile
@@ -26,7 +28,10 @@ class BotChatRepliesTest {
     // Player equality is by index, so distinct indices are required or every player is "the speaker".
     private var index = 0
 
-    private fun player(name: String, x: Int = 0): Player = Player(index = ++index, accountName = name, tile = Tile(x, 0))
+    private fun player(name: String, x: Int = 0): Player = Player(index = ++index, accountName = name, tile = Tile(x, 0)).also {
+        it.experience.player = it
+        it.levels.link(it, PlayerLevels(it.experience))
+    }
 
     /** Zero wait, so tests that assert on the channel don't race the scheduler. */
     private val instant = JevSettings(chatEnabled = true, chatMaxCandidates = 45, chatDelayBaseMs = 0, chatDelayPerCharMs = 0, chatDelayMaxMs = 0)
@@ -57,6 +62,93 @@ class BotChatRepliesTest {
         speaker = player("Human")
         bot = player("Botty", x = 2)
         bot["bot"] = Bot(bot)
+    }
+
+    @Test
+    fun `A bot called by name answers even when another is nearer`() {
+        val far = player("Apollo", x = 12).also { it["bot"] = Bot(it) }
+
+        replies().heard(speaker, "Apollo hi", listOf(bot, far))
+
+        assertEquals("Apollo", client.requests.single().bot)
+    }
+
+    @Test
+    fun `Naming is case insensitive`() {
+        val far = player("Apollo", x = 12).also { it["bot"] = Bot(it) }
+
+        replies().heard(speaker, "hey APOLLO you there", listOf(bot, far))
+
+        assertEquals("Apollo", client.requests.single().bot)
+    }
+
+    @Test
+    fun `A name only matches a whole word`() {
+        // "Chaos" must not be picked out of "chaotic".
+        val far = player("Chaos", x = 12).also { it["bot"] = Bot(it) }
+
+        replies().heard(speaker, "that was chaotic", listOf(bot, far))
+
+        assertEquals("Botty", client.requests.single().bot)
+    }
+
+    @Test
+    fun `Nobody answers for a named bot that is busy`() {
+        val far = player("Apollo", x = 12).also { it["bot"] = Bot(it) }
+        val replies = replies()
+        replies.heard(speaker, "Apollo hi", listOf(bot, far))
+        val second = player("Human2", x = 1)
+
+        replies.heard(second, "Apollo hello", listOf(bot, far))
+
+        assertEquals(1, client.requests.size)
+        assertEquals("Apollo", client.requests.single().bot)
+    }
+
+    @Test
+    fun `With no name the nearest bot still answers`() {
+        val far = player("Apollo", x = 12).also { it["bot"] = Bot(it) }
+
+        replies().heard(speaker, "anyone about?", listOf(bot, far))
+
+        assertEquals("Botty", client.requests.single().bot)
+    }
+
+    @Test
+    fun `The bot knows its own name, level and what it is doing`() {
+        replies().heard(speaker, "hi there", listOf(bot))
+
+        val state = client.requests.single().state
+        assertEquals("Botty", state["your_name"])
+        assertEquals("Human", state["said_by"])
+        assertTrue(state.containsKey("your_combat_level"), state.keys.toString())
+        assertTrue(state.containsKey("your_levels"), state.keys.toString())
+    }
+
+    @Test
+    fun `Levels are words, never numbers`() {
+        // Numbers are the model's documented weak point, and the reply phrases fill in real values
+        // themselves at send time. Names are exempt: they legitimately contain digits.
+        replies().heard(speaker, "hi there", listOf(bot))
+
+        val state = client.requests.single().state
+        val derived = buildString {
+            append(state["your_combat_level"])
+            append(state["your_levels"])
+            append(state["you_are_busy_with"] ?: "")
+        }
+        assertFalse(derived.any { it.isDigit() }, derived)
+    }
+
+    @Test
+    fun `Only combat is described when levels are switched off`() {
+        val settings = JevSettings(chatEnabled = true, chatMaxCandidates = 45, chatLevels = "combat")
+
+        replies(settings).heard(speaker, "hi there", listOf(bot))
+
+        val state = client.requests.single().state
+        assertTrue(state.containsKey("your_combat_level"))
+        assertFalse(state.containsKey("your_levels"), state.keys.toString())
     }
 
     @Test

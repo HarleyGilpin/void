@@ -7,6 +7,9 @@ import content.entity.combat.inCombat
 import world.gregs.voidps.cache.definition.data.QuickChatPhraseDefinition
 import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.combatLevel
+import world.gregs.voidps.engine.entity.character.player.name
+import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.network.client.instruction.QuickChatPublic
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -54,6 +57,16 @@ class BotChatReplies(
      * Null for a typed message, where the curated pool is offered instead.
      */
     fun heard(speaker: Player, heard: String, nearby: List<Player>, responses: IntArray? = null) {
+        // Called inline from the chat handlers, so anything thrown here would stop the player's own
+        // message reaching the people around them. Replies are a nicety; delivery is not.
+        try {
+            consider(speaker, heard, nearby, responses)
+        } catch (exception: Exception) {
+            logger.warn(exception) { "Unable to consider a reply for '${speaker.accountName}'." }
+        }
+    }
+
+    private fun consider(speaker: Player, heard: String, nearby: List<Player>, responses: IntArray?) {
         if (!settings.chatEnabled || speaker.isBot) {
             // Bots never answer bots; two of them would talk until the rate limiter stopped them.
             return
@@ -67,7 +80,14 @@ class BotChatReplies(
             BotAiLog.chatSkipped(speaker.accountName, text, "speaker_throttled")
             return
         }
-        val bot = nearest(speaker, nearby)
+        val named = named(text, nearby, speaker)
+        if (named != null && !available(named)) {
+            // Somebody was called by name and cannot answer. Letting a different bot reply to a
+            // message addressed to someone else is worse than nobody replying.
+            BotAiLog.chatSkipped(speaker.accountName, text, "named_bot_busy")
+            return
+        }
+        val bot = named ?: nearest(speaker, nearby)
         if (bot == null) {
             BotAiLog.chatSkipped(speaker.accountName, text, "no_bot_free_nearby")
             return
@@ -108,9 +128,25 @@ class BotChatReplies(
     private fun nearest(speaker: Player, nearby: List<Player>): Player? = nearby
         .asSequence()
         .filter { it.isBot && it != speaker }
-        .filter { !pending.contains(it.accountName) }
-        .filter { it.bot.pinned == null && !it.inCombat }
+        .filter { available(it) }
         .minByOrNull { it.tile.distanceTo(speaker.tile) }
+
+    private fun available(bot: Player): Boolean = !pending.contains(bot.accountName) && bot.bot.pinned == null && !bot.inCombat
+
+    /**
+     * The bot a message names, if any.
+     *
+     * Knowing its own name is not enough by itself: the nearest bot would still be the one asked,
+     * would correctly decide the message was not for it, and the bot actually addressed would never
+     * get a turn.
+     */
+    private fun named(heard: String, nearby: List<Player>, speaker: Player): Player? {
+        val words = heard.split(*SEPARATORS).filter { it.isNotEmpty() }.map { it.lowercase() }
+        if (words.isEmpty()) {
+            return null
+        }
+        return nearby.firstOrNull { it.isBot && it != speaker && words.contains(it.name.lowercase()) }
+    }
 
     private fun onCooldown(cooldowns: MutableMap<String, Int>, key: String, now: Int, ticks: Int): Boolean {
         if (ticks <= 0) {
@@ -137,18 +173,51 @@ class BotChatReplies(
      * awkwardly worded message can achieve is an odd canned reply.
      */
     private fun state(speaker: Player, bot: Player, heard: String, quickChat: Boolean): Map<String, Any> {
-        val activity = bot.bot.previous?.id ?: ""
+        val activity = activity(bot)
         val fields = LinkedHashMap<String, Any>()
         // Second person throughout. Describing the bot as a third party made the model judge
         // whether someone else should answer, and it consistently decided they should not.
         fields["situation"] = "You are playing RuneScape. Another player is standing right next to you and said this where you could hear it."
-        fields["said_by"] = speaker.accountName
+        fields["your_name"] = bot.name
+        fields["said_by"] = speaker.name
         fields["heard"] = heard
         fields["how_they_said_it"] = if (quickChat) "picked it from the quick chat menu" else "typed it out"
         if (activity.isNotEmpty()) {
             fields["you_are_busy_with"] = descriptions.text(activity)
         }
+        fields["your_combat_level"] = BotStateSnapshot.combat(bot.combatLevel)
+        val levels = levels(bot, activity)
+        if (levels.isNotEmpty()) {
+            fields["your_levels"] = levels
+        }
         return fields
+    }
+
+    /**
+     * What the bot is doing now.
+     *
+     * The root frame rather than [content.bot.Bot.previous], which is the last activity it was
+     * *assigned* and outlives the activity itself. Asked what it is training, a bot should answer
+     * from what it is actually doing.
+     */
+    private fun activity(bot: Player): String {
+        val memory = bot.bot
+        return memory.frames.firstOrNull()?.behaviour?.id ?: memory.previous?.id ?: ""
+    }
+
+    /**
+     * Levels as words.
+     *
+     * The model is documented as unreliable with numbers and never needs one here: a reply like
+     * "My Attack level is <" has its value filled in by generateData at the moment it is said.
+     */
+    private fun levels(bot: Player, activity: String): Map<String, String> {
+        val skills = when (settings.chatLevels) {
+            "combat" -> return emptyMap()
+            "relevant" -> Skill.all.filter { it.name.equals(descriptions.skill(activity), ignoreCase = true) }
+            else -> Skill.all.toList()
+        }
+        return skills.associate { it.name.lowercase() to BotStateSnapshot.level(bot.levels.getMax(it)) }
     }
 
     /**
@@ -228,6 +297,7 @@ class BotChatReplies(
         .take(settings.chatMaxLength)
 
     private companion object {
+        val SEPARATORS = charArrayOf(' ', ',', '.', '!', '?', ':', ';', '\'', '"')
         const val SILENCE = "say_nothing"
         const val REPLY = "Pick what you would say back to this. Choose staying quiet only when the message " +
             "was clearly meant for somebody else, or when none of the replies make sense as a response."

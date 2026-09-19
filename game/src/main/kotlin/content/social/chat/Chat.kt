@@ -85,11 +85,12 @@ class Chat(
                         }
                     } else {
                         val nearby = Players.filter { it.tile.within(player.tile, VIEW_RADIUS) && !it.ignores(player) }
-                        // Before delivery, so a bot's answer queues behind the message it answers.
-                        replies.heard(player, text, nearby)
                         nearby.forEach {
                             it.client?.publicChat(player.index, effects, player.rights.ordinal, compressed)
                         }
+                        // After delivery: replies are held back for a moment anyway, and this way
+                        // they can never come between a player and the people they are talking to.
+                        replies.heard(player, text, nearby)
                     }
                 }
                 "clan" -> {
