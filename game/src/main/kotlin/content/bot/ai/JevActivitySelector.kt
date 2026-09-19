@@ -32,6 +32,9 @@ class JevActivitySelector(
     private val weights = ArrayList<Pair<BotActivity, Double>>(64)
 
     override fun tick() {
+        if (GameLoop.tick % FLUSH_TICKS == 0) {
+            BotAiLog.save()
+        }
         while (true) {
             val (name, plan) = arrivals.poll() ?: return
             val memory = plans[name] ?: continue
@@ -81,7 +84,16 @@ class JevActivitySelector(
             return null
         }
         val activity = weightedSample(weights) ?: return null
-        AuditLog.event(bot, "ai_plan", plan.id, activity.id, bucket(plan.confidence), plan.stickTicks, bucket(plan.bankFirst), candidates.size)
+        AuditLog.event(bot, "ai_plan", plan.id, activity.id, bucket(plan.confidence), plan.stickTicks, likelihood(plan.bankFirst), candidates.size)
+        val memory = plans[bot.player.accountName]
+        BotAiLog.decision(
+            bot = bot.player.accountName,
+            archetype = memory?.archetype?.id ?: "",
+            previous = memory?.lastActivity ?: "",
+            chosen = activity.id,
+            plan = plan,
+            candidates = candidates.size,
+        )
         return activity
     }
 
@@ -106,6 +118,7 @@ class JevActivitySelector(
 
     private fun fallback(bot: Bot, candidates: List<BotActivity>, previous: BotActivity?, reason: String): BotActivity? {
         AuditLog.event(bot, "ai_fallback", reason, candidates.size)
+        BotAiLog.fallback(bot.player.accountName, reason, candidates.size)
         return previous ?: candidates.randomOrNull(random)
     }
 
@@ -151,7 +164,7 @@ class JevActivitySelector(
             return
         }
         val request = JevRequest(name, settings.model, state, questions(criteria))
-        client.request(request) { answers -> arrivals.add(name to plan(answers, criteria.keys, tick)) }
+        client.request(request) { response -> arrivals.add(name to plan(response, criteria.keys, tick)) }
     }
 
     /** Only the skills some offered activity actually gates on; unrelated state distracts the model. */
@@ -174,7 +187,8 @@ class JevActivitySelector(
         "leaving_area" to Question.Noul(LEAVING),
     )
 
-    private fun plan(answers: JevAnswers, offered: Set<String>, tick: Int): BotPlan {
+    private fun plan(response: JevResponse, offered: Set<String>, tick: Int): BotPlan {
+        val answers = response.answers
         val activity = answers["activity"]
         val weights = LinkedHashMap<String, Double>()
         for ((id, weight) in activity?.probabilities.orEmpty()) {
@@ -197,6 +211,8 @@ class JevActivitySelector(
             bankFirst = answers["bank_first"]?.noul ?: 0.5,
             confidence = activity?.confidence ?: 0.0,
             tick = tick,
+            latencyMs = response.latencyMs,
+            inputTokens = answers.inputTokens,
         )
     }
 
@@ -219,15 +235,32 @@ class JevActivitySelector(
         return weightedSample(archetypes.map { it to it.weight }) ?: archetypes.first()
     }
 
-    private fun bucket(probability: Double): String = when {
-        probability >= 0.9 -> "high"
-        probability >= 0.6 -> "medium"
-        probability > 0.0 -> "low"
+    /** How concentrated a choice or score distribution was. Not a correctness estimate. */
+    private fun bucket(confidence: Double): String = when {
+        confidence >= 0.9 -> "high"
+        confidence >= 0.6 -> "medium"
+        confidence > 0.0 -> "low"
         else -> "none"
+    }
+
+    /**
+     * How a yes/no answer leaned. Distinct from [bucket]: a yes/no probability near a half means
+     * yes and no are equally likely, not that the answer was moderate, and such answers carry no
+     * confidence of their own.
+     */
+    private fun likelihood(probability: Double): String = when {
+        probability >= 0.8 -> "likely"
+        probability >= 0.6 -> "leaning_yes"
+        probability > 0.4 -> "even"
+        probability > 0.2 -> "leaning_no"
+        else -> "unlikely"
     }
 
     private companion object {
         const val NEVER = BotAiMemory.NEVER
+
+        /** Roughly every thirty seconds, matching the audit log's own cadence. */
+        const val FLUSH_TICKS = 50
         const val ACTIVITY = "This is a RuneScape player deciding what to do next. Pick what this particular player, " +
             "with this history and personality, would most plausibly do now. Prefer choices that follow on from what " +
             "they were just doing, that are near where they already are, and that match their personality."

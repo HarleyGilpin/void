@@ -3,19 +3,19 @@ package content.bot.ai
 /** Records requests and replies only when told to, so tests control exactly when a plan arrives. */
 class FakeJevClient : JevClient {
     val requests = mutableListOf<JevRequest>()
-    private val pending = mutableListOf<Pair<JevRequest, (JevAnswers) -> Unit>>()
+    private val pending = mutableListOf<Pair<JevRequest, (JevResponse) -> Unit>>()
 
-    override fun request(request: JevRequest, onResult: (JevAnswers) -> Unit) {
+    override fun request(request: JevRequest, onResult: (JevResponse) -> Unit) {
         requests.add(request)
         pending.add(request to onResult)
     }
 
     /** Deliver [answers] for every outstanding request, as the http client would from an IO thread. */
-    fun respond(answers: JevAnswers) {
+    fun respond(answers: JevAnswers, latencyMs: Long = 120) {
         val outstanding = pending.toList()
         pending.clear()
         for ((_, onResult) in outstanding) {
-            onResult(answers)
+            onResult(JevResponse(answers, latencyMs))
         }
     }
 

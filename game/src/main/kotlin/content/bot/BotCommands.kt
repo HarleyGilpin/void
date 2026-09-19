@@ -3,6 +3,7 @@
 package content.bot
 
 import com.github.michaelbull.logging.InlineLogger
+import content.bot.ai.BotAiLog
 import content.bot.behaviour.action.BotSwitchLoadout
 import content.bot.behaviour.condition.BotEquipmentSetup
 import content.bot.behaviour.condition.BotInventorySetup
@@ -186,6 +187,46 @@ class BotCommands(
         adminCommand("bot_info", stringArg("name", optional = true, desc = "Filter by bot name", autofill = accountDefinitions.displayNames.keys), desc = "Print bot info", handler = ::info)
         adminCommand("combatbots", stringArg("arena", autofill = { contexts.flatMap { it.arenaKeys() }.toSet() }), intArg("count", optional = true), desc = "Spawn combat bots for a named arena", handler = ::combatBots)
         adminCommand("bot_stress", intArg("ticks", optional = true), intArg("warmup", optional = true), desc = "Measure BotManager perf for N ticks (default 500); optional warmup ticks delay measurement.", handler = ::botStress)
+        adminCommand("bot_ai", stringArg("mode", optional = true, autofill = setOf("on", "off", "echo", "quiet")), desc = "Show recent bot activity model decisions, or toggle logging with on/off/echo/quiet.", handler = ::botAi)
+    }
+
+    @Suppress("UNUSED_PARAMETER")
+    fun botAi(player: Player, args: List<String>) {
+        when (args.getOrNull(0)?.lowercase()) {
+            "on" -> {
+                BotAiLog.enabled = true
+                player.message("bot_ai: decision logging on.", ChatType.Console)
+                return
+            }
+            "off" -> {
+                BotAiLog.enabled = false
+                player.message("bot_ai: decision logging off.", ChatType.Console)
+                return
+            }
+            "echo" -> {
+                BotAiLog.echo = true
+                player.message("bot_ai: echoing decisions to the server log.", ChatType.Console)
+                return
+            }
+            "quiet" -> {
+                BotAiLog.echo = false
+                player.message("bot_ai: no longer echoing decisions.", ChatType.Console)
+                return
+            }
+        }
+        if (!BotAiLog.enabled) {
+            player.message("bot_ai: decision logging is off; use '::bot_ai on'.", ChatType.Console)
+            return
+        }
+        val decisions = BotAiLog.recent()
+        if (decisions.isEmpty()) {
+            player.message("bot_ai: no decisions recorded yet.", ChatType.Console)
+            return
+        }
+        player.message("bot_ai: last ${decisions.size} decisions", ChatType.Console)
+        for (decision in decisions) {
+            player.message("  [${decision.tick}] $decision", ChatType.Console)
+        }
     }
 
     @Suppress("UNUSED_PARAMETER")

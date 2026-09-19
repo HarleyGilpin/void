@@ -88,6 +88,28 @@ class ActivityDescriptionsTest {
     }
 
     @Test
+    fun `Descriptions longer than the readers default buffer still load`() {
+        // Descriptions are prose. The config reader defaults to a hundred byte string buffer and
+        // throws an ArrayIndexOutOfBoundsException past it, which took out the whole bot manager.
+        val long = "settles on one thing and keeps at it for a long time, caring more about steady experience than variety"
+        assertTrue(long.length > 100)
+
+        val loaded = descriptions(
+            """
+            [grind]
+            text = "$long"
+            """.trimIndent(),
+            archetypes = """
+            [grinder]
+            text = "$long"
+            """.trimIndent(),
+        )
+
+        assertEquals(long, loaded.text("grind"))
+        assertEquals(long, loaded.archetypes.single().text)
+    }
+
+    @Test
     fun `A description with no text is rejected at load`() {
         assertThrows<IllegalArgumentException> {
             descriptions(

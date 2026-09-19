@@ -56,9 +56,12 @@ class JevAnswer(
     val noul: Double? = null,
 )
 
-class JevAnswers(val answers: Map<String, JevAnswer>) {
+class JevAnswers(val answers: Map<String, JevAnswer>, val inputTokens: Int = 0) {
     operator fun get(id: String): JevAnswer? = answers[id]
 }
+
+/** An answered request, with what it cost to ask. */
+class JevResponse(val answers: JevAnswers, val latencyMs: Long)
 
 object JevProtocol {
 
@@ -85,7 +88,12 @@ object JevProtocol {
         if (parsed.isEmpty()) {
             return null
         }
-        return JevAnswers(parsed)
+        return JevAnswers(parsed, tokens(root["usage"]))
+    }
+
+    private fun tokens(value: Any?): Int {
+        val usage = value as? Map<*, *> ?: return 0
+        return (usage["input_tokens"] as? Double)?.toInt() ?: 0
     }
 
     private fun probabilities(value: Any?): Map<String, Double> {

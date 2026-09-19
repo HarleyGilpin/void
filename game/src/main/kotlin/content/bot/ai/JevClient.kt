@@ -15,6 +15,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -26,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 interface JevClient {
     /** Send [request]. [onResult] is invoked off the game thread, and not at all on failure. */
-    fun request(request: JevRequest, onResult: (JevAnswers) -> Unit)
+    fun request(request: JevRequest, onResult: (JevResponse) -> Unit)
 
     fun close() {}
 }
@@ -53,7 +54,7 @@ class HttpJevClient(
         .connectTimeout(Duration.ofMillis(timeoutMs))
         .build()
 
-    override fun request(request: JevRequest, onResult: (JevAnswers) -> Unit) {
+    override fun request(request: JevRequest, onResult: (JevResponse) -> Unit) {
         if (disabled || !limiter.allow()) {
             return
         }
@@ -78,14 +79,16 @@ class HttpJevClient(
         }
     }
 
-    private suspend fun send(request: JevRequest, onResult: (JevAnswers) -> Unit) {
+    private suspend fun send(request: JevRequest, onResult: (JevResponse) -> Unit) {
         val http = HttpRequest.newBuilder(URI.create(endpoint))
             .header("Content-Type", "application/json")
             .header("Authorization", "Bearer $key")
             .timeout(Duration.ofMillis(timeoutMs))
             .POST(HttpRequest.BodyPublishers.ofString(request.body()))
             .build()
+        val start = System.nanoTime()
         val response = client.sendAsync(http, HttpResponse.BodyHandlers.ofString()).await()
+        val latency = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
         when (val status = response.statusCode()) {
             in 200..299 -> {
                 val answers = JevProtocol.parse(response.body())
@@ -95,7 +98,7 @@ class HttpJevClient(
                     return
                 }
                 limiter.success()
-                onResult(answers)
+                onResult(JevResponse(answers, latency))
             }
             401, 403 -> {
                 disabled = true

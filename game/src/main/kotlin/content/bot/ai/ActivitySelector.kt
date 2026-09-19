@@ -55,19 +55,28 @@ object ActivitySelectors {
             logger.warn { "bots.ai.enabled is set but TYPESAFE_API_KEY is not; using random activity selection." }
             return RandomActivitySelector()
         }
-        val settings = JevSettings()
-        val descriptions = ActivityDescriptions().load(
-            Settings["bots.ai.descriptions", "./data/bot/ai/activity_descriptions.toml"],
-            Settings["bots.ai.archetypes", "./data/bot/ai/archetypes.toml"],
-        )
-        val client = HttpJevClient(
-            key = key,
-            endpoint = settings.endpoint,
-            timeoutMs = settings.timeoutMs,
-            maxConcurrent = settings.maxConcurrent,
-            limiter = JevLimiter(settings.maxRequestsPerSecond),
-        )
-        logger.info { "bots.ai: enabled, key present (redacted), endpoint ${settings.endpoint}, model ${settings.model}." }
-        return JevActivitySelector(client, descriptions, settings)
+        // Bots matter more than this does: a bad config file degrades selection rather than
+        // taking the whole manager down with it.
+        return try {
+            val settings = JevSettings()
+            val descriptions = ActivityDescriptions().load(
+                Settings["bots.ai.descriptions", "./data/bot/ai/activity_descriptions.toml"],
+                Settings["bots.ai.archetypes", "./data/bot/ai/archetypes.toml"],
+            )
+            val client = HttpJevClient(
+                key = key,
+                endpoint = settings.endpoint,
+                timeoutMs = settings.timeoutMs,
+                maxConcurrent = settings.maxConcurrent,
+                limiter = JevLimiter(settings.maxRequestsPerSecond),
+            )
+            BotAiLog.enabled = Settings["bots.ai.log", true]
+            BotAiLog.echo = Settings["bots.ai.logEcho", false]
+            logger.info { "bots.ai: enabled, key present (redacted), endpoint ${settings.endpoint}, model ${settings.model}, decision log ${BotAiLog.enabled}." }
+            JevActivitySelector(client, descriptions, settings)
+        } catch (exception: Exception) {
+            logger.error(exception) { "Unable to start model activity selection; using random activity selection." }
+            RandomActivitySelector()
+        }
     }
 }

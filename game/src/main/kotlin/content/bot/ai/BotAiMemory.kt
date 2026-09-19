@@ -50,6 +50,8 @@ class BotAiMemory(
  * @param leavingArea probability the bot is about to leave its current part of the world.
  * @param bankFirst probability the bot would bank before starting the next activity.
  * @param tick the tick the plan arrived, for staleness checks.
+ * @param latencyMs how long the request took, recorded for monitoring.
+ * @param inputTokens tokens the request was billed for, recorded for monitoring.
  */
 class BotPlan(
     val id: String,
@@ -59,4 +61,6 @@ class BotPlan(
     val bankFirst: Double,
     val confidence: Double,
     val tick: Int,
+    val latencyMs: Long = 0,
+    val inputTokens: Int = 0,
 )

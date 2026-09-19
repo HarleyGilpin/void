@@ -80,7 +80,7 @@ class ActivityDescriptions {
             return
         }
         timedLoad("bot activity description") {
-            Config.fileReader(path) {
+            Config.fileReader(path, MAX_TEXT) {
                 while (nextSection()) {
                     val id = section()
                     var text = ""
@@ -111,7 +111,7 @@ class ActivityDescriptions {
             return
         }
         timedLoad("bot archetype") {
-            Config.fileReader(path) {
+            Config.fileReader(path, MAX_TEXT) {
                 while (nextSection()) {
                     val id = section()
                     var text = ""
@@ -135,6 +135,8 @@ class ActivityDescriptions {
     }
 
     private companion object {
+        /** Descriptions are prose; the reader's default hundred byte buffer is far too small. */
+        private const val MAX_TEXT = 512
         private val logger = InlineLogger("ActivityDescriptions")
         private val default = Archetype("player", "plays without any strong preference between activities")
     }
