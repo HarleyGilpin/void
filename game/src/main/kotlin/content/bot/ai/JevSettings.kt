@@ -26,6 +26,10 @@ class JevSettings(
     val chatDelayPerCharMs: Long = Settings["bots.ai.chat.delayPerCharMs", 45].toLong(),
     val chatDelayMaxMs: Long = Settings["bots.ai.chat.delayMaxMs", 4000].toLong(),
     val chatRespond: Double = Settings["bots.ai.chat.respond", 30] / 100.0,
+    /** Act on agreeing to come along, rather than only saying so. */
+    val chatFollow: Boolean = Settings["bots.ai.chat.follow", true],
+    val chatFollowTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.followSeconds", 60]),
+    val chatComeAlong: Double = Settings["bots.ai.chat.comeAlong", 60] / 100.0,
     /** Look beyond the curated pool, by choosing a menu category and then a phrase within it. */
     val chatCascade: Boolean = Settings["bots.ai.chat.cascade", true],
     val chatCategories: String = Settings["bots.ai.chat.categories", "./data/bot/ai/chat_categories.toml"],

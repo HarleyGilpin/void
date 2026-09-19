@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import world.gregs.voidps.cache.definition.data.QuickChatPhraseDefinition
+import world.gregs.voidps.engine.entity.World
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.skill.level.PlayerLevels
 import world.gregs.voidps.network.client.Instruction
@@ -25,7 +26,7 @@ class BotChatRepliesTest {
 
     /** Curated pool stands in for the cache-loaded one; only the rendered text matters here. */
     private val pool = object {
-        val texts = mapOf(147 to "Hello!", 153 to "Yes.", 157 to "I don't know.")
+        val texts = mapOf(147 to "Hello!", 153 to "Yes.", 154 to "No.", 157 to "I don't know.")
     }
 
     // Player equality is by index, so distinct indices are required or every player is "the speaker".
@@ -61,10 +62,11 @@ class BotChatRepliesTest {
             .phrases { id -> pool.texts[id]?.let { QuickChatPhraseDefinition(id = id, stringParts = arrayOf(it)) } }
     }
 
-    private fun answers(choice: String, probability: Double = 0.9, respond: Double = 0.9) = JevAnswers(
+    private fun answers(choice: String, probability: Double = 0.9, respond: Double = 0.9, comeAlong: Double = 0.0) = JevAnswers(
         mapOf(
             "reply" to JevAnswer(choice = choice, probabilities = mapOf(choice to probability), confidence = probability),
             "respond" to JevAnswer(noul = respond),
+            "come_along" to JevAnswer(noul = comeAlong),
         ),
     )
 
@@ -169,6 +171,50 @@ class BotChatRepliesTest {
         assertFalse(state.containsKey("your_levels"), state.keys.toString())
     }
 
+    private fun agreed(bot: Player) = World.containsQueue("bot_follow_${bot.accountName}")
+
+    @Test
+    fun `Agreeing to come along makes the bot follow`() {
+        val follower = player("Follower1", x = 2).also { it["bot"] = Bot(it) }
+
+        replies(instant).heard(speaker, "follow me", listOf(follower))
+        client.respond(answers("153", comeAlong = 0.9))
+
+        assertTrue(agreed(follower))
+    }
+
+    @Test
+    fun `Declining does not make the bot follow`() {
+        // It said no. Trailing after them anyway would be worse than not answering at all.
+        val follower = player("Follower2", x = 2).also { it["bot"] = Bot(it) }
+
+        replies(instant).heard(speaker, "follow me", listOf(follower))
+        client.respond(answers("154", comeAlong = 0.9))
+
+        assertFalse(agreed(follower))
+    }
+
+    @Test
+    fun `Agreeing to something else does not make the bot follow`() {
+        val follower = player("Follower3", x = 2).also { it["bot"] = Bot(it) }
+
+        replies(instant).heard(speaker, "is fishing any good?", listOf(follower))
+        client.respond(answers("153", comeAlong = 0.1))
+
+        assertFalse(agreed(follower))
+    }
+
+    @Test
+    fun `Following can be switched off`() {
+        val follower = player("Follower4", x = 2).also { it["bot"] = Bot(it) }
+        val settings = JevSettings(chatEnabled = true, chatFollow = false, chatDelayBaseMs = 0, chatDelayPerCharMs = 0, chatDelayMaxMs = 0)
+
+        replies(settings).heard(speaker, "follow me", listOf(follower))
+        client.respond(answers("153", comeAlong = 0.9))
+
+        assertFalse(agreed(follower))
+    }
+
     @Test
     fun `A pool reply never looks any further`() {
         replies(instant).heard(speaker, "hi there", listOf(bot))
@@ -262,7 +308,7 @@ class BotChatRepliesTest {
         replies().heard(speaker, "hi there", listOf(bot))
 
         val criteria = (client.requests.single().questions["reply"] as Question.Choice).criteria
-        assertEquals(setOf("say_nothing", "147", "153", "157"), criteria.keys)
+        assertEquals(setOf("say_nothing", "147", "153", "154", "157"), criteria.keys)
         assertEquals("Hello!", criteria["147"])
     }
 

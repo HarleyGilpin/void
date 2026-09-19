@@ -1,11 +1,15 @@
 package content.bot.ai
 
 import com.github.michaelbull.logging.InlineLogger
+import content.bot.behaviour.BehaviourFrame
+import content.bot.behaviour.FollowBehaviour
+import content.bot.behaviour.action.BotFollowPlayer
 import content.bot.bot
 import content.bot.isBot
 import content.entity.combat.inCombat
 import world.gregs.voidps.cache.definition.data.QuickChatPhraseDefinition
 import world.gregs.voidps.engine.GameLoop
+import world.gregs.voidps.engine.entity.World
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.combatLevel
 import world.gregs.voidps.engine.entity.character.player.name
@@ -46,6 +50,9 @@ class BotChatReplies(
      * person behaves. Touched from the game thread and from [sender], hence the concurrent set.
      */
     private val pending: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Who a bot is answering, so agreeing to come along knows who to come along with. */
+    private val speakers = ConcurrentHashMap<String, Int>()
 
     /** One daemon thread, only ever used to hand a finished reply to a thread safe channel. */
     private val sender = Executors.newSingleThreadScheduledExecutor { runnable ->
@@ -101,6 +108,7 @@ class BotChatReplies(
         }
         speakerCooldown[speaker.accountName] = now
         pending.add(bot.accountName)
+        speakers[bot.accountName] = speaker.index
         request(speaker, bot, text, candidates, responses != null)
     }
 
@@ -296,6 +304,9 @@ class BotChatReplies(
     private fun questions(criteria: Map<String, String>): Map<String, Question> = linkedMapOf(
         "reply" to Question.Choice(REPLY, criteria),
         "respond" to Question.Noul(RESPOND),
+        // Asked alongside the reply rather than in its own request: extra questions over the same
+        // state are answered in parallel and cost only their own words.
+        "come_along" to Question.Noul(COME_ALONG),
     )
 
     /**
@@ -356,6 +367,30 @@ class BotChatReplies(
         } else {
             sender.schedule(send, delay.toLong(), TimeUnit.MILLISECONDS)
         }
+        follow(bot, answers, option.id, heard)
+    }
+
+    /**
+     * Agreeing to come along is acted on, not just said.
+     *
+     * Both halves have to hold: the message asked the bot to come, and the bot agreed rather than
+     * declining. A bot that answered "No." should not then trail after them.
+     */
+    private fun follow(bot: Player, answers: JevAnswers, chosen: Int, heard: String) {
+        if (!settings.chatFollow || chosen !in AGREEMENT) {
+            return
+        }
+        if ((answers["come_along"]?.noul ?: 0.0) < settings.chatComeAlong) {
+            return
+        }
+        val target = speakers.remove(bot.accountName) ?: return
+        // World.queue is a concurrent map drained by the game loop, so this hands the work over
+        // from an io thread without touching anything the game thread owns.
+        World.queue("bot_follow_${bot.accountName}") {
+            val follower = bot.takeIf { it.isBot } ?: return@queue
+            BotAiLog.chatFollow(bot.accountName, heard, target)
+            follower.bot.queue(BehaviourFrame(FollowBehaviour("follow_player", settings.chatFollowTicks, listOf(BotFollowPlayer(target, settings.chatFollowTicks)))))
+        }
     }
 
     /**
@@ -386,5 +421,9 @@ class BotChatReplies(
         const val REPLY = "Pick what you would say back to this. Choose staying quiet only when the message " +
             "was clearly meant for somebody else, or when none of the replies make sense as a response."
         const val RESPOND = "Would a player standing here naturally say something back to this message?"
+        const val COME_ALONG = "Is this message asking you to come with them or follow them?"
+
+        /** Phrases that mean yes. Saying one of these is what turns agreement into action. */
+        val AGREEMENT = setOf(153, 661, 155)
     }
 }
