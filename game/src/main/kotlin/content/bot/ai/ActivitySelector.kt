@@ -1,7 +1,9 @@
 package content.bot.ai
 
+import com.github.michaelbull.logging.InlineLogger
 import content.bot.Bot
 import content.bot.behaviour.activity.BotActivity
+import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.type.random
 
 /**
@@ -32,4 +34,40 @@ interface ActivitySelector {
  */
 class RandomActivitySelector : ActivitySelector {
     override fun select(bot: Bot, candidates: List<BotActivity>, previous: BotActivity?): BotActivity? = previous ?: candidates.randomOrNull(random)
+}
+
+/**
+ * Builds the configured selector.
+ *
+ * Off unless `bots.ai.enabled` is set and an api key is in the environment; anything missing logs
+ * once and falls back to [RandomActivitySelector], so a checkout without the local data files or a
+ * key still runs normally.
+ */
+object ActivitySelectors {
+    private val logger = InlineLogger("ActivitySelectors")
+
+    fun create(): ActivitySelector {
+        if (!Settings["bots.ai.enabled", false]) {
+            return RandomActivitySelector()
+        }
+        val key = System.getenv("TYPESAFE_API_KEY")
+        if (key.isNullOrBlank()) {
+            logger.warn { "bots.ai.enabled is set but TYPESAFE_API_KEY is not; using random activity selection." }
+            return RandomActivitySelector()
+        }
+        val settings = JevSettings()
+        val descriptions = ActivityDescriptions().load(
+            Settings["bots.ai.descriptions", "./data/bot/ai/activity_descriptions.toml"],
+            Settings["bots.ai.archetypes", "./data/bot/ai/archetypes.toml"],
+        )
+        val client = HttpJevClient(
+            key = key,
+            endpoint = settings.endpoint,
+            timeoutMs = settings.timeoutMs,
+            maxConcurrent = settings.maxConcurrent,
+            limiter = JevLimiter(settings.maxRequestsPerSecond),
+        )
+        logger.info { "bots.ai: enabled, key present (redacted), endpoint ${settings.endpoint}, model ${settings.model}." }
+        return JevActivitySelector(client, descriptions, settings)
+    }
 }

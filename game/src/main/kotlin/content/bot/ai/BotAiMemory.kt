@@ -15,8 +15,8 @@ class BotAiMemory(
 
     var plan: BotPlan? = null
 
-    /** Tick the last model request was sent, used for the per-bot cooldown. */
-    var lastRequestTick: Int = Int.MIN_VALUE
+    /** Tick the last model request was sent, used for the per-bot cooldown. [NEVER] until one is. */
+    var lastRequestTick: Int = NEVER
 
     /** Tick the current activity started, used for run length and the stickiness budget. */
     var activityStartTick: Int = 0
@@ -25,7 +25,7 @@ class BotAiMemory(
 
     var lastLevelled: String = ""
 
-    var lastLevelledTick: Int = Int.MIN_VALUE
+    var lastLevelledTick: Int = NEVER
 
     fun remember(entry: String) {
         if (recent.size >= RECENT) {
@@ -36,6 +36,9 @@ class BotAiMemory(
 
     companion object {
         const val RECENT = 5
+
+        /** Sentinel for "this hasn't happened yet"; never used in tick arithmetic. */
+        const val NEVER = Int.MIN_VALUE
     }
 }
 

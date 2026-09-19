@@ -1,4 +1,5 @@
 import content.bot.BotManager
+import content.bot.ai.ActivitySelectors
 import content.bot.behaviour.loadGraph
 import content.entity.obj.ship.CharterShips
 import content.entity.player.modal.book.Books
@@ -21,7 +22,7 @@ import java.io.File
 fun gameModule(files: ConfigFiles) = module {
     single { ItemSpawns() }
     single { Reports(get()) }
-    single { BotManager().load(files) }
+    single { BotManager(selector = ActivitySelectors.create()).load(files) }
     single { loadGraph(files) }
     single(createdAtStart = true) { Books().load(files.list(Settings["definitions.books"])) }
     single(createdAtStart = true) { MusicTracks().load(files.find(Settings["map.music"])) }
