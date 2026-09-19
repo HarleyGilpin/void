@@ -203,6 +203,30 @@ object BotAiLog {
      * Dropping these silently made a throttle that was too aggressive look like the bots simply
      * ignoring people, which is indistinguishable from a broken feature.
      */
+    /** An intermediate step of a cascaded reply, so the escalation rate is visible. */
+    fun chatStage(bot: String, heard: String, stage: String, chosen: String, candidates: Int, response: JevResponse) {
+        if (!enabled) {
+            return
+        }
+        if (echo) {
+            logger.info { "$bot looked further for \"$heard\" -> $stage '$chosen' ($candidates replies)" }
+        }
+        write(
+            linkedMapOf(
+                "tick" to GameLoop.tick,
+                "time" to System.currentTimeMillis(),
+                "event" to "chat_stage",
+                "bot" to bot,
+                "heard" to heard,
+                "stage" to stage,
+                "chosen" to chosen,
+                "candidates" to candidates,
+                "latency_ms" to response.latencyMs,
+                "input_tokens" to response.answers.inputTokens,
+            ),
+        )
+    }
+
     fun chatSkipped(speaker: String, heard: String, reason: String) {
         if (!enabled) {
             return

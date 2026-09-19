@@ -103,9 +103,10 @@ object ActivitySelectors {
             if (settings.chatEnabled) {
                 logger.warn { "bots.ai.chat.enabled is set but no api key was found; bots will not reply to chat." }
             }
-            return BotChatReplies(DisabledJevClient, pool, descriptions, JevSettings(chatEnabled = false))
+            return BotChatReplies(DisabledJevClient, pool, ChatCategories(), descriptions, JevSettings(chatEnabled = false))
         }
         pool.load(Settings["bots.ai.chat.replies", "./data/bot/ai/chat_replies.toml"])
+        val categories = if (settings.chatCascade) ChatCategories().load(settings.chatCategories) else ChatCategories()
         val client = HttpJevClient(
             key = key,
             endpoint = settings.endpoint,
@@ -113,8 +114,8 @@ object ActivitySelectors {
             maxConcurrent = settings.maxConcurrent,
             limiter = JevLimiter(settings.maxRequestsPerSecond),
         )
-        logger.info { "bots.ai.chat: enabled, ${pool.ids.size} reply phrases." }
-        return BotChatReplies(client, pool, descriptions, settings).phrases { id -> phrases.getOrNull(id) }
+        logger.info { "bots.ai.chat: enabled, ${pool.ids.size} reply phrases, ${categories.labels.size} categories." }
+        return BotChatReplies(client, pool, categories, descriptions, settings).phrases { id -> phrases.getOrNull(id) }
     }
 }
 

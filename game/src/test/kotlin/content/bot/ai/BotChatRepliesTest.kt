@@ -7,11 +7,14 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import world.gregs.voidps.cache.definition.data.QuickChatPhraseDefinition
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.skill.level.PlayerLevels
 import world.gregs.voidps.network.client.Instruction
 import world.gregs.voidps.network.client.instruction.QuickChatPublic
 import world.gregs.voidps.type.Tile
+import java.io.File
 
 class BotChatRepliesTest {
 
@@ -33,6 +36,18 @@ class BotChatRepliesTest {
         it.levels.link(it, PlayerLevels(it.experience))
     }
 
+    @TempDir
+    lateinit var directory: File
+
+    private var categories = ChatCategories()
+
+    /** Writes and loads a real categories file, so the loader is exercised too. */
+    private fun categories(vararg entries: Pair<String, List<Int>>) {
+        val file = File(directory, "categories.toml")
+        file.writeText(entries.joinToString("\n") { (label, ids) -> "[\"$label\"]\nids = [${ids.joinToString(", ")}]" })
+        categories = ChatCategories().load(file.absolutePath)
+    }
+
     /** Zero wait, so tests that assert on the channel don't race the scheduler. */
     private val instant = JevSettings(chatEnabled = true, chatMaxCandidates = 45, chatDelayBaseMs = 0, chatDelayPerCharMs = 0, chatDelayMaxMs = 0)
 
@@ -41,7 +56,9 @@ class BotChatRepliesTest {
     ): BotChatReplies {
         val descriptions = ActivityDescriptions()
         val replyPool = TestChatReplyPool(pool.texts)
-        return BotChatReplies(client, replyPool, descriptions, settings) { now }
+        return BotChatReplies(client, replyPool, categories, descriptions, settings) { now }
+            // Categories hold ids, so a lookup is needed to turn them back into phrases.
+            .phrases { id -> pool.texts[id]?.let { QuickChatPhraseDefinition(id = id, stringParts = arrayOf(it)) } }
     }
 
     private fun answers(choice: String, probability: Double = 0.9, respond: Double = 0.9) = JevAnswers(
@@ -57,6 +74,7 @@ class BotChatRepliesTest {
     fun setup() {
         now = 0
         index = 0
+        categories = ChatCategories()
         BotAiLog.enabled = false
         client = FakeJevClient()
         speaker = player("Human")
@@ -149,6 +167,94 @@ class BotChatRepliesTest {
         val state = client.requests.single().state
         assertTrue(state.containsKey("your_combat_level"))
         assertFalse(state.containsKey("your_levels"), state.keys.toString())
+    }
+
+    @Test
+    fun `A pool reply never looks any further`() {
+        replies(instant).heard(speaker, "hi there", listOf(bot))
+        client.respond(answers("147"))
+
+        assertEquals(1, client.requests.size)
+    }
+
+    @Test
+    fun `Chatter nobody would answer costs a single request`() {
+        // The whole point of the cascade being conditional: passing remarks must not pay for it.
+        replies().heard(speaker, "brb dinner", listOf(bot))
+        client.respond(answers("say_nothing", respond = 0.1))
+
+        assertEquals(1, client.requests.size)
+    }
+
+    @Test
+    fun `A message worth answering looks beyond the pool`() {
+        categories("Quick Chat > Trade/Items" to listOf(153, 157))
+        replies().heard(speaker, "are you selling anything?", listOf(bot))
+        client.respond(answers("say_nothing", respond = 0.9))
+
+        assertEquals(2, client.requests.size)
+        assertTrue((client.requests[1].questions["category"] as Question.Choice).criteria.containsKey("none_of_these"))
+    }
+
+    @Test
+    fun `The cascade can be switched off`() {
+        replies(JevSettings(chatEnabled = true, chatCascade = false)).heard(speaker, "are you selling anything?", listOf(bot))
+        client.respond(answers("say_nothing", respond = 0.9))
+
+        assertEquals(1, client.requests.size)
+    }
+
+    @Test
+    fun `No categories means no second request`() {
+        replies().heard(speaker, "are you selling anything?", listOf(bot))
+        client.respond(answers("say_nothing", respond = 0.9))
+
+        assertEquals(1, client.requests.size)
+    }
+
+    @Test
+    fun `A chosen category is asked again for the phrase itself`() {
+        categories("Quick Chat > Trade/Items" to listOf(153, 157))
+        replies(instant).heard(speaker, "are you selling anything?", listOf(bot))
+        client.respond(answers("say_nothing", respond = 0.9))
+        client.respond(JevAnswers(mapOf("category" to JevAnswer(choice = "Quick Chat > Trade/Items"))))
+
+        assertEquals(3, client.requests.size)
+        val criteria = (client.requests[2].questions["reply"] as Question.Choice).criteria
+        assertEquals(setOf("say_nothing", "153", "157"), criteria.keys)
+    }
+
+    @Test
+    fun `A phrase chosen from a category is said`() {
+        categories("Quick Chat > Trade/Items" to listOf(153, 157))
+        replies(instant).heard(speaker, "are you selling anything?", listOf(bot))
+        client.respond(answers("say_nothing", respond = 0.9))
+        client.respond(JevAnswers(mapOf("category" to JevAnswer(choice = "Quick Chat > Trade/Items"))))
+        client.respond(answers("153"))
+
+        assertEquals(QuickChatPublic(0, 153, byteArrayOf()), sent())
+    }
+
+    @Test
+    fun `A second miss does not escalate again`() {
+        categories("Quick Chat > Trade/Items" to listOf(153, 157))
+        replies().heard(speaker, "are you selling anything?", listOf(bot))
+        client.respond(answers("say_nothing", respond = 0.9))
+        client.respond(JevAnswers(mapOf("category" to JevAnswer(choice = "Quick Chat > Trade/Items"))))
+        client.respond(answers("say_nothing", respond = 0.9))
+
+        assertEquals(3, client.requests.size)
+    }
+
+    @Test
+    fun `Nothing fitting any category ends in silence`() {
+        categories("Quick Chat > Trade/Items" to listOf(153, 157))
+        replies().heard(speaker, "are you selling anything?", listOf(bot))
+        client.respond(answers("say_nothing", respond = 0.9))
+        client.respond(JevAnswers(mapOf("category" to JevAnswer(choice = "none_of_these"))))
+
+        assertEquals(2, client.requests.size)
+        assertNull(sent())
     }
 
     @Test

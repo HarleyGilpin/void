@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit
 class BotChatReplies(
     private val client: JevClient,
     private val pool: ReplyPool,
+    private val categories: ChatCategories,
     private val descriptions: ActivityDescriptions,
     private val settings: JevSettings,
     private val tick: () -> Int = { GameLoop.tick },
@@ -172,14 +173,64 @@ class BotChatReplies(
     }
 
     private fun request(speaker: Player, bot: Player, heard: String, candidates: Map<Int, ReplyOption>, quickChat: Boolean) {
+        val state = state(speaker, bot, heard, quickChat)
+        val request = JevRequest(bot.accountName, settings.model, state, questions(choices(candidates)))
+        client.request(request) { response -> reply(bot, response, candidates, heard, state) }
+    }
+
+    private fun choices(candidates: Map<Int, ReplyOption>): Map<String, String> {
         val criteria = LinkedHashMap<String, String>(candidates.size + 1)
         criteria[SILENCE] = "stay quiet and carry on with what they were doing"
         for ((id, option) in candidates) {
             criteria[id.toString()] = option.text
         }
-        val state = state(speaker, bot, heard, quickChat)
-        val request = JevRequest(bot.accountName, settings.model, state, questions(criteria))
-        client.request(request) { response -> reply(bot, response, candidates, heard) }
+        return criteria
+    }
+
+    /**
+     * Nothing in the curated pool fitted, so ask which part of the quick chat menu would, and then
+     * ask again within it.
+     *
+     * Only worth doing when the message deserved an answer at all, which is what keeps passing
+     * chatter down to a single request.
+     */
+    private fun escalate(bot: Player, heard: String, state: Map<String, Any>) {
+        if (categories.isEmpty) {
+            pending.remove(bot.accountName)
+            return
+        }
+        val criteria = LinkedHashMap<String, String>(categories.labels.size + 1)
+        criteria[NONE] = "nothing in the quick chat menu fits this"
+        for (label in categories.labels) {
+            criteria[label] = label
+        }
+        val request = JevRequest(bot.accountName, settings.model, state, mapOf("category" to Question.Choice(CATEGORY, criteria)))
+        client.request(request) { response -> category(bot, response, heard, state) }
+    }
+
+    private fun category(bot: Player, response: JevResponse, heard: String, state: Map<String, Any>) {
+        val label = response.answers["category"]?.choice
+        if (label == null || label == NONE || !categories.labels.contains(label)) {
+            BotAiLog.chatStage(bot.accountName, heard, "category", label ?: "", 0, response)
+            pending.remove(bot.accountName)
+            return
+        }
+        val produces = produces(bot)
+        val candidates = LinkedHashMap<Int, ReplyOption>()
+        for (id in categories.ids(label).take(settings.chatMaxCandidates)) {
+            val definition = phrase(id) ?: continue
+            val option = ReplyOption.of(definition, produces) ?: continue
+            if (option.text.isNotBlank()) {
+                candidates[id] = option
+            }
+        }
+        BotAiLog.chatStage(bot.accountName, heard, "category", label, candidates.size, response)
+        if (candidates.isEmpty()) {
+            pending.remove(bot.accountName)
+            return
+        }
+        val request = JevRequest(bot.accountName, settings.model, state, questions(choices(candidates)))
+        client.request(request) { second -> reply(bot, second, candidates, heard, state, escalated = true) }
     }
 
     /**
@@ -252,7 +303,14 @@ class BotChatReplies(
      * safe from any thread; the game thread drains it next tick and fills the phrase's parameters
      * from the bot's stats at that point.
      */
-    private fun reply(bot: Player, response: JevResponse, candidates: Map<Int, ReplyOption>, heard: String) {
+    private fun reply(
+        bot: Player,
+        response: JevResponse,
+        candidates: Map<Int, ReplyOption>,
+        heard: String,
+        state: Map<String, Any>,
+        escalated: Boolean = false,
+    ) {
         val answers = response.answers
         val reply = answers["reply"]
         val respond = answers["respond"]?.noul ?: 0.0
@@ -271,6 +329,13 @@ class BotChatReplies(
         val delay = if (option == null) 0 else delay(option.text, response.latencyMs)
         BotAiLog.chat(bot.accountName, heard, choice ?: "", probability, respond, candidates.size, silent, delay, response)
         if (option == null) {
+            // The pool had nothing, but the message still deserved an answer, so look further
+            // rather than staying quiet for want of a phrase.
+            val worthAnswering = silent != "would_not_respond" && respond >= settings.chatRespond
+            if (settings.chatCascade && !escalated && worthAnswering) {
+                escalate(bot, heard, state)
+                return
+            }
             pending.remove(bot.accountName)
             return
         }
@@ -316,6 +381,8 @@ class BotChatReplies(
     private companion object {
         val SEPARATORS = charArrayOf(' ', ',', '.', '!', '?', ':', ';', '\'', '"')
         const val SILENCE = "say_nothing"
+        const val NONE = "none_of_these"
+        const val CATEGORY = "Which part of the quick chat menu holds what you would say back to this?"
         const val REPLY = "Pick what you would say back to this. Choose staying quiet only when the message " +
             "was clearly meant for somebody else, or when none of the replies make sense as a response."
         const val RESPOND = "Would a player standing here naturally say something back to this message?"
