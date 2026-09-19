@@ -227,19 +227,20 @@ object BotAiLog {
         )
     }
 
-    /** A bot agreed to come along and is acting on it. */
-    fun chatFollow(bot: String, heard: String, target: Int) {
+    /** A bot started or stopped walking after somebody because of something they said. */
+    fun chatFollow(bot: String, heard: String, target: Int, stopped: Boolean) {
         if (!enabled) {
             return
         }
         if (echo) {
-            logger.info { "$bot is following player $target after \"$heard\"" }
+            val what = if (stopped) "stopped following" else "is following"
+            logger.info { "$bot $what player $target after \"$heard\"" }
         }
         write(
             linkedMapOf(
                 "tick" to GameLoop.tick,
                 "time" to System.currentTimeMillis(),
-                "event" to "chat_follow",
+                "event" to if (stopped) "chat_unfollow" else "chat_follow",
                 "bot" to bot,
                 "heard" to heard,
                 "target" to target,

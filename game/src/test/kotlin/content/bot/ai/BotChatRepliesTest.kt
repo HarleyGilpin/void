@@ -62,11 +62,18 @@ class BotChatRepliesTest {
             .phrases { id -> pool.texts[id]?.let { QuickChatPhraseDefinition(id = id, stringParts = arrayOf(it)) } }
     }
 
-    private fun answers(choice: String, probability: Double = 0.9, respond: Double = 0.9, comeAlong: Double = 0.0) = JevAnswers(
+    private fun answers(
+        choice: String,
+        probability: Double = 0.9,
+        respond: Double = 0.9,
+        comeAlong: Double = 0.0,
+        stopFollowing: Double = 0.0,
+    ) = JevAnswers(
         mapOf(
             "reply" to JevAnswer(choice = choice, probabilities = mapOf(choice to probability), confidence = probability),
             "respond" to JevAnswer(noul = respond),
             "come_along" to JevAnswer(noul = comeAlong),
+            "stop_following" to JevAnswer(noul = stopFollowing),
         ),
     )
 
@@ -211,6 +218,57 @@ class BotChatRepliesTest {
 
         replies(settings).heard(speaker, "follow me", listOf(follower))
         client.respond(answers("153", comeAlong = 0.9))
+
+        assertFalse(agreed(follower))
+    }
+
+    private fun stopped(bot: Player) = World.containsQueue("bot_unfollow_${bot.accountName}")
+
+    @Test
+    fun `Being told to stop makes the bot stop`() {
+        val follower = player("Follower5", x = 2).also { it["bot"] = Bot(it) }
+        val replies = replies(instant)
+        replies.heard(speaker, "follow me", listOf(follower))
+        client.respond(answers("153", comeAlong = 0.9))
+
+        now += 50
+        replies.heard(speaker, "stop following me", listOf(follower))
+        client.respond(answers("153", stopFollowing = 0.9))
+
+        assertTrue(stopped(follower))
+    }
+
+    @Test
+    fun `Being told to stop works even when the bot says nothing`() {
+        // It must not take agreeing to a request to be able to obey it.
+        val follower = player("Follower6", x = 2).also { it["bot"] = Bot(it) }
+        val replies = replies(instant)
+        replies.heard(speaker, "follow me", listOf(follower))
+        client.respond(answers("153", comeAlong = 0.9))
+
+        now += 50
+        replies.heard(speaker, "go away", listOf(follower))
+        client.respond(answers("say_nothing", stopFollowing = 0.9))
+
+        assertTrue(stopped(follower))
+    }
+
+    @Test
+    fun `A bot that is not following is not told to stop`() {
+        val follower = player("Follower7", x = 2).also { it["bot"] = Bot(it) }
+
+        replies(instant).heard(speaker, "stop following me", listOf(follower))
+        client.respond(answers("153", stopFollowing = 0.9))
+
+        assertFalse(stopped(follower))
+    }
+
+    @Test
+    fun `Stopping does not also start a follow`() {
+        val follower = player("Follower8", x = 2).also { it["bot"] = Bot(it) }
+
+        replies(instant).heard(speaker, "stop following me", listOf(follower))
+        client.respond(answers("153", comeAlong = 0.9, stopFollowing = 0.9))
 
         assertFalse(agreed(follower))
     }
