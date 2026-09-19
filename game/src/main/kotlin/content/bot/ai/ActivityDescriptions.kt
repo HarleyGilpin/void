@@ -1,0 +1,141 @@
+package content.bot.ai
+
+import com.github.michaelbull.logging.InlineLogger
+import world.gregs.config.Config
+import world.gregs.voidps.engine.timedLoad
+import java.io.File
+
+/**
+ * A player-voiced description of one bot activity.
+ *
+ * Only [text] is sent to the selection model; [area], [skill] and [chain] exist so the selector and
+ * the offline metrics can reason about geography and skill progression without parsing activity ids.
+ */
+data class ActivityDescription(
+    val id: String,
+    val text: String,
+    val area: String = "any",
+    val skill: String = "",
+    val chain: String = "",
+)
+
+/** One bot personality, stable for the lifetime of a bot. */
+data class Archetype(
+    val id: String,
+    val text: String,
+    val weight: Int = 1,
+)
+
+/**
+ * Loads the local-only description and archetype tables.
+ *
+ * Both files are optional; a missing file degrades to generated descriptions and a single archetype,
+ * so an incomplete local checkout can still run with the model enabled.
+ */
+class ActivityDescriptions {
+    private val descriptions = mutableMapOf<String, ActivityDescription>()
+    private val archetypeList = mutableListOf<Archetype>()
+
+    val archetypes: List<Archetype>
+        get() = archetypeList
+
+    fun load(descriptionsPath: String, archetypesPath: String): ActivityDescriptions {
+        loadDescriptions(descriptionsPath)
+        loadArchetypes(archetypesPath)
+        return this
+    }
+
+    /**
+     * The text sent to the model for [id], or a description generated from the activity id when the
+     * table has no entry for it.
+     */
+    fun text(id: String): String = descriptions[id]?.text ?: generate(id)
+
+    fun area(id: String): String = descriptions[id]?.area ?: "any"
+
+    fun skill(id: String): String = descriptions[id]?.skill ?: ""
+
+    fun chain(id: String): String = descriptions[id]?.chain ?: ""
+
+    operator fun contains(id: String): Boolean = descriptions.containsKey(id)
+
+    /**
+     * Log the activities with no hand-written description once, after the activity list is known.
+     * Generated text reads like an identifier, which is exactly what a zero-shot model reads worst,
+     * so uncovered ids are worth knowing about.
+     */
+    fun warnUncovered(ids: Set<String>) {
+        val uncovered = ids.filter { it !in descriptions }
+        if (uncovered.isEmpty()) {
+            return
+        }
+        logger.warn { "No bot activity description for ${uncovered.size} activities, using generated text: ${uncovered.sorted()}" }
+    }
+
+    private fun generate(id: String): String = id.replace('_', ' ')
+
+    private fun loadDescriptions(path: String) {
+        if (!File(path).exists()) {
+            logger.warn { "No bot activity description file at '$path', using generated descriptions." }
+            return
+        }
+        timedLoad("bot activity description") {
+            Config.fileReader(path) {
+                while (nextSection()) {
+                    val id = section()
+                    var text = ""
+                    var area = "any"
+                    var skill = ""
+                    var chain = ""
+                    while (nextPair()) {
+                        when (val key = key()) {
+                            "text" -> text = string()
+                            "area" -> area = string()
+                            "skill" -> skill = string()
+                            "chain" -> chain = string()
+                            else -> throw IllegalArgumentException("Unexpected key: '$key' ${exception()}")
+                        }
+                    }
+                    require(text.isNotBlank()) { "Bot activity description '$id' has no text." }
+                    descriptions[id] = ActivityDescription(id, text, area, skill, chain)
+                }
+            }
+            descriptions.size
+        }
+    }
+
+    private fun loadArchetypes(path: String) {
+        if (!File(path).exists()) {
+            logger.warn { "No bot archetype file at '$path', all bots will share one personality." }
+            archetypeList.add(default)
+            return
+        }
+        timedLoad("bot archetype") {
+            Config.fileReader(path) {
+                while (nextSection()) {
+                    val id = section()
+                    var text = ""
+                    var weight = 1
+                    while (nextPair()) {
+                        when (val key = key()) {
+                            "text" -> text = string()
+                            "weight" -> weight = int()
+                            else -> throw IllegalArgumentException("Unexpected key: '$key' ${exception()}")
+                        }
+                    }
+                    require(text.isNotBlank()) { "Bot archetype '$id' has no text." }
+                    archetypeList.add(Archetype(id, text, weight))
+                }
+            }
+            archetypeList.size
+        }
+        if (archetypeList.isEmpty()) {
+            archetypeList.add(default)
+        }
+    }
+
+    private companion object {
+        private val logger = InlineLogger("ActivityDescriptions")
+        private val default = Archetype("player", "plays without any strong preference between activities")
+    }
+}

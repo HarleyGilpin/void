@@ -58,3 +58,6 @@ gradle-app.setting
 /gradle/
 *.lock
 /game.properties
+
+# Local-only: activity-selection model data (research/typesafe-ai spike)
+/data/bot/ai/
