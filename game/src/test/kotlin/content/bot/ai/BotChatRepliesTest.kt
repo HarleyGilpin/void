@@ -29,8 +29,6 @@ class BotChatRepliesTest {
     private fun player(name: String, x: Int = 0): Player = Player(index = ++index, accountName = name, tile = Tile(x, 0))
 
     private fun replies(
-        addressed: Double = 0.9,
-        answerable: Double = 0.9,
         settings: JevSettings = JevSettings(chatEnabled = true, chatMaxCandidates = 45),
     ): BotChatReplies {
         val descriptions = ActivityDescriptions()
@@ -38,11 +36,10 @@ class BotChatRepliesTest {
         return BotChatReplies(client, replyPool, descriptions, settings) { now }
     }
 
-    private fun answers(choice: String, probability: Double = 0.9, addressed: Double = 0.9, answerable: Double = 0.9) = JevAnswers(
+    private fun answers(choice: String, probability: Double = 0.9, respond: Double = 0.9) = JevAnswers(
         mapOf(
             "reply" to JevAnswer(choice = choice, probabilities = mapOf(choice to probability), confidence = probability),
-            "addressed" to JevAnswer(noul = addressed),
-            "answerable" to JevAnswer(noul = answerable),
+            "respond" to JevAnswer(noul = respond),
         ),
     )
 
@@ -93,27 +90,21 @@ class BotChatRepliesTest {
     }
 
     @Test
-    fun `A message not aimed at the bot is ignored`() {
-        replies().heard(speaker, "hi there", listOf(bot))
-        client.respond(answers("147", addressed = 0.2))
+    fun `A message nobody would answer is ignored`() {
+        replies().heard(speaker, "brb dinner", listOf(bot))
+        client.respond(answers("147", respond = 0.1))
 
         assertNull(sent())
     }
 
     @Test
-    fun `A message no reply answers is ignored`() {
-        replies().heard(speaker, "hi there", listOf(bot))
-        client.respond(answers("147", answerable = 0.1))
+    fun `A reply is still sent when several replies were equally good`() {
+        // A spread distribution means the alternatives were all fine, not that none fitted, so the
+        // chosen option's own probability is deliberately not a threshold.
+        replies().heard(speaker, "what are you doing?", listOf(bot))
+        client.respond(answers("147", probability = 0.27))
 
-        assertNull(sent())
-    }
-
-    @Test
-    fun `A weak best reply is ignored`() {
-        replies().heard(speaker, "hi there", listOf(bot))
-        client.respond(answers("147", probability = 0.2))
-
-        assertNull(sent())
+        assertEquals(QuickChatPublic(0, 147, byteArrayOf()), sent())
     }
 
     @Test

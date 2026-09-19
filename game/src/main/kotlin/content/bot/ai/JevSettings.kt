@@ -22,7 +22,5 @@ class JevSettings(
     val chatMaxLength: Int = Settings["bots.ai.chat.maxLength", 120],
     val chatSpeakerCooldownTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.speakerCooldownSeconds", 10]),
     val chatBotCooldownTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.botCooldownSeconds", 20]),
-    val chatAddressed: Double = Settings["bots.ai.chat.addressed", 60] / 100.0,
-    val chatAnswerable: Double = Settings["bots.ai.chat.answerable", 50] / 100.0,
-    val chatMinProbability: Double = Settings["bots.ai.chat.minProbability", 35] / 100.0,
+    val chatRespond: Double = Settings["bots.ai.chat.respond", 30] / 100.0,
 )

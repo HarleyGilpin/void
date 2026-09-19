@@ -113,24 +113,28 @@ class BotChatReplies(
     private fun state(speaker: Player, bot: Player, heard: String, quickChat: Boolean): Map<String, Any> {
         val activity = bot.bot.previous?.id ?: ""
         val fields = LinkedHashMap<String, Any>()
-        fields["situation"] = "another player is standing nearby and said this out loud"
+        // Second person throughout. Describing the bot as a third party made the model judge
+        // whether someone else should answer, and it consistently decided they should not.
+        fields["situation"] = "You are playing RuneScape. Another player is standing right next to you and said this where you could hear it."
         fields["said_by"] = speaker.accountName
         fields["heard"] = heard
-        fields["how_they_said_it"] = if (quickChat) "picked from the quick chat menu" else "typed it out"
+        fields["how_they_said_it"] = if (quickChat) "picked it from the quick chat menu" else "typed it out"
         if (activity.isNotEmpty()) {
-            fields["listener_is"] = descriptions.text(activity)
+            fields["you_are_busy_with"] = descriptions.text(activity)
         }
         return fields
     }
 
     /**
-     * Three questions over one state. The two yes/no answers are the gates: the choice alone would
-     * happily pick a reply to a message that was never aimed at the bot.
+     * Two questions over one state.
+     *
+     * Staying quiet is an option inside the choice rather than a separate veto, because that is
+     * what actually separates chatter from something worth answering. The yes/no answer is a soft
+     * floor for the rest.
      */
     private fun questions(criteria: Map<String, String>): Map<String, Question> = linkedMapOf(
         "reply" to Question.Choice(REPLY, criteria),
-        "addressed" to Question.Noul(ADDRESSED),
-        "answerable" to Question.Noul(ANSWERABLE),
+        "respond" to Question.Noul(RESPOND),
     )
 
     /**
@@ -141,19 +145,18 @@ class BotChatReplies(
     private fun reply(bot: Player, response: JevResponse, candidates: Map<Int, String>, heard: String) {
         val answers = response.answers
         val reply = answers["reply"]
-        val addressed = answers["addressed"]?.noul ?: 0.0
-        val answerable = answers["answerable"]?.noul ?: 0.0
+        val respond = answers["respond"]?.noul ?: 0.0
         val choice = reply?.choice
         val probability = reply?.probabilities?.get(choice) ?: 0.0
+        // The chosen option's own probability is deliberately not a gate. Several replies being
+        // equally good spreads the distribution, which is not the same as no reply fitting.
         val silent = when {
             choice == null || choice == SILENCE -> "chose_silence"
-            addressed < settings.chatAddressed -> "not_addressed"
-            answerable < settings.chatAnswerable -> "not_answerable"
-            probability < settings.chatMinProbability -> "no_good_reply"
+            respond < settings.chatRespond -> "would_not_respond"
             choice.toIntOrNull()?.let { candidates.containsKey(it) } != true -> "not_offered"
             else -> null
         }
-        BotAiLog.chat(bot.accountName, heard, choice ?: "", probability, addressed, answerable, candidates.size, silent, response)
+        BotAiLog.chat(bot.accountName, heard, choice ?: "", probability, respond, candidates.size, silent, response)
         if (silent != null) {
             return
         }
@@ -173,9 +176,8 @@ class BotChatReplies(
 
     private companion object {
         const val SILENCE = "say_nothing"
-        const val REPLY = "Pick the reply this player would most naturally give to what they just heard. " +
-            "Choose staying quiet when the message was meant for someone else, or when none of the replies fit."
-        const val ADDRESSED = "Was this message meant for the person standing nearby, rather than for someone else?"
-        const val ANSWERABLE = "Does this message ask or say something that one of the listed replies actually responds to?"
+        const val REPLY = "Pick what you would say back to this. Choose staying quiet only when the message " +
+            "was clearly meant for somebody else, or when none of the replies make sense as a response."
+        const val RESPOND = "Would a player standing here naturally say something back to this message?"
     }
 }
