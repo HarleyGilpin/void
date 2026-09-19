@@ -28,6 +28,9 @@ class BotChatRepliesTest {
 
     private fun player(name: String, x: Int = 0): Player = Player(index = ++index, accountName = name, tile = Tile(x, 0))
 
+    /** Zero wait, so tests that assert on the channel don't race the scheduler. */
+    private val instant = JevSettings(chatEnabled = true, chatMaxCandidates = 45, chatDelayBaseMs = 0, chatDelayPerCharMs = 0, chatDelayMaxMs = 0)
+
     private fun replies(
         settings: JevSettings = JevSettings(chatEnabled = true, chatMaxCandidates = 45),
     ): BotChatReplies {
@@ -75,7 +78,7 @@ class BotChatRepliesTest {
 
     @Test
     fun `A chosen phrase is sent with empty data so the handler fills it`() {
-        replies().heard(speaker, "hi there", listOf(bot))
+        replies(instant).heard(speaker, "hi there", listOf(bot))
         client.respond(answers("147"))
 
         assertEquals(QuickChatPublic(0, 147, byteArrayOf()), sent())
@@ -101,7 +104,7 @@ class BotChatRepliesTest {
     fun `A reply is still sent when several replies were equally good`() {
         // A spread distribution means the alternatives were all fine, not that none fitted, so the
         // chosen option's own probability is deliberately not a threshold.
-        replies().heard(speaker, "what are you doing?", listOf(bot))
+        replies(instant).heard(speaker, "what are you doing?", listOf(bot))
         client.respond(answers("147", probability = 0.27))
 
         assertEquals(QuickChatPublic(0, 147, byteArrayOf()), sent())
@@ -125,10 +128,12 @@ class BotChatRepliesTest {
     }
 
     @Test
-    fun `A second message from the same speaker is ignored until the cooldown passes`() {
-        val replies = replies()
+    fun `Flooding in a single tick is guarded against`() {
+        // Pacing is the reply delay's job now; this only stops a burst arriving faster than a
+        // person could type.
+        val replies = replies(instant)
         replies.heard(speaker, "hi there", listOf(bot))
-        now += 1
+        client.respond(answers("147"))
         replies.heard(speaker, "hello again", listOf(bot))
 
         assertEquals(1, client.requests.size)
@@ -143,13 +148,59 @@ class BotChatRepliesTest {
     fun `A conversational pace is not throttled`() {
         // Ten seconds between messages silently dropped a quarter of a real conversation, which
         // looked exactly like the bots ignoring the player.
-        val replies = replies()
+        val replies = replies(instant)
         val settings = JevSettings(chatEnabled = true)
-        assertTrue(settings.chatSpeakerCooldownTicks <= 8, "speaker cooldown is ${settings.chatSpeakerCooldownTicks} ticks")
+        assertTrue(settings.chatSpeakerCooldownTicks <= 2, "speaker cooldown is ${settings.chatSpeakerCooldownTicks} ticks")
 
         replies.heard(speaker, "hi", listOf(bot))
+        client.respond(answers("147"))
         now += settings.chatSpeakerCooldownTicks
         replies.heard(speaker, "what are you training?", listOf(bot))
+        client.respond(answers("9"))
+        now += settings.chatSpeakerCooldownTicks
+        replies.heard(speaker, "nice", listOf(bot))
+
+        assertEquals(3, client.requests.size)
+    }
+
+    @Test
+    fun `A reply waits before it is said`() {
+        val replies = replies(JevSettings(chatEnabled = true, chatDelayBaseMs = 900, chatDelayPerCharMs = 45, chatDelayMaxMs = 4000))
+        replies.heard(speaker, "hi there", listOf(bot))
+        client.respond(answers("147"), latencyMs = 100)
+
+        // Scheduled rather than sent, so nothing is on the channel yet.
+        assertNull(sent())
+    }
+
+    @Test
+    fun `A reply is said immediately when the model already took longer than the wait`() {
+        val replies = replies(JevSettings(chatEnabled = true, chatDelayBaseMs = 200, chatDelayPerCharMs = 0, chatDelayMaxMs = 200))
+        replies.heard(speaker, "hi there", listOf(bot))
+        client.respond(answers("147"), latencyMs = 5_000)
+
+        assertEquals(QuickChatPublic(0, 147, byteArrayOf()), sent())
+    }
+
+    @Test
+    fun `A bot already answering is not asked again`() {
+        val replies = replies()
+        replies.heard(speaker, "hi there", listOf(bot))
+        now += 50
+        val second = player("Human2", x = 1)
+        replies.heard(second, "anyone about?", listOf(bot))
+
+        assertEquals(1, client.requests.size)
+    }
+
+    @Test
+    fun `A bot is free again once it has stayed quiet`() {
+        val replies = replies()
+        replies.heard(speaker, "hi there", listOf(bot))
+        client.respond(answers("say_nothing"))
+        now += 50
+        val second = player("Human2", x = 1)
+        replies.heard(second, "anyone about?", listOf(bot))
 
         assertEquals(2, client.requests.size)
     }
@@ -161,6 +212,7 @@ class BotChatRepliesTest {
         replies.heard(speaker, "hi there", listOf(bot, other))
 
         now += 2
+        // Botty has not answered yet, so it is still busy and the next message goes elsewhere.
         val second = player("Human2", x = 1)
         replies.heard(second, "anyone about?", listOf(bot, other))
 

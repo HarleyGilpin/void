@@ -20,7 +20,10 @@ class JevSettings(
     val chatEnabled: Boolean = Settings["bots.ai.chat.enabled", false],
     val chatMaxCandidates: Int = Settings["bots.ai.chat.maxCandidates", 45],
     val chatMaxLength: Int = Settings["bots.ai.chat.maxLength", 120],
-    val chatSpeakerCooldownTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.speakerCooldownSeconds", 3]),
-    val chatBotCooldownTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.botCooldownSeconds", 3]),
+    // A flood guard only; zero disables it. Bots being busy is what paces replies.
+    val chatSpeakerCooldownTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.speakerCooldownSeconds", 1]),
+    val chatDelayBaseMs: Long = Settings["bots.ai.chat.delayBaseMs", 900].toLong(),
+    val chatDelayPerCharMs: Long = Settings["bots.ai.chat.delayPerCharMs", 45].toLong(),
+    val chatDelayMaxMs: Long = Settings["bots.ai.chat.delayMaxMs", 4000].toLong(),
     val chatRespond: Double = Settings["bots.ai.chat.respond", 30] / 100.0,
 )

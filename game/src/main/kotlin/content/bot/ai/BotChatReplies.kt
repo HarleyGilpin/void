@@ -8,6 +8,9 @@ import world.gregs.voidps.cache.definition.data.QuickChatPhraseDefinition
 import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.network.client.instruction.QuickChatPublic
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Lets bots answer nearby players with a quick chat phrase.
@@ -28,10 +31,21 @@ class BotChatReplies(
 ) {
     private val logger = InlineLogger("BotChatReplies")
 
-    // Per speaker is the real volume bound; per bot only stops one bot answering everyone at once.
-    // Both are short on purpose: a person talking to a bot expects it to keep answering.
     private val speakerCooldown = HashMap<String, Int>()
-    private val botCooldown = HashMap<String, Int>()
+
+    /**
+     * Bots with a reply in flight or waiting to be said.
+     *
+     * This is what bounds how much work a talkative player can cause, in place of a timer that
+     * threw messages away. A bot already answering someone is simply busy, which is also how a
+     * person behaves. Touched from the game thread and from [sender], hence the concurrent set.
+     */
+    private val pending: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** One daemon thread, only ever used to hand a finished reply to a thread safe channel. */
+    private val sender = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "Bot chat reply").apply { isDaemon = true }
+    }
 
     /**
      * A player said [heard] near [nearby].
@@ -53,7 +67,7 @@ class BotChatReplies(
             BotAiLog.chatSkipped(speaker.accountName, text, "speaker_throttled")
             return
         }
-        val bot = nearest(speaker, nearby, now)
+        val bot = nearest(speaker, nearby)
         if (bot == null) {
             BotAiLog.chatSkipped(speaker.accountName, text, "no_bot_free_nearby")
             return
@@ -64,7 +78,7 @@ class BotChatReplies(
             return
         }
         speakerCooldown[speaker.accountName] = now
-        botCooldown[bot.accountName] = now
+        pending.add(bot.accountName)
         request(speaker, bot, text, candidates, responses != null)
     }
 
@@ -91,14 +105,17 @@ class BotChatReplies(
 
     private fun phrase(id: Int): QuickChatPhraseDefinition? = phrases?.invoke(id)
 
-    private fun nearest(speaker: Player, nearby: List<Player>, now: Int): Player? = nearby
+    private fun nearest(speaker: Player, nearby: List<Player>): Player? = nearby
         .asSequence()
         .filter { it.isBot && it != speaker }
-        .filter { !onCooldown(botCooldown, it.accountName, now, settings.chatBotCooldownTicks) }
+        .filter { !pending.contains(it.accountName) }
         .filter { it.bot.pinned == null && !it.inCombat }
         .minByOrNull { it.tile.distanceTo(speaker.tile) }
 
     private fun onCooldown(cooldowns: MutableMap<String, Int>, key: String, now: Int, ticks: Int): Boolean {
+        if (ticks <= 0) {
+            return false
+        }
         val last = cooldowns[key] ?: return false
         return now - last < ticks
     }
@@ -165,16 +182,43 @@ class BotChatReplies(
             choice.toIntOrNull()?.let { candidates.containsKey(it) } != true -> "not_offered"
             else -> null
         }
-        BotAiLog.chat(bot.accountName, heard, choice ?: "", probability, respond, candidates.size, silent, response)
-        if (silent != null) {
+        val id = if (silent == null) choice?.toIntOrNull() else null
+        val delay = if (id == null) 0 else delay(candidates[id].orEmpty(), response.latencyMs)
+        BotAiLog.chat(bot.accountName, heard, choice ?: "", probability, respond, candidates.size, silent, delay, response)
+        if (id == null) {
+            pending.remove(bot.accountName)
             return
         }
-        val id = choice!!.toInt()
         // Empty data: generateData fills the phrase's slots from the bot's own stats on the game
         // thread, so a level in a reply is the real one at the moment it is said.
-        if (!bot.instructions.trySend(QuickChatPublic(0, id, byteArrayOf())).isSuccess) {
-            logger.debug { "Dropped a chat reply for '${bot.accountName}'; its instruction channel was unavailable." }
+        val send = Runnable {
+            try {
+                if (!bot.instructions.trySend(QuickChatPublic(0, id, byteArrayOf())).isSuccess) {
+                    logger.debug { "Dropped a chat reply for '${bot.accountName}'; its instruction channel was unavailable." }
+                }
+            } finally {
+                pending.remove(bot.accountName)
+            }
         }
+        if (delay <= 0) {
+            send.run()
+        } else {
+            sender.schedule(send, delay.toLong(), TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /**
+     * How long to sit on a reply before saying it.
+     *
+     * An answer that lands the same tick as the question is a tell no amount of good wording fixes,
+     * so the bot takes about as long as somebody would to notice the message and pick the phrase.
+     * Longer replies take longer. The time the model already spent counts towards it, so a slow
+     * request doesn't stack on top of the wait.
+     */
+    private fun delay(reply: String, latencyMs: Long): Int {
+        val target = settings.chatDelayBaseMs + reply.length * settings.chatDelayPerCharMs
+        val capped = target.coerceAtMost(settings.chatDelayMaxMs)
+        return (capped - latencyMs).coerceAtLeast(0).toInt()
     }
 
     /** Untrusted player text. Bounded and stripped before it goes anywhere near a request. */

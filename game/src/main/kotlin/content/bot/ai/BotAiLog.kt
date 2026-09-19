@@ -167,13 +167,14 @@ object BotAiLog {
         respond: Double,
         candidates: Int,
         silent: String?,
+        delayMs: Int,
         response: JevResponse,
     ) {
         if (!enabled) {
             return
         }
         if (echo) {
-            val outcome = if (silent == null) "says '$chosen' ${(probability * 100).toInt()}%" else "stays quiet ($silent)"
+            val outcome = if (silent == null) "says '$chosen' ${(probability * 100).toInt()}% after ${delayMs}ms" else "stays quiet ($silent)"
             logger.info { "$bot heard \"$heard\" -> $outcome" }
         }
         write(
@@ -188,6 +189,7 @@ object BotAiLog {
                 "respond" to respond,
                 "candidates" to candidates,
                 "spoke" to (silent == null),
+                "delay_ms" to delayMs,
                 "silent_because" to (silent ?: ""),
                 "latency_ms" to response.latencyMs,
                 "input_tokens" to response.answers.inputTokens,
