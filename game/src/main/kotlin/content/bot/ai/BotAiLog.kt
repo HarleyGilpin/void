@@ -195,6 +195,31 @@ object BotAiLog {
         )
     }
 
+    /**
+     * A message that never reached the model, and why.
+     *
+     * Dropping these silently made a throttle that was too aggressive look like the bots simply
+     * ignoring people, which is indistinguishable from a broken feature.
+     */
+    fun chatSkipped(speaker: String, heard: String, reason: String) {
+        if (!enabled) {
+            return
+        }
+        if (echo) {
+            logger.info { "ignored \"$heard\" from $speaker ($reason)" }
+        }
+        write(
+            linkedMapOf(
+                "tick" to GameLoop.tick,
+                "time" to System.currentTimeMillis(),
+                "event" to "chat_skipped",
+                "speaker" to speaker,
+                "heard" to heard,
+                "reason" to reason,
+            ),
+        )
+    }
+
     fun fallback(bot: String, reason: String, candidates: Int) {
         if (!enabled) {
             return

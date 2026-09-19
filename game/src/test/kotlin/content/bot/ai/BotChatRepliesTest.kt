@@ -128,7 +128,7 @@ class BotChatRepliesTest {
     fun `A second message from the same speaker is ignored until the cooldown passes`() {
         val replies = replies()
         replies.heard(speaker, "hi there", listOf(bot))
-        now += 5
+        now += 1
         replies.heard(speaker, "hello again", listOf(bot))
 
         assertEquals(1, client.requests.size)
@@ -140,12 +140,27 @@ class BotChatRepliesTest {
     }
 
     @Test
+    fun `A conversational pace is not throttled`() {
+        // Ten seconds between messages silently dropped a quarter of a real conversation, which
+        // looked exactly like the bots ignoring the player.
+        val replies = replies()
+        val settings = JevSettings(chatEnabled = true)
+        assertTrue(settings.chatSpeakerCooldownTicks <= 8, "speaker cooldown is ${settings.chatSpeakerCooldownTicks} ticks")
+
+        replies.heard(speaker, "hi", listOf(bot))
+        now += settings.chatSpeakerCooldownTicks
+        replies.heard(speaker, "what are you training?", listOf(bot))
+
+        assertEquals(2, client.requests.size)
+    }
+
+    @Test
     fun `A bot that just replied is passed over`() {
         val replies = replies()
         val other = player("Other", x = 9).also { it["bot"] = Bot(it) }
         replies.heard(speaker, "hi there", listOf(bot, other))
 
-        now += 20
+        now += 2
         val second = player("Human2", x = 1)
         replies.heard(second, "anyone about?", listOf(bot, other))
 

@@ -27,6 +27,9 @@ class BotChatReplies(
     private val tick: () -> Int = { GameLoop.tick },
 ) {
     private val logger = InlineLogger("BotChatReplies")
+
+    // Per speaker is the real volume bound; per bot only stops one bot answering everyone at once.
+    // Both are short on purpose: a person talking to a bot expects it to keep answering.
     private val speakerCooldown = HashMap<String, Int>()
     private val botCooldown = HashMap<String, Int>()
 
@@ -47,11 +50,17 @@ class BotChatReplies(
         }
         val now = tick()
         if (onCooldown(speakerCooldown, speaker.accountName, now, settings.chatSpeakerCooldownTicks)) {
+            BotAiLog.chatSkipped(speaker.accountName, text, "speaker_throttled")
             return
         }
-        val bot = nearest(speaker, nearby, now) ?: return
+        val bot = nearest(speaker, nearby, now)
+        if (bot == null) {
+            BotAiLog.chatSkipped(speaker.accountName, text, "no_bot_free_nearby")
+            return
+        }
         val candidates = candidates(responses)
         if (candidates.isEmpty()) {
+            BotAiLog.chatSkipped(speaker.accountName, text, "no_candidates")
             return
         }
         speakerCooldown[speaker.accountName] = now

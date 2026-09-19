@@ -20,7 +20,7 @@ class JevSettings(
     val chatEnabled: Boolean = Settings["bots.ai.chat.enabled", false],
     val chatMaxCandidates: Int = Settings["bots.ai.chat.maxCandidates", 45],
     val chatMaxLength: Int = Settings["bots.ai.chat.maxLength", 120],
-    val chatSpeakerCooldownTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.speakerCooldownSeconds", 10]),
-    val chatBotCooldownTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.botCooldownSeconds", 20]),
+    val chatSpeakerCooldownTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.speakerCooldownSeconds", 3]),
+    val chatBotCooldownTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.botCooldownSeconds", 3]),
     val chatRespond: Double = Settings["bots.ai.chat.respond", 30] / 100.0,
 )
