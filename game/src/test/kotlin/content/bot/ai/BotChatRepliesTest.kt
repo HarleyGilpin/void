@@ -274,6 +274,46 @@ class BotChatRepliesTest {
     }
 
     @Test
+    fun `A bot with a fixed role still answers`() {
+        // Standing in a crowd of bots that were all busy, none of them would answer. Talking does
+        // not interrupt whatever they are doing, so being busy is no reason to stay silent.
+        val busy = player("Busy1", x = 2).also { it["bot"] = Bot(it).apply { pinned = "clan_wars_ffa_safe_zerker" } }
+
+        replies().heard(speaker, "hi there", listOf(busy))
+
+        assertEquals("Busy1", client.requests.single().bot)
+    }
+
+    @Test
+    fun `A bot with a fixed role is not sent walking after anyone`() {
+        val busy = player("Busy2", x = 2).also { it["bot"] = Bot(it).apply { pinned = "clan_wars_ffa_safe_zerker" } }
+
+        replies(instant).heard(speaker, "follow me", listOf(busy))
+        client.respond(answers("153", comeAlong = 0.9))
+
+        // Queued, but the game thread drops it once it sees the bot cannot leave its role.
+        assertTrue(agreed(busy))
+    }
+
+    @Test
+    fun `No bots nearby and all bots busy are told apart`() {
+        val replies = replies()
+        replies.heard(speaker, "hi there", listOf(player("NotABot")))
+        assertTrue(client.requests.isEmpty())
+
+        val only = player("Only1", x = 2).also { it["bot"] = Bot(it) }
+        replies.heard(speaker, "hi there", listOf(only))
+        assertEquals(1, client.requests.size)
+
+        now += 50
+        val second = player("Human9", x = 1)
+        replies.heard(second, "hi there", listOf(only))
+
+        // Still answering the first, so there is nobody free rather than nobody present.
+        assertEquals(1, client.requests.size)
+    }
+
+    @Test
     fun `A pool reply never looks any further`() {
         replies(instant).heard(speaker, "hi there", listOf(bot))
         client.respond(answers("147"))

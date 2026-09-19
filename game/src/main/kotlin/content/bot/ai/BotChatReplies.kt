@@ -103,7 +103,8 @@ class BotChatReplies(
         }
         val bot = named ?: nearest(speaker, nearby)
         if (bot == null) {
-            BotAiLog.chatSkipped(speaker.accountName, text, "no_bot_free_nearby")
+            val bots = nearby.count { it.isBot && it != speaker }
+            BotAiLog.chatSkipped(speaker.accountName, text, if (bots == 0) "no_bot_nearby" else "all_bots_busy")
             return
         }
         val candidates = candidates(responses, bot)
@@ -160,7 +161,17 @@ class BotChatReplies(
         .filter { available(it) }
         .minByOrNull { it.tile.distanceTo(speaker.tile) }
 
-    private fun available(bot: Player): Boolean = !pending.contains(bot.accountName) && bot.bot.pinned == null && !bot.inCombat
+    /**
+     * Answering is only a chat packet and interrupts nothing, so a bot in a fight or holding a
+     * fixed role can still talk. Restricting it to idle bots meant that standing in a crowd of
+     * bots training combat, every one of them was ruled out and nobody answered.
+     *
+     * Walking off after somebody is a different matter, and is checked separately in [canFollow].
+     */
+    private fun available(bot: Player): Boolean = !pending.contains(bot.accountName)
+
+    /** Game thread only: following replaces what the bot is doing, so some bots must not. */
+    private fun canFollow(bot: Player): Boolean = bot.bot.pinned == null && !bot.inCombat
 
     /**
      * The bot a message names, if any.
@@ -416,6 +427,10 @@ class BotChatReplies(
         following[bot.accountName] = target
         World.queue("bot_follow_${bot.accountName}") {
             val follower = bot.takeIf { it.isBot } ?: return@queue
+            if (!canFollow(follower)) {
+                following.remove(bot.accountName)
+                return@queue
+            }
             BotAiLog.chatFollow(bot.accountName, heard, target, false)
             follower.bot.queue(BehaviourFrame(FollowBehaviour(FOLLOWING, settings.chatFollowTicks, listOf(BotFollowPlayer(target, settings.chatFollowTicks)))))
         }
