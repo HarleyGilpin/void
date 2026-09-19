@@ -1,6 +1,8 @@
 package content.bot
 
 import com.github.michaelbull.logging.InlineLogger
+import content.bot.ai.ActivitySelector
+import content.bot.ai.RandomActivitySelector
 import content.bot.behaviour.Behaviour
 import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.BehaviourState
@@ -21,7 +23,6 @@ import world.gregs.voidps.engine.data.ConfigFiles
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.event.AuditLog
 import world.gregs.voidps.engine.timer.toTicks
-import world.gregs.voidps.type.random
 import java.util.concurrent.TimeUnit
 import kotlin.collections.filter
 
@@ -37,9 +38,13 @@ class BotManager(
     val resolvers: MutableMap<String, MutableList<Resolver>> = mutableMapOf(),
     private val groups: MutableMap<String, MutableList<String>> = mutableMapOf(),
     private val world: BotWorld = BotGameWorld(),
+    private val selector: ActivitySelector = RandomActivitySelector(),
 ) : Runnable {
     internal val slots = ActivitySlots()
     val bots = mutableListOf<Bot>()
+
+    /** Reused between decisions to keep [assignRandom] allocation-free. */
+    private val candidates = ArrayList<BotActivity>(64)
     private val logger = InlineLogger("BotManager")
 
     val activityNames: Set<String>
@@ -78,17 +83,20 @@ class BotManager(
             }
             bot.available.add(activity.id)
         }
+        selector.added(bot)
     }
 
     fun remove(bot: Bot): Boolean {
         if (bots.remove(bot)) {
             stop(bot)
+            selector.removed(bot)
             return true
         }
         return false
     }
 
     override fun run() {
+        selector.tick()
         BotMetrics.beginRun()
         for (bot in bots) {
             if (BotMetrics.measuring) {
@@ -149,7 +157,7 @@ class BotManager(
     }
 
     /**
-     * Assign a random activity that is available to the [bot].
+     * Assign an activity to the [bot] via the configured [selector].
      */
     private fun assignRandom(bot: Bot) {
         val pinned = bot.pinned
@@ -169,14 +177,15 @@ class BotManager(
         if (bot.player["debug", false]) {
             logger.trace { "Picking new activity from ${bot.available} for bot ${bot.player.accountName}." }
         }
-        var activity = if (hasRequirements(bot, bot.previous)) {
-            bot.previous!!
-        } else {
-            bot.available
-                .filter { hasRequirements(bot, activities[it]) }
-                .randomOrNull(random)
-                ?.let { activities[it] }
+        candidates.clear()
+        for (id in bot.available) {
+            val available = activities[id] ?: continue
+            if (!hasRequirements(bot, available)) {
+                continue
+            }
+            candidates.add(available)
         }
+        var activity = selector.select(bot, candidates, bot.previous?.takeIf { hasRequirements(bot, it) })
         if (activity == null) {
             if (bot.player["debug", false]) {
                 logger.debug { "No activities with requirements met for bot: ${bot.player.accountName}." }
