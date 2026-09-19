@@ -29,7 +29,7 @@ class JevProtocolTest {
             state = state,
             questions = mapOf(
                 "activity" to Question.Choice("Pick what this player would do next.", mapOf("lumbridge_copper_mining" to "mine copper")),
-                "stickiness" to Question.Score("How long would they keep at it?", mapOf("short" to "a few minutes")),
+                "stickiness" to Question.Score("How long would they keep at it?", listOf("a few minutes", "most of an hour")),
                 "bank_first" to Question.Noul("Would they bank first?"),
             ),
         )
@@ -44,6 +44,46 @@ class JevProtocolTest {
         assertEquals("score", (questions["stickiness"] as Map<*, *>)["type"])
         assertEquals("noul", (questions["bank_first"] as Map<*, *>)["type"])
         assertEquals(mapOf("lumbridge_copper_mining" to "mine copper"), (questions["activity"] as Map<*, *>)["criteria"])
+    }
+
+    @Test
+    fun `Score levels are sent as an ordered list`() {
+        // The api rejects an object here with a 422, and the response refers to levels by index.
+        val request = JevRequest(
+            bot = "Mika",
+            model = "jev-latest",
+            state = state,
+            questions = mapOf("stickiness" to Question.Score("How long?", listOf("a few minutes", "most of an hour"))),
+        )
+
+        val criteria = ((Json.read(request.body()) as Map<*, *>)["questions"] as Map<*, *>).let {
+            (it["stickiness"] as Map<*, *>)["criteria"]
+        }
+
+        assertEquals(listOf("a few minutes", "most of an hour"), criteria)
+    }
+
+    @Test
+    fun `Parses a score response with a legend`() {
+        val answers = JevProtocol.parse(
+            """
+            {
+              "model": "jev-1.13.0",
+              "answers": {
+                "stickiness": {
+                  "type": "score",
+                  "score": 3.22,
+                  "confidence": 0.35,
+                  "legend": { "0": "almost immediately", "4": "the rest of their session" },
+                  "probabilities": { "2": 0.2, "3": 0.37, "4": 0.43 }
+                }
+              }
+            }
+            """.trimIndent(),
+        )!!
+
+        assertEquals(3.22, answers["stickiness"]?.score)
+        assertEquals(0.35, answers["stickiness"]?.confidence)
     }
 
     @Test

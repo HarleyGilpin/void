@@ -235,12 +235,13 @@ class JevActivitySelector(
         const val BANK = "Would this player go to a bank before starting the next thing?"
         const val LEAVING = "Is this player about to leave the part of the world they are currently in?"
 
-        val STICK_LEVELS = linkedMapOf(
-            "moments" to "they would drop it almost immediately",
-            "short" to "a few minutes",
-            "medium" to "ten or twenty minutes",
-            "long" to "most of an hour",
-            "session" to "the rest of their play session",
+        /** Ordered lowest to highest; the response reports a score along these positions. */
+        val STICK_LEVELS = listOf(
+            "they would drop it almost immediately",
+            "a few minutes",
+            "ten or twenty minutes",
+            "most of an hour",
+            "the rest of their play session",
         )
 
         /** Ticks matching each stickiness level, at six hundred milliseconds per tick. */

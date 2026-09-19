@@ -16,8 +16,13 @@ sealed interface Question {
         override fun fields(): Map<String, Any> = linkedMapOf("type" to "choice", "instructions" to instructions, "criteria" to criteria)
     }
 
-    /** Rate against ordered levels, described in words rather than numbers. */
-    class Score(private val instructions: String, val levels: Map<String, String>) : Question {
+    /**
+     * Rate against ordered levels, described in words rather than numbers.
+     *
+     * Levels are sent as an ordered list, not a map: the api rejects an object here, and the
+     * response refers to each level by its index.
+     */
+    class Score(private val instructions: String, val levels: List<String>) : Question {
         override fun fields(): Map<String, Any> = linkedMapOf("type" to "score", "instructions" to instructions, "criteria" to levels)
     }
 
