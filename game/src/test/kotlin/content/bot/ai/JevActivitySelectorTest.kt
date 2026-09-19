@@ -180,7 +180,8 @@ class JevActivitySelectorTest {
 
         selector.select(bot, listOf(activity("mine_iron", BotSkillLevel(Skill.Mining, min = 15))), null)
 
-        assertEquals(setOf("mining"), client.requests.first().state.skills.keys)
+        val skills = client.requests.first().state["skills"] as Map<*, *>
+        assertEquals(setOf("mining"), skills.keys)
     }
 
     @Test

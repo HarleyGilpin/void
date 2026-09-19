@@ -2,6 +2,7 @@ package content.social.chat
 
 import content.area.wilderness.daemonheim.DungeoneeringParty.Companion.dungeonMembers
 import content.area.wilderness.daemonheim.DungeoneeringParty.Companion.inDungeoneering
+import content.bot.ai.BotChatReplies
 import content.social.clan.chatType
 import content.social.clan.clan
 import content.social.ignore.ignores
@@ -26,7 +27,10 @@ import world.gregs.voidps.network.login.protocol.encode.privateChatFrom
 import world.gregs.voidps.network.login.protocol.encode.privateChatTo
 import world.gregs.voidps.network.login.protocol.encode.publicChat
 
-class Chat(val huffman: Huffman) : Script {
+class Chat(
+    val huffman: Huffman,
+    val replies: BotChatReplies,
+) : Script {
 
     init {
         playerDespawn {
@@ -80,7 +84,10 @@ class Chat(val huffman: Huffman) : Script {
                             }
                         }
                     } else {
-                        Players.filter { it.tile.within(player.tile, VIEW_RADIUS) && !it.ignores(player) }.forEach {
+                        val nearby = Players.filter { it.tile.within(player.tile, VIEW_RADIUS) && !it.ignores(player) }
+                        // Before delivery, so a bot's answer queues behind the message it answers.
+                        replies.heard(player, text, nearby)
+                        nearby.forEach {
                             it.client?.publicChat(player.index, effects, player.rights.ordinal, compressed)
                         }
                     }

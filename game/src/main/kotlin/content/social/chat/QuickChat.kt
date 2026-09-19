@@ -3,8 +3,7 @@ package content.social.chat
 import com.github.michaelbull.logging.InlineLogger
 import content.area.wilderness.daemonheim.DungeoneeringParty.Companion.dungeonMembers
 import content.area.wilderness.daemonheim.DungeoneeringParty.Companion.inDungeoneering
-import content.bot.bot
-import content.bot.isBot
+import content.bot.ai.BotChatReplies
 import content.social.clan.clan
 import content.social.ignore.ignores
 import world.gregs.voidps.cache.definition.data.QuickChatPhraseDefinition
@@ -31,6 +30,7 @@ import world.gregs.voidps.network.login.protocol.encode.publicQuickChat
 
 class QuickChat(
     val phrases: QuickChatPhraseDefinitions,
+    val replies: BotChatReplies,
 ) : Script {
 
     val logger = InlineLogger("QuickChat")
@@ -93,35 +93,16 @@ class QuickChat(
         }
     }
 
+    /**
+     * Have a nearby bot answer, if one of the phrases the cache offers as a follow-up fits.
+     *
+     * [QuickChatPhraseDefinition.responses] is the game's own list of what may come next, so the
+     * candidates are authentic rather than hand-listed - which is what the hardcoded table this
+     * replaced could never scale to.
+     */
     private fun botResponses(definition: QuickChatPhraseDefinition, player: Player, players: List<Player>) {
-        when (definition.id) {
-            // What is your skill level
-            0, 7, 12, 15, 22, 29, 33, 40, 46, 54, 61, 69, 73, 78, 84, 91, 95, 102, 104, 110, 115, 119, 126, 134, 141 -> {
-                val nearest = players.filter { it.isBot && it != player }.minByOrNull { it.tile.distanceTo(player.tile) } ?: return
-                nearest.instructions.trySend(QuickChatPublic(0, definition.id + 1, byteArrayOf()))
-            }
-            // Combat level
-            610 -> {
-                val nearest = players.filter { it.isBot && it != player }.minByOrNull { it.tile.distanceTo(player.tile) } ?: return
-                nearest.instructions.trySend(QuickChatPublic(0, 952, byteArrayOf()))
-            }
-            // What are you mining
-            130 -> {
-                val def = phrases.get(definition.id + 1)
-                val type = def.types?.get(0)
-                if (type == QuickChatType.MultipleChoice.id) {
-                    val nearest = players.filter { it.isBot && it != player }.minByOrNull { it.tile.distanceTo(player.tile) } ?: return
-                    val id = def.ids?.get(0)?.get(0) ?: return
-                    val enum = EnumDefinitions.get(id)
-                    val frame = nearest.bot.frames.peek() ?: return
-                    val first = frame.behaviour.produces.firstOrNull { it.startsWith("item:") } ?: return
-                    val ore = first.removePrefix("item:").removeSuffix("_ore")
-                    val (index, _) = enum.map!!.toList().firstOrNull { it.second == ore } ?: return
-                    nearest.instructions.trySend(QuickChatPublic(0, 131, byteArrayOf(0, index.toByte())))
-                }
-            }
-            // TODO will need better enum handling before wanting to add more of these
-        }
+        val text = definition.buildString(EnumDefinitions.definitions, ItemDefinitions.definitions, byteArrayOf())
+        replies.heard(player, text, players, definition.responses)
     }
 
     fun generateData(player: Player, file: Int, data: ByteArray): ByteArray {

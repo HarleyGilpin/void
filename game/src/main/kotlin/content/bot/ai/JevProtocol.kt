@@ -35,12 +35,16 @@ sealed interface Question {
 class JevRequest(
     val bot: String,
     val model: String,
-    val state: BotState,
+    /** Named fields describing the situation. Text only; every number already reduced to a word. */
+    val state: Map<String, Any>,
     val questions: Map<String, Question>,
 ) {
+    constructor(bot: String, model: String, state: BotState, questions: Map<String, Question>) :
+        this(bot, model, state.fields(), questions)
+
     fun body(): String = Json.write(
         linkedMapOf(
-            "state" to state.fields(),
+            "state" to state,
             "model" to model,
             "questions" to questions.mapValues { it.value.fields() },
         ),

@@ -4,6 +4,7 @@ import com.github.michaelbull.logging.InlineLogger
 import content.bot.Bot
 import content.bot.behaviour.activity.BotActivity
 import world.gregs.voidps.engine.data.Settings
+import world.gregs.voidps.engine.data.definition.QuickChatPhraseDefinitions
 import world.gregs.voidps.type.random
 
 /**
@@ -82,4 +83,42 @@ object ActivitySelectors {
             RandomActivitySelector()
         }
     }
+
+    /**
+     * Builds the chat replier.
+     *
+     * Always constructed so the scripts that depend on it can be built; it stays inert unless
+     * `bots.ai.chat.enabled` is set and a key is present, and a missing reply pool disables the
+     * typed-message path on its own.
+     */
+    fun chatReplies(phrases: QuickChatPhraseDefinitions): BotChatReplies {
+        val settings = JevSettings()
+        val descriptions = ActivityDescriptions().load(
+            Settings["bots.ai.descriptions", "./data/bot/ai/activity_descriptions.toml"],
+            Settings["bots.ai.archetypes", "./data/bot/ai/archetypes.toml"],
+        )
+        val pool = ChatReplyPool(phrases)
+        val key = if (settings.chatEnabled) JevKey.find(Settings["bots.ai.keyFile", "~/.config/typesafe/env"]) else null
+        if (key.isNullOrBlank()) {
+            if (settings.chatEnabled) {
+                logger.warn { "bots.ai.chat.enabled is set but no api key was found; bots will not reply to chat." }
+            }
+            return BotChatReplies(DisabledJevClient, pool, descriptions, JevSettings(chatEnabled = false))
+        }
+        pool.load(Settings["bots.ai.chat.replies", "./data/bot/ai/chat_replies.toml"])
+        val client = HttpJevClient(
+            key = key,
+            endpoint = settings.endpoint,
+            timeoutMs = settings.timeoutMs,
+            maxConcurrent = settings.maxConcurrent,
+            limiter = JevLimiter(settings.maxRequestsPerSecond),
+        )
+        logger.info { "bots.ai.chat: enabled, ${pool.ids.size} reply phrases." }
+        return BotChatReplies(client, pool, descriptions, settings).phrases { id -> phrases.getOrNull(id) }
+    }
+}
+
+/** Used when chat replies are switched off, so the scripts still have something to depend on. */
+private object DisabledJevClient : JevClient {
+    override fun request(request: JevRequest, onResult: (JevResponse) -> Unit) = Unit
 }

@@ -23,6 +23,7 @@ fun gameModule(files: ConfigFiles) = module {
     single { ItemSpawns() }
     single { Reports(get()) }
     single { BotManager(selector = ActivitySelectors.create()).load(files) }
+    single { ActivitySelectors.chatReplies(get()) }
     single { loadGraph(files) }
     single(createdAtStart = true) { Books().load(files.list(Settings["definitions.books"])) }
     single(createdAtStart = true) { MusicTracks().load(files.find(Settings["map.music"])) }

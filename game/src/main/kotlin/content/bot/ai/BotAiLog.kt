@@ -153,6 +153,50 @@ object BotAiLog {
         )
     }
 
+    /**
+     * A bot heard something and either replied or deliberately didn't.
+     *
+     * [silent] is the gate that stopped it, or null when it spoke. Silence is the expected outcome
+     * for most overheard chat, so it is recorded rather than dropped.
+     */
+    fun chat(
+        bot: String,
+        heard: String,
+        chosen: String,
+        probability: Double,
+        addressed: Double,
+        answerable: Double,
+        candidates: Int,
+        silent: String?,
+        response: JevResponse,
+    ) {
+        if (!enabled) {
+            return
+        }
+        if (echo) {
+            val outcome = if (silent == null) "says '$chosen' ${(probability * 100).toInt()}%" else "stays quiet ($silent)"
+            logger.info { "$bot heard \"$heard\" -> $outcome" }
+        }
+        write(
+            linkedMapOf(
+                "tick" to GameLoop.tick,
+                "time" to System.currentTimeMillis(),
+                "event" to "chat",
+                "bot" to bot,
+                "heard" to heard,
+                "chosen" to chosen,
+                "chosen_probability" to probability,
+                "addressed" to addressed,
+                "answerable" to answerable,
+                "candidates" to candidates,
+                "spoke" to (silent == null),
+                "silent_because" to (silent ?: ""),
+                "latency_ms" to response.latencyMs,
+                "input_tokens" to response.answers.inputTokens,
+            ),
+        )
+    }
+
     fun fallback(bot: String, reason: String, candidates: Int) {
         if (!enabled) {
             return
