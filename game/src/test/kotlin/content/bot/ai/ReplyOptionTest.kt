@@ -4,7 +4,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import world.gregs.voidps.cache.definition.data.EnumDefinition
 import world.gregs.voidps.cache.definition.data.QuickChatPhraseDefinition
+import world.gregs.voidps.engine.data.definition.EnumDefinitions
 
 class ReplyOptionTest {
 
@@ -49,6 +51,26 @@ class ReplyOptionTest {
             mining.buildString(emptyArray(), emptyArray(), ByteArray(0))
         }
         assertEquals("I'm mining ore: something.", ChatReplyPool.render(mining))
+    }
+
+    @Test
+    fun `A skill tag fills a phrase that names a skill`() {
+        // "I am training: <skill>" resolves from skill:fishing, not from what is being caught.
+        EnumDefinitions.set(arrayOf(EnumDefinition(id = 0, map = mapOf(8 to "Fishing", 1 to "Attack"))), mapOf("skills" to 0))
+        val training = phrase(236, "I am training: ", ".", types = intArrayOf(0), enums = arrayOf(intArrayOf(0)))
+
+        val option = ReplyOption.of(training, setOf("item:raw_shrimp", "skill:fishing"))!!
+
+        // Enum values capitalise skills but produces tags are lower case, so matching ignores case.
+        assertEquals(byteArrayOf(0, 8).toList(), option.data.toList())
+    }
+
+    @Test
+    fun `A skill the enum does not list leaves the phrase unofferable`() {
+        EnumDefinitions.set(arrayOf(EnumDefinition(id = 0, map = mapOf(8 to "Fishing"))), mapOf("skills" to 0))
+        val training = phrase(236, "I am training: ", ".", types = intArrayOf(0), enums = arrayOf(intArrayOf(0)))
+
+        assertNull(ReplyOption.of(training, setOf("skill:dungeoneering")))
     }
 
     @Test

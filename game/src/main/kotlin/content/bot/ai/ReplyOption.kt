@@ -40,17 +40,23 @@ class ReplyOption(
                 return ReplyOption(definition.id, ChatReplyPool.render(definition))
             }
             val enumId = definition.ids?.firstOrNull()?.firstOrNull() ?: return null
+            // Both what the activity yields and the skill it trains: "I'm fishing: shrimp" names the
+            // catch, "I am training: Fishing" names the skill, and each resolves against its own enum.
             val names = produces.asSequence()
-                .filter { it.startsWith("item:") }
-                .map { it.removePrefix("item:") }
+                .filter { it.startsWith("item:") || it.startsWith("skill:") }
+                .map { it.substringAfter(':') }
                 .flatMap { names(it) }
                 .toList()
             if (names.isEmpty()) {
                 // Nothing to put in the blank, so don't look the enum up at all.
                 return null
             }
-            val enum = EnumDefinitions.get(enumId)
-            val key = names.asSequence().map { enum.getKey(it) }.firstOrNull { it >= 0 } ?: return null
+            // Enum values are display names and capitalise inconsistently - items are lower case,
+            // skills are not - so match without regard to case rather than relying on getKey.
+            val entries = EnumDefinitions.get(enumId).map ?: return null
+            val key = entries.entries.firstOrNull { (_, value) ->
+                value is String && names.any { it.equals(value, ignoreCase = true) }
+            }?.key ?: return null
             val data = byteArrayOf((key shr 8).toByte(), key.toByte())
             val text = try {
                 definition.buildString(EnumDefinitions.definitions, ItemDefinitions.definitions, data)
