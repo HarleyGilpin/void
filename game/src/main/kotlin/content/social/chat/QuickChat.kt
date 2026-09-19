@@ -65,10 +65,12 @@ class QuickChat(
                         }
                     } else {
                         val nearby = Players.filter { it.tile.within(player.tile, VIEW_RADIUS) && !it.ignores(player) }
-                        botResponses(definition, player, nearby)
                         nearby.forEach { other ->
                             other.client?.publicQuickChat(player.index, 0x8000, player.rights.ordinal, file, data)
                         }
+                        // After delivery, so nothing about answering can stop the message itself
+                        // being heard.
+                        botResponses(definition, text, player, nearby)
                     }
                 }
                 1 -> {
@@ -100,8 +102,12 @@ class QuickChat(
      * candidates are authentic rather than hand-listed - which is what the hardcoded table this
      * replaced could never scale to.
      */
-    private fun botResponses(definition: QuickChatPhraseDefinition, player: Player, players: List<Player>) {
-        val text = definition.buildString(EnumDefinitions.definitions, ItemDefinitions.definitions, byteArrayOf())
+    /**
+     * @param text the phrase as the handler already rendered it, with the speaker's own values in
+     * it. Rebuilding it here would need the parameter bytes, and rebuilding it without them throws
+     * on any phrase that has a blank.
+     */
+    private fun botResponses(definition: QuickChatPhraseDefinition, text: String, player: Player, players: List<Player>) {
         replies.heard(player, text, players, definition.responses)
     }
 

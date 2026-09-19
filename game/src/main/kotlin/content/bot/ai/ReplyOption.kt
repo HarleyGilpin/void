@@ -40,14 +40,17 @@ class ReplyOption(
                 return ReplyOption(definition.id, ChatReplyPool.render(definition))
             }
             val enumId = definition.ids?.firstOrNull()?.firstOrNull() ?: return null
-            val enum = EnumDefinitions.get(enumId)
-            val key = produces.asSequence()
+            val names = produces.asSequence()
                 .filter { it.startsWith("item:") }
                 .map { it.removePrefix("item:") }
                 .flatMap { names(it) }
-                .map { enum.getKey(it) }
-                .firstOrNull { it >= 0 }
-                ?: return null
+                .toList()
+            if (names.isEmpty()) {
+                // Nothing to put in the blank, so don't look the enum up at all.
+                return null
+            }
+            val enum = EnumDefinitions.get(enumId)
+            val key = names.asSequence().map { enum.getKey(it) }.firstOrNull { it >= 0 } ?: return null
             val data = byteArrayOf((key shr 8).toByte(), key.toByte())
             val text = try {
                 definition.buildString(EnumDefinitions.definitions, ItemDefinitions.definitions, data)

@@ -1,7 +1,9 @@
 package content.bot.ai
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import world.gregs.voidps.cache.definition.data.QuickChatPhraseDefinition
 
 class ReplyOptionTest {
@@ -27,6 +29,26 @@ class ReplyOptionTest {
         val option = ReplyOption.of(phrase(1, "My Agility level is ", ".", types = intArrayOf(4), enums = arrayOf(intArrayOf(16))), emptySet())!!
 
         assertEquals(0, option.data.size)
+    }
+
+    @Test
+    fun `A phrase with a blank the bot cannot fill is not offered`() {
+        val mining = phrase(131, "I'm mining ore: ", ".", types = intArrayOf(0), enums = arrayOf(intArrayOf(1529)))
+
+        assertNull(ReplyOption.of(mining, emptySet()))
+        assertNull(ReplyOption.of(mining, setOf("skill:mining")))
+    }
+
+    @Test
+    fun `Rendering a phrase with a blank never needs its parameter bytes`() {
+        // buildString reads the bytes and throws without them, which took out a whole quick chat
+        // message before it could be delivered. Candidate text is rendered from the parts instead.
+        val mining = phrase(131, "I'm mining ore: ", ".", types = intArrayOf(0), enums = arrayOf(intArrayOf(1529)))
+
+        assertThrows<ArrayIndexOutOfBoundsException> {
+            mining.buildString(emptyArray(), emptyArray(), ByteArray(0))
+        }
+        assertEquals("I'm mining ore: something.", ChatReplyPool.render(mining))
     }
 
     @Test
