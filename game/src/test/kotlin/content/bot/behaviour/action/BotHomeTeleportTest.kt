@@ -9,15 +9,12 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.data.definition.AreaDefinition
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.entity.character.player.Player
-import world.gregs.voidps.engine.timer.epochSeconds
 import world.gregs.voidps.type.Area
 import world.gregs.voidps.type.Tile
 import world.gregs.voidps.type.area.Rectangle
-import java.util.concurrent.TimeUnit
 
 class BotHomeTeleportTest {
 
@@ -52,10 +49,12 @@ class BotHomeTeleportTest {
     }
 
     @Test
-    fun `A bot that went home recently cannot go again`() {
-        player.start("home_teleport_timeout", TimeUnit.MINUTES.toSeconds(30).toInt(), epochSeconds())
-
-        val state = update(BotHomeTeleport())
+    fun `A bot refused the spell does not go`() {
+        // What refuses is Teleport.takeOff, the handlers a click goes through - the tutorial, a
+        // random event, a quest disguise - rather than the bot's own copy of the half hour, which
+        // is what let bots out of all the rest of them. Stubbed here rather than registered,
+        // since that registry is global and a unit test has no business emptying it.
+        val state = update(BotHomeTeleport(allowed = { false }))
 
         assertTrue(state is BehaviourState.Failed)
     }

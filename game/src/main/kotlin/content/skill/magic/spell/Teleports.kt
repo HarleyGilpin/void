@@ -147,8 +147,15 @@ class Teleports : Script {
             start("home_teleport_timeout", TimeUnit.MINUTES.toSeconds(30).toInt(), epochSeconds())
         }
 
-        /** Whether the spell would go off right now: not too soon after the last one. */
-        fun canHomeTeleport(player: Player): Boolean = player.remaining("home_teleport_timeout", epochSeconds()) <= 0 && !player.hasClock("teleport_delay")
+        /**
+         * Whether the spell would go off right now.
+         *
+         * Asks the handlers the click itself goes through rather than re-checking the timer by
+         * hand. Every restriction on teleporting is registered there - the tutorial, a random
+         * event, a quest disguise - and a copy of one of them let bots out of all the rest, and
+         * would have missed every restriction added after it.
+         */
+        fun canHomeTeleport(player: Player): Boolean = Teleport.takeOff(player, "modern", "lumbridge_home_teleport")
     }
 
     fun teleport(player: Player, option: ItemOption) {

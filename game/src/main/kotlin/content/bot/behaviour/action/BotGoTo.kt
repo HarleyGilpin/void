@@ -7,6 +7,8 @@ import content.bot.behaviour.BotWorld
 import content.bot.behaviour.Reason
 import content.bot.behaviour.navigation.NavigationShortcut
 import content.bot.behaviour.setup.Resolver
+import content.bot.interrupted
+import content.quest.instance
 import content.skill.magic.spell.Teleports
 import world.gregs.voidps.engine.client.variable.hasClock
 import world.gregs.voidps.engine.client.variable.start
@@ -16,6 +18,7 @@ import world.gregs.voidps.engine.entity.character.mode.EmptyMode
 import world.gregs.voidps.engine.get
 import world.gregs.voidps.engine.timer.toTicks
 import java.util.concurrent.TimeUnit
+import world.gregs.voidps.type.random as rng
 
 /** Marks that a bot has tried going home recently, so it does not keep trying. */
 private const val HOME_TELEPORT = "bot_home_teleport"
@@ -44,6 +47,9 @@ data class BotGoTo(val target: String) : BotAction {
     }
 
     companion object {
+        /** Roughly how many failed routes a stranded bot takes before it gives up and goes home. */
+        private const val STAGGER = 20
+
         /**
          * Nowhere to walk to from here.
          *
@@ -60,12 +66,28 @@ data class BotGoTo(val target: String) : BotAction {
             if (!Settings["bots.homeTeleport", true] || player.hasClock(HOME_TELEPORT)) {
                 return null
             }
+            // Doing as it was told. Vanishing to Lumbridge in the middle of walking along with the
+            // player who asked for company is worse than standing still for the minute it lasts.
+            if (bot.interrupted) {
+                return null
+            }
+            // Inside a dungeon, a cutscene, or anything else built around one player: the way out
+            // of those is their own, and the spell would leave everything they set up behind.
+            if (player.instance() != null) {
+                return null
+            }
             if (!Teleports.canHomeTeleport(player)) {
                 return null
             }
             val home = Areas.getOrNull("lumbridge_teleport") ?: return null
             if (player.tile in home.area) {
                 // Already there and still stuck, so this is not what is wrong.
+                return null
+            }
+            // Spread out rather than all together. Bots spawn on whoever typed ::bots, so fifty of
+            // them can be stranded on the same tile in the same tick, and one gate would have all
+            // fifty cast at once - and again together when the half hour was up.
+            if (rng.nextInt(STAGGER) != 0) {
                 return null
             }
             player.start(HOME_TELEPORT, TimeUnit.MINUTES.toTicks(5))
