@@ -25,9 +25,16 @@ object BotResources {
         items.clear()
         for (activity in activities) {
             for (produced in activity.produces) {
-                if (produced.startsWith(ITEM)) {
-                    items.add(produced.removePrefix(ITEM))
+                if (!produced.startsWith(ITEM)) {
+                    continue
                 }
+                val id = produced.removePrefix(ITEM)
+                // A template's own placeholder, a wildcard over several potions, or coins: none
+                // of them is a thing a bot can carry to the exchange.
+                if (id.contains('$') || id.contains('*') || id == COINS) {
+                    continue
+                }
+                items.add(id)
             }
         }
         return this
@@ -36,4 +43,5 @@ object BotResources {
     operator fun contains(id: String): Boolean = id in items
 
     private const val ITEM = "item:"
+    private const val COINS = "coins"
 }

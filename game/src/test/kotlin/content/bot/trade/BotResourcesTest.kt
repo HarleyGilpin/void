@@ -28,6 +28,19 @@ class BotResourcesTest {
     }
 
     @Test
+    fun `Placeholders, wildcards and coins are not resources`() {
+        val resources = BotResources.load(
+            listOf(
+                activity("smelt", "item:\$bar", "item:bronze_bar"),
+                activity("brew", "item:overload_*"),
+                activity("pickpocket", "item:coins"),
+            ),
+        )
+
+        assertEquals(setOf("bronze_bar"), resources.ids)
+    }
+
+    @Test
     fun `Reloading replaces rather than accumulates`() {
         val resources = BotResources.load(listOf(activity("mine_copper", "item:copper_ore")))
 

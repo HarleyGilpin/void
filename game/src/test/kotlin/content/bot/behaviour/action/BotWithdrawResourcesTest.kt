@@ -45,11 +45,12 @@ class BotWithdrawResourcesTest {
         sent.clear()
         ItemDefinitions.set(
             arrayOf(
-                ItemDefinition(id = 0, stringId = "copper_ore"),
+                ItemDefinition(id = 0, stringId = "copper_ore", noteId = 3),
                 ItemDefinition(id = 1, stringId = "bronze_pickaxe"),
                 ItemDefinition(id = 2, stringId = "raw_shrimp"),
+                ItemDefinition(id = 3, stringId = "copper_ore_noted", noteId = 0, notedTemplateId = 799, stackable = 1),
             ),
-            mapOf("copper_ore" to 0, "bronze_pickaxe" to 1, "raw_shrimp" to 2),
+            mapOf("copper_ore" to 0, "bronze_pickaxe" to 1, "raw_shrimp" to 2, "copper_ore_noted" to 3),
         )
         InterfaceDefinitions.set(
             arrayOf(
@@ -112,12 +113,34 @@ class BotWithdrawResourcesTest {
     @Test
     fun `Asked for one item, only that item comes out`() {
         player["bank_notes"] = true
+        player.bank.add("bronze_pickaxe", 1)
         player.bank.add("copper_ore", 20)
+
+        update("copper_ore")
+
+        assertEquals(0, clicked().itemId, "the ore, not the pickaxe")
+    }
+
+    @Test
+    fun `A full inventory is done, however much is left in the bank`() {
+        // A seeded bank held forty kinds; the twenty-ninth Withdraw-All hit a full inventory every
+        // tick for the rest of the session.
+        player["bank_notes"] = true
+        player.bank.add("copper_ore", 20)
+        repeat(28) { player.inventory.add("bronze_pickaxe", 1) }
+
+        assertEquals(BehaviourState.Success, update())
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun `Something that cannot be noted and does not stack is left in the bank`() {
+        // It would come out as up to twenty-eight slots, which is not one stack of each.
+        player["bank_notes"] = true
         player.bank.add("raw_shrimp", 20)
 
-        update("raw_shrimp")
-
-        assertEquals(2, clicked().itemId, "the shrimp, not the ore")
+        assertEquals(BehaviourState.Success, update())
+        assertTrue(sent.isEmpty())
     }
 
     @Test

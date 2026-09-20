@@ -427,7 +427,9 @@ class BotCommands(
             }
             info.add(bot.player.name)
             for (frame in bot.frames) {
-                info.add("<blue>${frame.behaviour.id} - ${frame.state}")
+                // Which step, not only which behaviour: a stalled frame is one action of several.
+                val action = frame.behaviour.actions.getOrNull(frame.index)?.let { " ${frame.index + 1}/${frame.behaviour.actions.size} $it" } ?: ""
+                info.add("<blue>${frame.behaviour.id} - ${frame.state}$action")
             }
         }
         player.questJournal("Bots List", info.take(300))

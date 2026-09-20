@@ -7,7 +7,11 @@ import content.bot.behaviour.BotWorld
 import content.bot.behaviour.Reason
 import content.bot.trade.BotResources
 import content.entity.player.bank.bank
+import content.entity.player.bank.noted
 import world.gregs.voidps.engine.client.ui.menu
+import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.item.Item
+import world.gregs.voidps.engine.inv.inventory
 
 /**
  * At an open bank, take out everything the bot gathers, as notes.
@@ -19,6 +23,12 @@ import world.gregs.voidps.engine.client.ui.menu
  *
  * Stateless: what has been withdrawn already is simply no longer in the bank.
  *
+ * Done when the inventory is full as well as when the bank is empty of gathered things: a bot
+ * with more kinds banked than it has slots takes a stack of each until it is full and goes with
+ * that, rather than clicking Withdraw-All into a full inventory every tick for the rest of the
+ * session - which is what a seeded bank of forty kinds produced. Anything that cannot be noted
+ * and does not stack is left in the bank, since one such stack is up to twenty-eight slots.
+ *
  * @param item one item to take out rather than everything gathered - what a buyer asked for.
  */
 data class BotWithdrawResources(val item: String? = null) : BotAction {
@@ -28,12 +38,23 @@ data class BotWithdrawResources(val item: String? = null) : BotAction {
         if (player.menu != BANK) {
             return BehaviourState.Failed(Reason.Invalid("The bank is not open."))
         }
+        if (player.inventory.isFull()) {
+            return BehaviourState.Success
+        }
         if (!player[NOTES, false]) {
             return click(bot, world, frame, BotInterfaceOption(TOGGLE_NOTES, "bank:note_mode"))
         }
-        val next = player.bank.items.firstOrNull { !it.isEmpty() && if (item != null) it.id == item else it.id in BotResources }
+        val next = player.bank.items.firstOrNull { !it.isEmpty() && wanted(it) && fitsAsOne(player, it) }
             ?: return BehaviourState.Success
         return click(bot, world, frame, BotInterfaceOption(WITHDRAW_ALL, "bank:inventory:${next.id}"))
+    }
+
+    private fun wanted(item: Item): Boolean = if (this.item != null) item.id == this.item else item.id in BotResources
+
+    /** Whether the whole stack comes out as one slot: a note, or something that stacks anyway. */
+    private fun fitsAsOne(player: Player, item: Item): Boolean {
+        val note = item.noted ?: return false
+        return note.id != item.id || player.inventory.stackable(item.id)
     }
 
     private fun click(bot: Bot, world: BotWorld, frame: BehaviourFrame, option: BotInterfaceOption): BehaviourState? {
