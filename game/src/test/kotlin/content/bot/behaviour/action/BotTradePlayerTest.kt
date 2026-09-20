@@ -122,6 +122,19 @@ class BotTradePlayerTest {
     }
 
     @Test
+    fun `A bot being given something asks for the trade too`() {
+        // Golem said "No problem." to an iron sword and then stood there for five minutes while
+        // the player typed "trade me": a gift waited on the player's request and nothing else.
+        val action = trade(selling = null)
+        action.start(bot, world, frame())
+
+        action.update(bot, world, frame())
+
+        val request = sent.single() as InteractPlayer
+        assertEquals(buyer.index, request.playerIndex)
+    }
+
+    @Test
     fun `A player's own request is answered by making the same one back`() {
         buyer.request(player, "trade") { _, _ -> }
         val action = trade(selling = null)

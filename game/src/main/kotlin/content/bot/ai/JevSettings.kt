@@ -65,7 +65,7 @@ class JevSettings(
      * Lower than the rest, from the recording: offers are often put as questions - "want a better
      * axe? i have a spare" reads 0.56 - while nothing that is not an offer reads above 0.13.
      */
-    val chatGive: Double = Settings["bots.ai.chat.give", 40] / 100.0,
+    val chatGive: Double = Settings["bots.ai.chat.give", 30] / 100.0,
     /** How many recent lines of nearby chat a bot is reminded of with each message; zero for none. */
     val chatHistory: Int = Settings["bots.ai.chat.history", 20],
     /** How far back those lines may reach: what is happening, not what happened an hour ago. */

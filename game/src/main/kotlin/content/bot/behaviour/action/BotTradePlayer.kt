@@ -32,8 +32,10 @@ import world.gregs.voidps.network.client.instruction.InteractPlayer
  *
  * Both directions of a trade a player can propose in chat. Selling: the bot puts in everything it
  * carries of [selling], waits for the coins, and takes the deal at guide price - or trims its
- * stack to what was paid for. Receiving: the bot waits for the player's request, looks at what
- * is offered, and takes it only if it is a tool it can use that beats what it has.
+ * stack to what was paid for. Receiving: the bot looks at what is offered and takes it only if it
+ * is a tool it can use that beats what it has. Either way the bot is the one to ask for the
+ * trade, and keeps asking: a gift used to wait on the player's request, and a player who has
+ * just been told "no problem" types "trade me" at a bot that is standing there waiting for them.
  *
  * The screen is driven as a player drives it, one click a tick: the "Trade with" option to open
  * or accept a request, Accept on each stage, Decline when the answer is no. Items go into the
@@ -187,7 +189,7 @@ class BotTradePlayer(
         val asked = target.hasRequest(player, TRADE)
         // Checked against the sentinel first: tick minus Int.MIN_VALUE overflows negative and
         // would swallow the very first request.
-        val mine = selling != null && (lastRequest == NEVER || GameLoop.tick - lastRequest >= REQUEST_EVERY)
+        val mine = lastRequest == NEVER || GameLoop.tick - lastRequest >= REQUEST_EVERY
         if (asked || mine) {
             val option = player.options.indexOf(TRADE_WITH)
             if (option == -1) {

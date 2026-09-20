@@ -52,7 +52,8 @@ banked run `sell_resources_at_grand_exchange`: notes out of the bank, `teleport`
 take-off restrictions kept), the walk to the clerks, real offers at `bots.trade.markupPercent`
 over guide. `BotSellResources` and `GrandExchange.offerSell/collect` are the shared path with the
 interface. Player trades go through the real trade screen (`BotTradePlayer`), one click a tick, and a buyer
-is offered only what the bot's sort sells; a gift the other way (a better tool) is not bounded.
+is offered only what the bot's sort sells; a gift the other way (a better tool) is not bounded. The
+bot sends the trade request itself in both directions, again every 15 ticks until answered.
 
 ## Testing gotchas
 

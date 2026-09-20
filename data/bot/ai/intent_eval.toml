@@ -163,6 +163,15 @@ heard = "Zephyr can i buy copper ore?"
 busy = "mine tin ore at the Lumbridge swamp mine"
 expect = ["respond", "buy"]
 
+# Said after "Would you like an iron sword?" - "trade me" reads as a purchase on its own, and the
+# gift is only in the tail. Buy is not judged: a gift is checked first, so it fires harmlessly.
+[trade_me_gift]
+heard = "Trade me ill give you one"
+busy = "kill rats in Lumbridge castle for Defence"
+expect = ["respond", "give"]
+ignore = ["buy"]
+history = ["Human: Would you like an iron sword?", "You: No problem."]
+
 # --- follow-ups that only read with what came before -------------------------------------
 # `history` is what the bot heard and said just before, oldest first, as the game sends it.
 
