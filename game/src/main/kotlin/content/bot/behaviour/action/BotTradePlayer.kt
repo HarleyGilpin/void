@@ -147,7 +147,10 @@ class BotTradePlayer(
     /** The first stage: put the goods in, judge what the other side put in, and answer. */
     private fun negotiate(bot: Bot, world: BotWorld, frame: BehaviourFrame): BehaviourState? {
         val player = bot.player
-        if (selling != null && player.offer.count(selling) == 0) {
+        // Counted as notes too: the goods go in as notes, and a guard that counted only the item
+        // saw an empty offer every tick, put the whole stack back in after every trim, and the
+        // buyer watched twenty-seven and fifteen take turns.
+        if (selling != null && offered(player, selling) == 0) {
             val carried = BotHoldings.carried(player, selling)
             val id = if (player.inventory.count(selling) > 0) selling else BotHoldings.noted(selling) ?: selling
             if (carried > 0 && player.offerTrade(id, carried)) {
@@ -162,8 +165,7 @@ class BotTradePlayer(
             accepted = false
         }
         val verdict = if (selling != null) {
-            val amount = player.offer.count(selling) + (BotHoldings.noted(selling)?.let { player.offer.count(it) } ?: 0)
-            BotTradePolicy.sale(prices(), selling, amount, theirs.count(COINS).toLong())
+            BotTradePolicy.sale(prices(), selling, offered(player, selling), theirs.count(COINS).toLong())
         } else {
             BotTradePolicy.gift(player, theirs.items.filter { !it.isEmpty() })
         }
@@ -195,6 +197,9 @@ class BotTradePlayer(
             }
         }
     }
+
+    /** How many of [id] the bot has on the table, as the item or as its note. */
+    private fun offered(player: Player, id: String): Int = player.offer.count(id) + (BotHoldings.noted(id)?.let { player.offer.count(it) } ?: 0)
 
     /** No screen open: the deal is done, or it has not started, or the player is being waited on. */
     private fun outside(bot: Bot, world: BotWorld, frame: BehaviourFrame, target: Player): BehaviourState {

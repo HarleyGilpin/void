@@ -189,6 +189,24 @@ class BotTradePlayerTest {
     }
 
     @Test
+    fun `A trimmed stack stays trimmed, and the deal is taken`() {
+        // The reported bug: twenty-seven and fifteen taking turns on the table. The guard that put
+        // the goods in counted the item, not its note, and saw an empty offer after every trim.
+        player.inventory.add("copper_ore_noted", 10)
+        val action = trade()
+        action.start(bot, world, frame())
+        menu = "trade_main"
+        action.update(bot, world, frame())
+        player.otherOffer.add("coins", 300)
+        action.update(bot, world, frame())
+
+        action.update(bot, world, frame())
+
+        assertEquals(7, player.offer.count("copper_ore_noted"))
+        assertEquals(listOf(ACCEPT), clicks())
+    }
+
+    @Test
     fun `A changed offer has to be accepted again`() {
         player.inventory.add("copper_ore_noted", 10)
         val action = trade()
