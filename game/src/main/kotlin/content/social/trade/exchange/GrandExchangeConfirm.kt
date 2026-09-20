@@ -2,7 +2,6 @@ package content.social.trade.exchange
 
 import com.github.michaelbull.logging.InlineLogger
 import content.entity.player.bank.bank
-import content.entity.player.bank.noted
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.data.Settings
@@ -67,25 +66,12 @@ class GrandExchangeConfirm(val exchange: GrandExchange) : Script {
                     }
                 }
                 "sell" -> {
-                    var removed = 0
-                    inventory.transaction {
-                        removed += removeToLimit(itemId, amount)
-                        if (removed < amount) {
-                            val noted = Item(itemId, amount).noted?.id ?: itemId
-                            removed += removeToLimit(noted, amount - removed)
-                        }
-
-                        if (removed < amount) {
-                            error = TransactionError.Deficient(amount - removed)
-                        }
+                    if (!exchange.offerSell(this, slot, Item(itemId, amount), price)) {
+                        logger.warn { "Error removing GE items $name ${inventory.transaction.error} $slot $itemId $amount $price" }
+                        return@interfaceOption
                     }
-                    when (inventory.transaction.error) {
-                        TransactionError.None -> offers[slot] = exchange.sell(this, Item(itemId, amount), price)
-                        else -> {
-                            logger.warn { "Error removing GE items $name ${inventory.transaction.error} $slot $itemId $amount $price" }
-                            return@interfaceOption
-                        }
-                    }
+                    GrandExchange.clearSelection(this)
+                    return@interfaceOption
                 }
                 else -> return@interfaceOption
             }

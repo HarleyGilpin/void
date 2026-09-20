@@ -1,0 +1,26 @@
+# A trip to the exchange to sell what a bot has gathered.
+#
+# Everything banked from gathering goes: withdrawn as notes, carried to Varrock, and listed at a
+# mark-up over guide price so the bot is never the cheapest seller. Offers are real; what a bot
+# lists a player can buy. The mark-up is bots.trade.markupPercent.
+
+[sell_resources_at_grand_exchange]
+capacity = 3
+timeout = 600
+requires = [
+    { resources = { min = 200 } },
+]
+setup = [
+    { inventory = [{ id = "empty", min = 28 }] },
+]
+actions = [
+    { go_to = { nearest = "bank" } },
+    { object = { option = "Use-quickly", id = "bank_booth*", success = { interface_open = { id = "bank" } } } },
+    { withdraw_resources = { } },
+    { interface_close = { id = "bank" } },
+    { teleport = { area = "varrock_teleport" } },
+    { go_to = { area = "grand_exchange" } },
+    { npc = { option = "Exchange", id = "grand_exchange_clerk*", success = { interface_open = { id = "grand_exchange" } } } },
+    { sell_resources = { } },
+    { interface_close = { id = "grand_exchange" } },
+]

@@ -202,6 +202,16 @@ sealed class ActionParser {
         override fun parse(map: Map<String, Any>): BotAction = BotTeleport(map["area"] as String, map["type"] as? String ?: "modern")
     }
 
+    object WithdrawResourcesParser : ActionParser() {
+        override fun parse(map: Map<String, Any>): BotAction = BotWithdrawResources
+    }
+
+    object SellResourcesParser : ActionParser() {
+        override val optional = setOf("slots")
+
+        override fun parse(map: Map<String, Any>): BotAction = BotSellResources(map["slots"] as? Int ?: -1)
+    }
+
     object Firemaking : ActionParser() {
         override val required = setOf("id", "area")
 
@@ -386,6 +396,8 @@ sealed class ActionParser {
             "interface" to InterfaceParser,
             "jewellery_teleport" to JewelleryTeleportParser,
             "teleport" to TeleportParser,
+            "withdraw_resources" to WithdrawResourcesParser,
+            "sell_resources" to SellResourcesParser,
             "pray" to PrayParser,
             "spec_attack" to SpecAttackParser,
             "drink_potion" to DrinkPotionParser,

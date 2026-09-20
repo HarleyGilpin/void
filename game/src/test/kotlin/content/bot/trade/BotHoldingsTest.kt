@@ -23,7 +23,7 @@ class BotHoldingsTest {
         ItemDefinitions.set(
             arrayOf(
                 ItemDefinition(id = 0, stringId = "copper_ore", noteId = 1),
-                ItemDefinition(id = 1, stringId = "copper_ore_noted", noteId = 0, notedTemplateId = 799),
+                ItemDefinition(id = 1, stringId = "copper_ore_noted", noteId = 0, notedTemplateId = 799, stackable = 1),
                 ItemDefinition(id = 2, stringId = "bronze_pickaxe"),
             ),
             mapOf("copper_ore" to 0, "copper_ore_noted" to 1, "bronze_pickaxe" to 2),

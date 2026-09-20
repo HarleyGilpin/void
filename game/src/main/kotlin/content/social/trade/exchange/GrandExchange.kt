@@ -1,6 +1,7 @@
 package content.social.trade.exchange
 
 import com.github.michaelbull.logging.InlineLogger
+import content.entity.player.bank.noted
 import content.social.trade.exchange.history.ExchangeHistory
 import content.social.trade.exchange.limit.BuyLimits
 import world.gregs.voidps.engine.GameLoop
@@ -21,8 +22,14 @@ import world.gregs.voidps.engine.entity.character.player.Players
 import world.gregs.voidps.engine.entity.character.player.name
 import world.gregs.voidps.engine.entity.item.Item
 import world.gregs.voidps.engine.event.AuditLog
+import world.gregs.voidps.engine.inv.clear
+import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.sendInventory
+import world.gregs.voidps.engine.inv.transact.TransactionError
 import world.gregs.voidps.engine.inv.transact.operation.AddItem.add
+import world.gregs.voidps.engine.inv.transact.operation.AddItemLimit.addToLimit
+import world.gregs.voidps.engine.inv.transact.operation.RemoveItem.remove
+import world.gregs.voidps.engine.inv.transact.operation.RemoveItemLimit.removeToLimit
 import world.gregs.voidps.engine.timer.epochMilliseconds
 import world.gregs.voidps.engine.timer.toTicks
 import world.gregs.voidps.network.login.protocol.encode.grandExchange
@@ -78,6 +85,72 @@ class GrandExchange(
         pending.add(PendingOffer(player.accountName, offer))
         AuditLog.event(player, "sell_offer", item, price)
         return offer
+    }
+
+    /**
+     * Take [item] out of [player]'s inventory, noted or not, and put a sell offer for it in [slot].
+     *
+     * Everything the confirm button does once the numbers are settled, so that a bot at the clerk
+     * sells through exactly the same path as a player at the interface.
+     *
+     * @return false when the player does not have that many, in which case nothing is taken.
+     */
+    fun offerSell(player: Player, slot: Int, item: Item, price: Int): Boolean {
+        var removed = 0
+        player.inventory.transaction {
+            removed += removeToLimit(item.id, item.amount)
+            if (removed < item.amount) {
+                val noted = item.noted?.id ?: item.id
+                removed += removeToLimit(noted, item.amount - removed)
+            }
+            if (removed < item.amount) {
+                error = TransactionError.Deficient(item.amount - removed)
+            }
+        }
+        if (player.inventory.transaction.error != TransactionError.None) {
+            return false
+        }
+        player.offers[slot] = sell(player, item, price)
+        player.inventories.inventory("collection_box_$slot").clear()
+        refresh(player, slot)
+        return true
+    }
+
+    /**
+     * Move what is waiting in [slot]'s collection box at [index] into [player]'s inventory.
+     *
+     * A cancelled offer whose box is then empty is finished with: its slot is freed here, which is
+     * what lets a bot that has to make room list again.
+     *
+     * @return how many were moved; zero when the inventory has no room for any.
+     */
+    fun collect(player: Player, slot: Int, index: Int, noted: Boolean): Int {
+        val offer = player.offers.getOrNull(slot) ?: return 0
+        val box = player.inventories.inventory("collection_box_$slot")
+        val item = box[index]
+        if (item.isEmpty()) {
+            return 0
+        }
+        val id = if (noted) item.noted?.id ?: item.id else item.id
+        var added = 0
+        player.inventory.transaction {
+            val txn = link(box)
+            added = addToLimit(id, item.amount)
+            if (added < 1) {
+                error = TransactionError.Full()
+            }
+            txn.remove(item.id, added)
+        }
+        if (player.inventory.transaction.error != TransactionError.None) {
+            return 0
+        }
+        AuditLog.event(player, "claimed", Item(item.id, added))
+        if (box.isEmpty() && offer.state.cancelled) {
+            player.offers[slot] = ExchangeOffer.EMPTY
+            offers.remove(offer)
+        }
+        refresh(player, slot)
+        return added
     }
 
     /**

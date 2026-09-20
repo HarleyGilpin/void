@@ -1,0 +1,132 @@
+package content.bot.behaviour.action
+
+import content.bot.Bot
+import content.bot.FakeBehaviour
+import content.bot.FakeWorld
+import content.bot.behaviour.BehaviourFrame
+import content.bot.behaviour.BehaviourState
+import content.bot.behaviour.activity.BotActivity
+import content.bot.trade.BotResources
+import content.entity.player.bank.bank
+import io.mockk.every
+import io.mockk.mockk
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import world.gregs.voidps.cache.config.data.InventoryDefinition
+import world.gregs.voidps.cache.definition.data.InterfaceComponentDefinition
+import world.gregs.voidps.cache.definition.data.InterfaceDefinition
+import world.gregs.voidps.cache.definition.data.ItemDefinition
+import world.gregs.voidps.engine.client.ui.Interfaces
+import world.gregs.voidps.engine.data.definition.InterfaceDefinitions
+import world.gregs.voidps.engine.data.definition.ItemDefinitions
+import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.inv.add
+import world.gregs.voidps.engine.inv.inventory
+import world.gregs.voidps.engine.inv.restrict.ValidItemRestriction
+import world.gregs.voidps.engine.inv.stack.ItemDependentStack
+import world.gregs.voidps.network.client.Instruction
+import world.gregs.voidps.network.client.instruction.InteractInterface
+
+class BotWithdrawResourcesTest {
+
+    private lateinit var player: Player
+    private lateinit var bot: Bot
+    private lateinit var interfaces: Interfaces
+    private val sent = mutableListOf<Instruction>()
+    private val world = FakeWorld(execute = { _, instruction ->
+        sent.add(instruction)
+        true
+    })
+
+    @BeforeEach
+    fun setup() {
+        sent.clear()
+        ItemDefinitions.set(
+            arrayOf(
+                ItemDefinition(id = 0, stringId = "copper_ore"),
+                ItemDefinition(id = 1, stringId = "bronze_pickaxe"),
+                ItemDefinition(id = 2, stringId = "raw_shrimp"),
+            ),
+            mapOf("copper_ore" to 0, "bronze_pickaxe" to 1, "raw_shrimp" to 2),
+        )
+        InterfaceDefinitions.set(
+            arrayOf(
+                InterfaceDefinition(
+                    id = 762,
+                    components = mutableMapOf(
+                        NOTE_MODE to InterfaceComponentDefinition(id = NOTE_MODE, options = arrayOf("Toggle item/note withdrawl")),
+                        ITEMS to InterfaceComponentDefinition(id = ITEMS, options = arrayOf("Withdraw-1", "Withdraw-5", "Withdraw-10", "Withdraw-*", "Withdraw-X", "Withdraw-All")),
+                    ),
+                ),
+            ),
+            mapOf("bank" to 0),
+            mapOf("bank:note_mode" to NOTE_MODE, "bank:inventory" to ITEMS),
+        )
+        BotResources.load(
+            listOf(
+                BotActivity("mine", 1, 50, emptyList(), emptyList(), listOf(BotWait(1)), produces = setOf("item:copper_ore", "item:raw_shrimp")),
+            ),
+        )
+        player = Player()
+        player.inventories.validItemRule = ValidItemRestriction()
+        player.inventories.player = player
+        player.inventories.normalStack = ItemDependentStack
+        player.inventories.inventory(InventoryDefinition(stringId = "inventory", length = 28))
+        player.inventories.inventory(InventoryDefinition(stringId = "bank", length = 100))
+        interfaces = mockk(relaxed = true)
+        every { interfaces.get("main_screen") } returns "bank"
+        player.interfaces = interfaces
+        bot = Bot(player)
+    }
+
+    private fun update() = BotWithdrawResources.update(bot, world, BehaviourFrame(FakeBehaviour()))
+
+    private fun clicked(): InteractInterface = sent.single() as InteractInterface
+
+    @Test
+    fun `Notes are switched on before anything is withdrawn`() {
+        player.bank.add("copper_ore", 20)
+
+        update()
+
+        assertEquals(NOTE_MODE, clicked().componentId)
+    }
+
+    @Test
+    fun `Each resource in the bank is withdrawn whole, and nothing else is`() {
+        player["bank_notes"] = true
+        player.bank.add("bronze_pickaxe", 1)
+        player.bank.add("copper_ore", 20)
+
+        val state = update()
+
+        assertTrue(state is BehaviourState.Wait, state.toString())
+        val click = clicked()
+        assertEquals(ITEMS, click.componentId)
+        assertEquals(0, click.itemId, "the ore, not the pickaxe")
+        assertEquals(5, click.option, "Withdraw-All")
+    }
+
+    @Test
+    fun `A bank with nothing gathered left in it is done`() {
+        player["bank_notes"] = true
+        player.bank.add("bronze_pickaxe", 1)
+
+        assertEquals(BehaviourState.Success, update())
+    }
+
+    @Test
+    fun `Nothing happens with the bank closed`() {
+        every { interfaces.get("main_screen") } returns null
+        every { interfaces.get("underlay") } returns null
+
+        assertTrue(update() is BehaviourState.Failed)
+    }
+
+    private companion object {
+        const val NOTE_MODE = 19
+        const val ITEMS = 93
+    }
+}

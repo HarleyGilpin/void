@@ -92,6 +92,7 @@ sealed class Condition(val priority: Int) {
             "equipment" -> parseEquipment(list)
             "bank" -> parseBank(list)
             "owns" -> parseOwns(list)
+            "resources" -> parseResources(list)
             "variable" -> parseVariable(list)
             "clock" -> parseClock(list)
             "members" -> parseMembers(list)
@@ -201,6 +202,11 @@ sealed class Condition(val priority: Int) {
         }
 
         private fun parseBank(list: List<Map<String, Any>>): BotBankSetup = BotBankSetup(parseItems(list))
+
+        private fun parseResources(list: List<Map<String, Any>>): BotResourceCount? {
+            val map = list.singleOrNull() ?: return null
+            return BotResourceCount(map["min"] as? Int, map["max"] as? Int)
+        }
 
         private fun parseOwns(list: List<Map<String, Any>>): BotOwnsItem? {
             val map = list.single()
