@@ -6,6 +6,7 @@ import content.bot.behaviour.action.BotFollowPlayer
 import content.bot.bot
 import content.bot.isBot
 import world.gregs.voidps.engine.GameLoop
+import world.gregs.voidps.engine.client.update.view.Viewport.Companion.VIEW_RADIUS
 import world.gregs.voidps.engine.entity.World
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.Players
@@ -28,8 +29,13 @@ interface BotOrders {
      */
     val activities: Map<String, String>
 
-    /** Put [bots] on the best of [ranked] each of them can actually do, for [ticks]. */
-    fun activity(bots: List<String>, ranked: List<String>, ticks: Int, heard: String)
+    /**
+     * Put [bots] on the best of [ranked] each of them can actually do, for [ticks].
+     *
+     * [leader] is who said so, and has to still be standing with a bot when the order lands for
+     * that bot to take it.
+     */
+    fun activity(bots: List<String>, ranked: List<String>, ticks: Int, heard: String, leader: String)
 
     /** Have [bots] walk after [leader], the player at index [target]. */
     fun follow(bots: List<String>, target: Int, leader: String, heard: String)
@@ -89,14 +95,13 @@ class GameBotOrders(
             .map { it.key }
     }
 
-    override fun activity(bots: List<String>, ranked: List<String>, ticks: Int, heard: String) {
+    override fun activity(bots: List<String>, ranked: List<String>, ticks: Int, heard: String, leader: String) {
         if (ranked.isEmpty()) {
             return
         }
         for (name in bots) {
-            // Keyed per bot: World.queue is a map, and one key would mean one bot obeying.
-            World.queue("bot_order_$name") {
-                apply(name, ranked, ticks, heard)
+            World.queue(command(name)) {
+                apply(name, ranked, ticks, heard, leader)
             }
         }
     }
@@ -108,9 +113,17 @@ class GameBotOrders(
      * model was asked once for all of them. Walking the ranking is what turns one answer into an
      * order each of them can follow, without asking again per bot.
      */
-    private fun apply(name: String, ranked: List<String>, ticks: Int, heard: String) {
+    private fun apply(name: String, ranked: List<String>, ticks: Int, heard: String, leader: String) {
         val player = find(name) ?: return
         if (!player.isBot) {
+            return
+        }
+        // Out of earshot by the time the order lands. A bot that came along earlier is on this
+        // player's list for ten minutes, and if it has since been sent off to mine somewhere else
+        // it should no more hear an instruction than a stranger across the map would.
+        val speaker = find(leader)
+        if (speaker == null || !speaker.tile.within(player.tile, VIEW_RADIUS)) {
+            BotAiLog.orderApplied(name, heard, "", "out_of_range")
             return
         }
         val bot = player.bot
@@ -132,7 +145,7 @@ class GameBotOrders(
             // Recorded before queueing, so being told to stop in the moment before the game loop
             // picks this up still stops it.
             following[name] = Followed(target, leader, GameLoop.tick)
-            World.queue("bot_follow_$name") {
+            World.queue(command(name)) {
                 val follower = find(name)
                 if (follower == null || !follower.isBot || !canFollow(follower)) {
                     following.remove(name)
@@ -144,6 +157,7 @@ class GameBotOrders(
                 val following = BotFollowPlayer(
                     targetIndex = target,
                     ticks = settings.chatFollowTicks,
+                    leader = leader,
                     assist = settings.chatAssist,
                     assistTicks = settings.chatAssistTicks,
                     retreatAt = settings.chatAssistRetreat,
@@ -155,7 +169,7 @@ class GameBotOrders(
 
     /**
      * A bot holding a fixed role stays in it. Being in a fight is no longer a reason to refuse:
-     * [FollowBehaviour] is exclusive, so the bot breaks off, comes along, and goes back to it after.
+     * [Interruption] is exclusive, so the bot breaks off, comes along, and goes back to it after.
      */
     private fun canFollow(bot: Player): Boolean = bot.bot.pinned == null
 
@@ -180,7 +194,7 @@ class GameBotOrders(
             if (now - followed.tick > settings.chatFollowTicks) {
                 continue
             }
-            World.queue("bot_unfollow_$name") {
+            World.queue(command(name)) {
                 val follower = find(name) ?: return@queue
                 if (!follower.isBot) {
                     return@queue
@@ -193,5 +207,16 @@ class GameBotOrders(
 
     private companion object {
         const val FOLLOWING = "follow_player"
+
+        /**
+         * One key for everything aimed at one bot, so a tick's worth of instructions is the last
+         * one rather than an arbitrary one.
+         *
+         * World.queue holds a block per name in a hash map and drains it in whatever order that
+         * map iterates, so "come with me" and "leave me alone" said in the same second used to be
+         * able to apply the wrong way round - leaving a bot walking after somebody who had told it
+         * to stop, and no record left to call it off with.
+         */
+        fun command(name: String) = "bot_command_$name"
     }
 }

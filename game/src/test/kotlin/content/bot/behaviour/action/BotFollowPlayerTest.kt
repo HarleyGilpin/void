@@ -91,7 +91,7 @@ class BotFollowPlayerTest {
         leader["in_multi_combat"] = true
     }
 
-    private fun action(assist: Boolean = true, ticks: Int = 100, assistTicks: Int = 100, retreatAt: Double = 0.5) = BotFollowPlayer(leader.index, ticks, assist, assistTicks, retreatAt)
+    private fun action(assist: Boolean = true, ticks: Int = 100, assistTicks: Int = 100, retreatAt: Double = 0.5, leaderName: String = "") = BotFollowPlayer(leader.index, ticks, leaderName, assist, assistTicks, retreatAt)
 
     private fun update(action: BotFollowPlayer, frame: BehaviourFrame = BehaviourFrame(FakeBehaviour())) = action.update(bot, world, frame)
 
@@ -166,15 +166,18 @@ class BotFollowPlayerTest {
     }
 
     @Test
-    fun `Fighting does not use up the time the bot has to follow`() {
+    fun `Fighting is spent from the following rather than added to it`() {
+        // Counting only the ticks it was not fighting meant a minute of coming along plus five of
+        // helping out ran to six minutes, with the frame's timeout held at zero throughout.
         multi()
         leader.target = cow()
         val action = action(ticks = 2)
         val frame = BehaviourFrame(FakeBehaviour(), timeout = 90)
 
         assertEquals(BehaviourState.Running, update(action, frame))
-        assertEquals(BehaviourState.Running, update(action, frame))
-        assertEquals(BehaviourState.Running, update(action, frame))
+        assertEquals(BehaviourState.Success, update(action, frame))
+        // The frame's own timeout is still held down: it is a hard failure, and it would throw
+        // away the activity underneath along with the following.
         assertEquals(0, frame.timeout)
     }
 
@@ -199,6 +202,22 @@ class BotFollowPlayerTest {
 
         assertEquals(BehaviourState.Success, update(action()))
         assertFalse(sent.any { it is InteractNPC })
+    }
+
+    @Test
+    fun `A bot led into trouble stops following, fight or no fight`() {
+        // Following holds the activity underneath, eating and all, so until this ends the bot has
+        // no other way to look after itself - and being led somewhere is the likelier way in.
+        player.levels.set(Skill.Constitution, 1)
+
+        assertEquals(BehaviourState.Success, update(action()))
+    }
+
+    @Test
+    fun `A following does not carry over to whoever is at that index next`() {
+        // Indexes are handed out again once the world has cycled through them, and a following
+        // lasts long enough to outlive a logout.
+        assertEquals(BehaviourState.Success, update(action(leaderName = "somebody else")))
     }
 
     @Test

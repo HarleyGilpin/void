@@ -28,16 +28,20 @@ import world.gregs.voidps.network.client.instruction.InteractPlayer
  * Sent as the same interaction a person would click, so the bot follows exactly as a player does.
  * The activity underneath is left on the stack and resumes when this finishes.
  *
- * @param ticks how long to keep it up before going back to what it was doing.
+ * @param ticks how long this lasts, fighting alongside them included.
+ * @param leader the account name of the player being followed, checked against the index every
+ * tick: indexes are handed out again once the world has cycled through them, and a following
+ * outlives several logins.
  * @param assist join in against whatever they are fighting, where the rules allow it.
- * @param assistTicks how much of the following may be spent fighting, in total.
+ * @param assistTicks how much of the following may be spent fighting.
  * @param retreatAt the share of its life points below which the bot stops helping and looks after
- * itself, since [content.bot.behaviour.FollowBehaviour] holds its own activity's eating and
- * praying while it lasts.
+ * itself, since [content.bot.behaviour.Interruption] holds its own activity's eating and praying
+ * while it lasts.
  */
 class BotFollowPlayer(
     private val targetIndex: Int,
     private val ticks: Int,
+    private val leader: String = "",
     private val assist: Boolean = false,
     private val assistTicks: Int = 0,
     private val retreatAt: Double = 0.5,
@@ -66,6 +70,7 @@ class BotFollowPlayer(
 
     override fun start(bot: Bot, world: BotWorld, frame: BehaviourFrame): BehaviourState {
         remaining = ticks
+        assisted = 0
         if (!follow(bot, world)) {
             return BehaviourState.Failed(content.bot.behaviour.Reason.NoTarget)
         }
@@ -73,29 +78,33 @@ class BotFollowPlayer(
     }
 
     override fun update(bot: Bot, world: BotWorld, frame: BehaviourFrame): BehaviourState? {
-        val target = Players.indexed(targetIndex)
+        val target = target()
         // Gone, logged out, or walked off further than the bot could have seen them go.
         if (target == null || !target.tile.within(bot.player.tile, GIVE_UP_RADIUS)) {
             release(bot.player, targetIndex)
             return BehaviourState.Success
         }
-        val fighting = fighting(bot, target)
-        if (fighting != null) {
-            if (hurt(bot.player)) {
-                // Its own skin first. Following holds the activity underneath, eating and all, so
-                // the way to look after itself is to stop following and let that resume.
-                return BehaviourState.Success
-            }
-            assisted++
-            // Weighing in is part of coming along, so neither this action's own budget nor the
-            // frame's timeout runs down while the fight lasts.
-            frame.timeout = 0
-            attack(bot, world, fighting)
-            return BehaviourState.Running
+        // Checked whatever the player they are with is up to, not only while helping them fight.
+        // Following holds the activity underneath, eating and all, so until this ends the bot has
+        // no other way to look after itself - and being led into trouble is the likelier way in.
+        if (hurt(bot.player)) {
+            release(bot.player, targetIndex)
+            return BehaviourState.Success
         }
+        // Spent from the following rather than added to it. Fighting used to stop this clock
+        // altogether, so a minute of coming along plus five of helping out ran to six minutes.
         if (--remaining <= 0) {
             release(bot.player, targetIndex)
             return BehaviourState.Success
+        }
+        val fighting = fighting(bot, target)
+        if (fighting != null) {
+            assisted++
+            // The frame's own timeout is a hard failure, which would throw away the activity
+            // underneath along with the following; [remaining] above bounds the whole thing.
+            frame.timeout = 0
+            attack(bot, world, fighting)
+            return BehaviourState.Running
         }
         // Anything else the bot does replaces its mode, so following has to be re-asserted rather
         // than set once and assumed to hold. That includes the end of a fight it joined in on.
@@ -176,8 +185,23 @@ class BotFollowPlayer(
         if (option == -1) {
             return false
         }
-        Players.indexed(targetIndex) ?: return false
+        target() ?: return false
         return world.execute(bot.player, InteractPlayer(targetIndex, option))
+    }
+
+    /**
+     * The player this is following, if they are still the one at that index.
+     *
+     * Indexes are handed back out once the world has cycled through them, and a following lasts
+     * long enough to outlive a logout, so an index on its own would eventually attach a bot to
+     * whoever arrived next.
+     */
+    private fun target(): Player? {
+        val target = Players.indexed(targetIndex) ?: return null
+        if (leader.isNotEmpty() && target.accountName != leader) {
+            return null
+        }
+        return target
     }
 
     override fun toString(): String = "BotFollowPlayer(target=$targetIndex, ticks=$ticks)"

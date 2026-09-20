@@ -18,6 +18,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Lets bots answer nearby players with a quick chat phrase.
@@ -48,13 +49,20 @@ class BotChatReplies(
     private val truncated = HashSet<Int>()
 
     /**
-     * Bots with a reply in flight or waiting to be said.
+     * Bots with a reply in flight or waiting to be said, and which message holds each one.
      *
      * This is what bounds how much work a talkative player can cause, in place of a timer that
      * threw messages away. A bot already answering someone is simply busy, which is also how a
-     * person behaves. Touched from the game thread and from [sender], hence the concurrent set.
+     * person behaves. Touched from the game thread and from [sender], hence the concurrent map.
+     *
+     * Whose it is matters as much as that it is held: releasing by name alone meant a late failure
+     * for one message handed the bot back while another message still had it, and the two answers
+     * overlapped - which is the one thing being busy exists to prevent.
      */
-    private val pending = ConcurrentHashMap<String, Int>()
+    private val pending = ConcurrentHashMap<String, Lease>()
+
+    /** Which message is holding a bot, so only that message can hand it back. */
+    private class Lease(val id: Int, val tick: Int)
 
     /** What an order was last taken to mean, so saying it again costs nothing. */
     private val orderCache = OrderCache(settings.chatOrderCacheTicks)
@@ -117,10 +125,7 @@ class BotChatReplies(
             BotAiLog.chatSkipped(speaker.accountName, text, "no_candidates")
             return
         }
-        speakerCooldown[speaker.accountName] = now
-        if (speak) {
-            busy(bot.accountName)
-        }
+        cooldown(speaker.accountName, now)
         val ask = Ask(
             bot = bot,
             heard = text,
@@ -135,6 +140,10 @@ class BotChatReplies(
             responses = responses,
             heardBy = setOf(bot.accountName),
         )
+        // Marked with this message's own id, so only this message's answer gives the bot back.
+        if (speak) {
+            busy(bot.accountName, ask.id)
+        }
         request(ask, candidates)
     }
 
@@ -174,6 +183,22 @@ class BotChatReplies(
          * of their own and the chain would stop at the second bot.
          */
         val crowd: Boolean = false,
+        /**
+         * What the first voice did about this message, for the voices after it.
+         *
+         * Acting is settled once, by the bot that answered first, and the rest say so if it did.
+         * Reading the message again for themselves meant the second bot re-applied the order to
+         * itself, which tore down the frames the first order had just started.
+         */
+        val acted: Action = Action.None,
+        /**
+         * What this voice did about it, kept because [reply] runs twice over one ask.
+         *
+         * The cascade reads the answer, finds no phrase, asks again within a menu category, and
+         * comes back through here - by which time the message has already been acted on. Without
+         * remembering it, the bot obeys and then answers as though it had not.
+         */
+        val decided: AtomicReference<Action> = AtomicReference(Action.None),
         /** One message, one chain: [reply] runs twice over this when the cascade escalates. */
         val passedOn: AtomicBoolean = AtomicBoolean(),
     ) {
@@ -276,16 +301,21 @@ class BotChatReplies(
      * silence that bot for the rest of the session rather than for half a minute.
      */
     private fun available(name: String): Boolean {
-        val since = pending[name] ?: return true
-        if (tick() - since <= STALE) {
+        val lease = pending[name] ?: return true
+        if (tick() - lease.tick <= STALE) {
             return false
         }
-        pending.remove(name)
+        pending.remove(name, lease)
         return true
     }
 
-    private fun busy(name: String) {
-        pending[name] = tick()
+    private fun busy(name: String, id: Int) {
+        pending[name] = Lease(id, tick())
+    }
+
+    /** Hand the bot back, if this message is the one holding it. */
+    private fun free(name: String, id: Int) {
+        pending.computeIfPresent(name) { _, lease -> if (lease.id == id) null else lease }
     }
 
     /**
@@ -301,6 +331,20 @@ class BotChatReplies(
             return null
         }
         return nearby.firstOrNull { it.isBot && it != speaker && words.contains(it.name.lowercase()) }
+    }
+
+    /**
+     * Remember that [key] has just spoken, and forget whoever has not spoken for a while.
+     *
+     * Nothing else ever took a name out, so a busy world's worth of them sat here for the life of
+     * the process to bound one message a second each.
+     */
+    private fun cooldown(key: String, now: Int) {
+        speakerCooldown[key] = now
+        if (speakerCooldown.size <= COOLDOWNS) {
+            return
+        }
+        speakerCooldown.entries.removeIf { now - it.value >= settings.chatSpeakerCooldownTicks }
     }
 
     private fun onCooldown(cooldowns: MutableMap<String, Int>, key: String, now: Int, ticks: Int): Boolean {
@@ -331,7 +375,7 @@ class BotChatReplies(
         // An answer that was never going to be spoken does not own the busy mark; the reply it was
         // asked alongside does.
         if (ask.speak) {
-            pending.remove(ask.bot.accountName)
+            free(ask.bot.accountName, ask.id)
         }
         BotAiLog.chatSkipped(ask.bot.accountName, ask.heard, "request_dropped")
     }
@@ -373,7 +417,7 @@ class BotChatReplies(
     /** Nothing more will be said for this message. */
     private fun done(ask: Ask) {
         if (ask.speak) {
-            pending.remove(ask.bot.accountName)
+            free(ask.bot.accountName, ask.id)
         }
     }
 
@@ -511,10 +555,18 @@ class BotChatReplies(
         val chosen = if (id == null) null else candidates[id]
         // Decided before the early returns below: being told to stop has to be acted on even when
         // the bot decides it has nothing to say back, and agreeing to come decides what it says.
-        val action = act(ask, answers, escalated)
+        val acted = when {
+            // Settled once, by the bot that answered first. The ones chiming in after it say the
+            // same thing without doing it again.
+            ask.voice > 1 -> ask.acted
+            // The second pass of a cascade. Already acted on; only the phrasing is being looked
+            // for now.
+            escalated -> ask.decided.get()
+            else -> act(ask, answers).also { ask.decided.set(it) }
+        }
         // A bot doing as it was told says so, whatever the open choice picked out of everything it
         // could have said.
-        val option = if (action == Action.Acknowledge) agreement() ?: chosen else chosen
+        val option = if (acted == Action.Acknowledge) agreement() ?: chosen else chosen
         val spoke = if (option == null) silent ?: "no_phrase" else null
         val delay = if (option == null) 0 else delay(option.text, response.latencyMs)
         BotAiLog.chat(
@@ -544,7 +596,7 @@ class BotChatReplies(
                 return
             }
             done(ask)
-            chorus(ask, answers, null)
+            chorus(ask, answers, null, acted)
             return
         }
         if (!ask.speak) {
@@ -561,7 +613,7 @@ class BotChatReplies(
                     logger.debug { "Dropped a chat reply for '${bot.accountName}'; its instruction channel was unavailable." }
                 }
             } finally {
-                pending.remove(bot.accountName)
+                free(bot.accountName, ask.id)
             }
         }
         if (delay <= 0) {
@@ -569,7 +621,7 @@ class BotChatReplies(
         } else {
             sender.schedule(send, delay.toLong(), TimeUnit.MILLISECONDS)
         }
-        chorus(ask, answers, option.id)
+        chorus(ask, answers, option.id, acted)
     }
 
     /**
@@ -584,7 +636,7 @@ class BotChatReplies(
      * without what the others have already said in it, and the wait between answers is what makes
      * a crowd sound like people rather than an echo.
      */
-    private fun chorus(ask: Ask, answers: JevAnswers, said: Int?) {
+    private fun chorus(ask: Ask, answers: JevAnswers, said: Int?, acted: Action) {
         if (ask.named || ask.voice >= settings.chatCrowd) {
             return
         }
@@ -603,7 +655,7 @@ class BotChatReplies(
         // Keyed by message as well as bot: World.queue keeps one block per name, and two people
         // talking at once would drop one of their chains without saying so.
         queue("bot_chorus_${next}_${ask.id}") {
-            speak(ask, next, spoken, heardBy)
+            speak(ask, next, spoken, heardBy, acted)
         }
     }
 
@@ -616,7 +668,10 @@ class BotChatReplies(
      * Everything here reads live player state, and a throw would strand the busy mark and silence
      * the bot, so the whole of it is guarded.
      */
-    private fun speak(ask: Ask, name: String, spoken: Set<Int>, heardBy: Set<String>) {
+    private fun speak(ask: Ask, name: String, spoken: Set<Int>, heardBy: Set<String>, acted: Action) {
+        // Nothing is holding the bot yet, and [Ask] hands out ids from one upwards, so a failure
+        // before the mark is made hands nothing back.
+        var held = 0
         try {
             val bot = find(name) ?: return
             // By name rather than by the index the following uses: indexes are reused once the
@@ -647,13 +702,15 @@ class BotChatReplies(
                 spoken = spoken,
                 heardBy = heardBy,
                 crowd = true,
+                acted = acted,
             )
             // Marked before the request, and after [available] has been read: marking first would
             // make the bot look busy to itself and the cleanup would then skip it.
-            busy(name)
+            held = next.id
+            busy(name, next.id)
             request(next, candidates)
         } catch (exception: Exception) {
-            pending.remove(name)
+            free(name, held)
             logger.warn(exception) { "Unable to let '$name' answer as well." }
         }
     }
@@ -665,12 +722,10 @@ class BotChatReplies(
      * being sent off to do something: a message that means two of them meant the more immediate
      * one, and a bot that both follows and walks off to mine obeys neither.
      *
-     * Only ever called once per answer, and only from the io thread.
+     * Called once per message rather than once per answer, by the bot that answers first, and only
+     * from the io thread. Its caller is what holds it to that; see [Ask.acted] and [Ask.decided].
      */
-    private fun act(ask: Ask, answers: JevAnswers, escalated: Boolean): Action {
-        if (escalated) {
-            return Action.None
-        }
+    private fun act(ask: Ask, answers: JevAnswers): Action {
         if (ChatIntent.StopFollowing.fired(answers, settings)) {
             if (!settings.chatFollow) {
                 return Action.None
@@ -751,7 +806,7 @@ class BotChatReplies(
         val cached = orderCache.get(heard, tick())
         if (cached != null) {
             BotAiLog.order(bot.accountName, heard, ordered, cached.ranked, cached.ticks, recipients.size, true, null)
-            orders.activity(recipients, cached.ranked, cached.ticks, heard)
+            orders.activity(recipients, cached.ranked, cached.ticks, heard, ask.leader)
             return true
         }
         val criteria = LinkedHashMap<String, String>(orders.activities.size + 1)
@@ -762,7 +817,7 @@ class BotChatReplies(
         val request = JevRequest(
             bot.accountName,
             settings.model,
-            ask.state,
+            orderState(ask),
             linkedMapOf(
                 "task" to Question.Choice(TASK, criteria),
                 "how_long" to Question.Score(HOW_LONG, ORDER_LEVELS),
@@ -778,6 +833,19 @@ class BotChatReplies(
         // there saying nothing while the player waited.
         return true
     }
+
+    /**
+     * The message on its own, with nothing of the bot in it.
+     *
+     * What a player is asking for, and how long they mean it for, do not depend on who heard them
+     * - but the answer is kept under the words alone and handed to every bot that heard it, for
+     * ten minutes. Asking it against one bot's levels, kit and current activity was answering a
+     * different question from the one being cached.
+     */
+    private fun orderState(ask: Ask): Map<String, Any> = linkedMapOf(
+        "situation" to ORDER_SITUATION,
+        "heard" to ask.heard,
+    )
 
     /**
      * Rank the answer rather than take its winner.
@@ -801,7 +869,7 @@ class BotChatReplies(
             return
         }
         orderCache.put(heard, ranked, ticks, tick())
-        orders.activity(recipients, ranked, ticks, heard)
+        orders.activity(recipients, ranked, ticks, heard, ask.leader)
     }
 
     /**
@@ -815,8 +883,12 @@ class BotChatReplies(
         if (answer == null) {
             return emptyList()
         }
+        // The way out is ranked alongside the activities rather than dropped before the floor is
+        // worked out. Dropping it first left the floor measured against the best *activity*, so
+        // the one answer that can refuse an order could never win and "go and stand over there"
+        // came back as the nearest thing to cooking.
         val sorted = answer.probabilities
-            .filter { orders.activities.containsKey(it.key) && it.value > 0.0 }
+            .filter { it.value > 0.0 && (it.key == NONE || orders.activities.containsKey(it.key)) }
             .entries
             .sortedByDescending { it.value }
         if (sorted.isEmpty()) {
@@ -824,7 +896,14 @@ class BotChatReplies(
             return if (choice != null && orders.activities.containsKey(choice)) listOf(choice) else emptyList()
         }
         val floor = sorted.first().value * ORDER_FLOOR
-        return sorted.asSequence().takeWhile { it.value >= floor }.take(ORDER_ALTERNATIVES).map { it.key }.toList()
+        return sorted.asSequence()
+            .takeWhile { it.value >= floor }
+            // Nothing below "they are asking for something that is not in this list" is worth
+            // sending a bot off to do: the refusal was the likelier reading of the two.
+            .takeWhile { it.key != NONE }
+            .take(ORDER_ALTERNATIVES)
+            .map { it.key }
+            .toList()
     }
 
     /**
@@ -885,10 +964,14 @@ class BotChatReplies(
     private companion object {
         /** How long a busy mark may stand before it is assumed to have been left behind. */
         const val STALE = 50
+
+        /** How many speakers to remember before sweeping the ones who have gone quiet. */
+        const val COOLDOWNS = 256
         val SEPARATORS = charArrayOf(' ', ',', '.', '!', '?', ':', ';', '\'', '"')
         const val SILENCE = "say_nothing"
         const val NONE = "none_of_these"
 
+        const val ORDER_SITUATION = "You are playing RuneScape. Another player standing next to you said this to you."
         const val TASK = "This player is telling you to go and do something. Pick the thing they are asking for."
         const val HOW_LONG = "How long does this player mean for you to keep doing what they asked?"
 

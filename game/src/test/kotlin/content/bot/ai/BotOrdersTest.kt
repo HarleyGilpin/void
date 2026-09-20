@@ -24,6 +24,7 @@ import world.gregs.voidps.engine.entity.character.mode.Follow
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.PlayerLevels
+import world.gregs.voidps.type.Tile
 import java.io.File
 
 class BotOrdersTest {
@@ -49,9 +50,7 @@ class BotOrdersTest {
         it.bot.available.addAll(listOf(mine.id, fish.id))
         players[name] = it
         manager.add(it.bot)
-        World.clearQueue("bot_order_$name")
-        World.clearQueue("bot_follow_$name")
-        World.clearQueue("bot_unfollow_$name")
+        World.clearQueue("bot_command_$name")
     }
 
     /** A real Follow needs the pathfinder from Koin; only its target matters here. */
@@ -89,6 +88,9 @@ class BotOrdersTest {
         val descriptions = ActivityDescriptions().load(file.absolutePath, File(directory, "none.toml").absolutePath)
         orders = GameBotOrders(manager, descriptions, settings) { name -> players[name] }
         leader = Player(index = ++index, accountName = LEADER)
+        // Orders are only taken from somebody standing with the bot, so the leader has to be
+        // findable and nearby for any of them to land.
+        players[LEADER] = leader
     }
 
     @Test
@@ -100,7 +102,7 @@ class BotOrdersTest {
     fun `A bot takes the best ranked activity it can actually do`() {
         val bot = bot("Digger")
 
-        orders.activity(listOf(bot.accountName), listOf(mine.id, fish.id), 100, "go mine")
+        orders.activity(listOf(bot.accountName), listOf(mine.id, fish.id), 100, "go mine", LEADER)
         drain()
 
         assertEquals(fish.id, bot.bot.ordered)
@@ -110,7 +112,7 @@ class BotOrdersTest {
     fun `A bot that can do none of them is left alone`() {
         val bot = bot("Digger")
 
-        orders.activity(listOf(bot.accountName), listOf(mine.id), 100, "go mine")
+        orders.activity(listOf(bot.accountName), listOf(mine.id), 100, "go mine", LEADER)
         drain()
 
         assertNull(bot.bot.ordered)
@@ -121,7 +123,7 @@ class BotOrdersTest {
         val bot = bot("Warrior")
         bot.bot.pinned = "clan_wars"
 
-        orders.activity(listOf(bot.accountName), listOf(fish.id), 100, "go fish")
+        orders.activity(listOf(bot.accountName), listOf(fish.id), 100, "go fish", LEADER)
         drain()
 
         assertNull(bot.bot.ordered)
@@ -132,11 +134,51 @@ class BotOrdersTest {
         val first = bot("One")
         val second = bot("Two")
 
-        orders.activity(listOf(first.accountName, second.accountName), listOf(fish.id), 100, "everyone fish")
+        orders.activity(listOf(first.accountName, second.accountName), listOf(fish.id), 100, "everyone fish", LEADER)
         drain()
 
         assertEquals(fish.id, first.bot.ordered)
         assertEquals(fish.id, second.bot.ordered)
+    }
+
+    @Test
+    fun `An order does not reach a bot that has wandered out of earshot`() {
+        // A bot that came along is this player's for ten minutes, and being sent off to mine
+        // somewhere else does not end that. It should hear no more than a stranger across the map.
+        val bot = bot("Digger")
+        bot.tile = Tile(100, 100)
+
+        orders.activity(listOf(bot.accountName), listOf(fish.id), 100, "go fish", LEADER)
+        drain()
+
+        assertNull(bot.bot.ordered)
+    }
+
+    @Test
+    fun `Told to come and then to go away in the same tick, the bot does not follow`() {
+        // One key per bot, so a tick's instructions are the last one rather than whichever the
+        // queue's hash order happened to reach first - which could leave a bot walking after
+        // somebody who had just told it to stop, with no record left to call it off with.
+        val bot = bot("Tagalong")
+        manager.tick(bot.bot)
+
+        orders.follow(listOf(bot.accountName), leader.index, LEADER, "come with me")
+        orders.stopFollowing(leader.index, LEADER, "actually leave me alone")
+        drain()
+
+        assertTrue(bot.bot.frames.none { it.behaviour.id == "follow_player" })
+    }
+
+    @Test
+    fun `Told to go away and then to come in the same tick, the bot follows`() {
+        val bot = bot("Tagalong")
+        manager.tick(bot.bot)
+
+        orders.stopFollowing(leader.index, LEADER, "leave me alone")
+        orders.follow(listOf(bot.accountName), leader.index, LEADER, "no wait, come with me")
+        drain()
+
+        assertTrue(bot.bot.frames.any { it.behaviour.id == "follow_player" })
     }
 
     @Test
@@ -263,7 +305,7 @@ class BotOrdersTest {
         drain()
         bot.mode = following(leader)
 
-        orders.activity(listOf(bot.accountName), listOf(fish.id), 100, "go fish")
+        orders.activity(listOf(bot.accountName), listOf(fish.id), 100, "go fish", LEADER)
         drain()
 
         assertEquals(EmptyMode, bot.mode)

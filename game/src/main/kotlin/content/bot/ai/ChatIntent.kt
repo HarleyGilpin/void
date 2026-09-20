@@ -12,7 +12,20 @@ package content.bot.ai
  * the question and the line.
  */
 enum class ChatIntent(val key: String, val question: String) {
-    /** Whether the bot should say anything at all. Asked of this bot, not of the message. */
+    /**
+     * Whether the bot should say anything at all. Asked of this bot, not of the message.
+     *
+     * Deliberately permissive, and the one intent the evaluation cannot measure: it has no no
+     * side. Two wordings were tried live against messages plainly aimed at somebody else - "can
+     * you trade me that rune scimitar" said to a named player, and half of an argument about a
+     * price - and neither told them from a message meant for the bot ("would a player say
+     * something back" read 0.49 against them and 0.32 for a real instruction; "was this said to
+     * you" read 0.45 against 0.44). The situation field says another player said this *where you
+     * could hear it*, which frames every message as overheard, and the model reads them all the
+     * same way. So a bot may answer something that was not for it, which is a cosmetic flaw next
+     * to a field of bots that never speak, and [content.bot.ai.BotChatReplies.named] rather than
+     * this is what decides who a message is actually for.
+     */
     Respond(
         "respond",
         "Would a player standing here naturally say something back to this message?",
@@ -65,9 +78,12 @@ enum class ChatIntent(val key: String, val question: String) {
         /**
          * Everything asked of a bot answering with its own voice.
          *
-         * A bot chiming in after another does not re-judge who the message was aimed at: that was
-         * settled by the one that answered first, and asking again only invites disagreement.
+         * Only the bot that answers first is asked what the message *meant*: who it was aimed at,
+         * and what it was telling them to do. That is settled once and the bots chiming in after
+         * simply say the same thing, so asking them again buys nothing and invites disagreement -
+         * the second bot reading "follow me" as "go away" and calling off everyone the first one
+         * just brought along. They are asked only whether they would say something back.
          */
-        fun asked(voice: Int): List<ChatIntent> = entries.filter { voice == 1 || it != Everyone }
+        fun asked(voice: Int): List<ChatIntent> = if (voice == 1) entries else listOf(Respond)
     }
 }

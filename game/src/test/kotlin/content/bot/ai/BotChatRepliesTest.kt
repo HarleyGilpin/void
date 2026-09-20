@@ -41,6 +41,8 @@ class BotChatRepliesTest {
         it.experience.player = it
         it.levels.link(it, PlayerLevels(it.experience))
         players[name] = it
+        // The world queue outlives a test, and the bots in these are named the same each time.
+        World.clearQueue("bot_command_$name")
     }
 
     @TempDir
@@ -72,11 +74,13 @@ class BotChatRepliesTest {
         val ordered = mutableListOf<List<String>>()
         val targets = mutableListOf<List<String>>()
         val followed = mutableListOf<List<String>>()
+        val leaders = mutableListOf<String>()
         var ticks = 0
 
-        override fun activity(bots: List<String>, ranked: List<String>, ticks: Int, heard: String) {
+        override fun activity(bots: List<String>, ranked: List<String>, ticks: Int, heard: String, leader: String) {
             ordered.add(ranked)
             targets.add(bots)
+            leaders.add(leader)
             this.ticks = ticks
         }
 
@@ -95,10 +99,14 @@ class BotChatRepliesTest {
 
     private fun recording(led: List<String> = emptyList()) = RecordingBotOrders(ACTIVITIES.associateWith { it }, led)
 
+    /** Whatever the replier was last built with, so following is asserted on the record it keeps. */
+    private lateinit var lastOrders: BotOrders
+
     private fun replies(
         settings: JevSettings = JevSettings(chatEnabled = true, chatMaxCandidates = 45),
         botOrders: BotOrders = orders(settings),
     ): BotChatReplies {
+        lastOrders = botOrders
         val descriptions = ActivityDescriptions()
         val replyPool = TestChatReplyPool(pool.texts)
         return BotChatReplies(
@@ -153,7 +161,7 @@ class BotChatRepliesTest {
         now = 0
         index = 0
         players.clear()
-        World.clearQueue("bot_order_Botty")
+        World.clearQueue("bot_command_Botty")
         categories = ChatCategories()
         BotAiLog.enabled = false
         client = FakeJevClient()
@@ -249,7 +257,16 @@ class BotChatRepliesTest {
         assertFalse(state.containsKey("your_levels"), state.keys.toString())
     }
 
-    private fun agreed(bot: Player) = World.containsQueue("bot_follow_${bot.accountName}")
+    /**
+     * Everything aimed at one bot goes through one queue key, so which of them it was is read off
+     * the arrangement rather than off the name of the key: the whole point of the single key is
+     * that "come with me" and "leave me alone" cannot be told apart by it.
+     */
+    private fun commanded(bot: Player) = World.containsQueue("bot_command_${bot.accountName}")
+
+    private fun leading(bot: Player) = lastOrders.led(speaker.accountName).contains(bot.accountName)
+
+    private fun agreed(bot: Player) = commanded(bot) && leading(bot)
 
     @Test
     fun `Agreeing to come along makes the bot follow`() {
@@ -335,7 +352,7 @@ class BotChatRepliesTest {
         assertFalse(agreed(follower))
     }
 
-    private fun stopped(bot: Player) = World.containsQueue("bot_unfollow_${bot.accountName}")
+    private fun stopped(bot: Player) = commanded(bot) && !leading(bot)
 
     @Test
     fun `Being told to stop makes the bot stop`() {
@@ -705,7 +722,8 @@ class BotChatRepliesTest {
         assertTrue(client.requests.isEmpty())
     }
 
-    private fun ordered(bot: Player) = World.containsQueue("bot_order_${bot.accountName}")
+    /** Nothing in these cases follows anybody, so anything queued for a bot is the order. */
+    private fun ordered(bot: Player) = commanded(bot)
 
     @Test
     fun `Being told to go and do something sends one more request and orders the bot`() {
@@ -775,7 +793,7 @@ class BotChatRepliesTest {
     @Test
     fun `An order aimed at everybody reaches every bot nearby`() {
         val other = player("Bottier", x = 3).also { it["bot"] = Bot(it) }
-        World.clearQueue("bot_order_${other.accountName}")
+        World.clearQueue("bot_command_${other.accountName}")
 
         replies(instant).heard(speaker, "everyone go mine", listOf(bot, other))
         client.respond(answers("153", order = 0.9, everyone = 0.9))
@@ -796,6 +814,43 @@ class BotChatRepliesTest {
 
         assertTrue(ordered(bot))
         assertFalse(ordered(other))
+    }
+
+    @Test
+    fun `An order for something not on the list is refused rather than approximated`() {
+        // Every option carries some weight, so without the way out ranking alongside them the
+        // floor was measured against the best *activity* and "go and stand over there" came back
+        // as the nearest thing to cooking.
+        val recorded = recording()
+
+        replies(instant, recorded).heard(speaker, "go and stand over there", listOf(bot))
+        client.respond(answers("153", order = 0.9))
+        client.respond(task(mapOf("none_of_these" to 0.7, "mine_copper" to 0.2)))
+
+        assertTrue(recorded.ordered.isEmpty())
+    }
+
+    @Test
+    fun `Nothing below the way out is used as an alternative`() {
+        val recorded = recording()
+
+        replies(instant, recorded).heard(speaker, "go mine", listOf(bot))
+        client.respond(answers("153", order = 0.9))
+        client.respond(task(mapOf("mine_copper" to 0.5, "none_of_these" to 0.3, "chop_trees" to 0.25)))
+
+        assertEquals(listOf(listOf("mine_copper")), recorded.ordered)
+    }
+
+    @Test
+    fun `What a player is asking for is asked without anything of the bot in it`() {
+        // The answer is kept under the words alone and handed to every bot that heard them, for
+        // ten minutes. Asking it against one bot's levels, kit and current activity was caching
+        // the answer to a different question from the one being asked again.
+        replies(instant).heard(speaker, "go mine some copper", listOf(bot))
+        client.respond(answers("153", order = 0.9))
+
+        val request = client.requests.single { it.questions.containsKey("task") }
+        assertEquals(setOf("situation", "heard"), request.state.keys)
     }
 
     @Test
@@ -831,24 +886,28 @@ class BotChatRepliesTest {
 
     @Test
     fun `Being told to stop wins over being told to go`() {
-        val replies = replies(instant)
+        // Against the recorder rather than the queue: one key carries everything aimed at a bot,
+        // so being called off and being sent away cannot be told apart by what was queued.
+        val recorded = recording()
+        val replies = replies(instant, recorded)
         replies.heard(speaker, "follow me", listOf(bot))
         client.respond(answers("153", comeAlong = 0.9))
         now = 1
         replies.heard(speaker, "stop and go mine", listOf(bot))
         client.respond(answers("153", stopFollowing = 0.9, order = 0.9))
 
-        assertTrue(stopped(bot))
-        assertFalse(ordered(bot))
+        assertEquals(1, recorded.stoppedOnly.size)
+        assertTrue(recorded.ordered.isEmpty())
     }
 
     @Test
     fun `Coming along wins over being sent off`() {
-        replies(instant).heard(speaker, "come mining with me", listOf(bot))
+        val recorded = recording()
+        replies(instant, recorded).heard(speaker, "come mining with me", listOf(bot))
         client.respond(answers("153", comeAlong = 0.9, order = 0.9))
 
-        assertTrue(agreed(bot))
-        assertFalse(ordered(bot))
+        assertEquals(listOf(listOf(bot.accountName)), recorded.followed)
+        assertTrue(recorded.ordered.isEmpty())
     }
 
     @Test
@@ -1046,18 +1105,19 @@ class BotChatRepliesTest {
     }
 
     @Test
-    fun `A bot chiming in acts only for itself`() {
+    fun `A bot chiming in does not undo what the first one agreed to`() {
         val recorded = recording()
         val bots = crowd("Crowd1", "Crowd2")
         val replies = replies(instant, recorded)
 
         replies.heard(speaker, "everyone follow me", bots)
         client.respond(answers("153", comeAlong = 0.9, everyone = 0.9))
-        // The second bot reads the same message as being sent away instead.
+        // The second bot reads the same message as being sent away instead. It answers for
+        // itself, but what the message meant was settled by the bot that answered first.
         client.respond(answers("153", stopFollowing = 0.9))
 
         assertEquals(listOf(listOf("Crowd1", "Crowd2")), recorded.followed)
-        assertEquals(listOf("Crowd2"), recorded.stoppedOnly)
+        assertTrue(recorded.stoppedOnly.isEmpty())
     }
 
     @Test
@@ -1073,7 +1133,10 @@ class BotChatRepliesTest {
         client.respond("Crowd2", answers("153", order = 0.9))
 
         assertEquals(1, client.requests.count { it.questions.containsKey("task") })
-        assertEquals(2, recorded.ordered.size)
+        // Once, for everybody. The second voice was part of the first order; applying it again
+        // for itself tore down the frames that order had just started.
+        assertEquals(1, recorded.ordered.size)
+        assertEquals(listOf(listOf("Crowd1", "Crowd2")), recorded.targets)
     }
 
     private companion object {
