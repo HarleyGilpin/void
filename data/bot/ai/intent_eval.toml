@@ -158,6 +158,11 @@ heard = "Hey Tuesday, can i buy your shrimps?"
 busy = "catch shrimp at the Lumbridge fishing spots"
 expect = ["respond", "buy"]
 
+[buy_ore_by_short_name]
+heard = "Zephyr can i buy copper ore?"
+busy = "mine tin ore at the Lumbridge swamp mine"
+expect = ["respond", "buy"]
+
 # --- follow-ups that only read with what came before -------------------------------------
 # `history` is what the bot heard and said just before, oldest first, as the game sends it.
 

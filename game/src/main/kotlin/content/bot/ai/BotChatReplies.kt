@@ -384,13 +384,58 @@ class BotChatReplies(
      * Knowing its own name is not enough by itself: the nearest bot would still be the one asked,
      * would correctly decide the message was not for it, and the bot actually addressed would never
      * get a turn.
+     *
+     * Players shorten names. "Zephyr can i buy copper ore?" was said to ZephyrZack and answered by
+     * the nearest bot, which read it as not much of a purchase and said nothing; only the first
+     * bot to answer is asked what a message wants, so the one it was for could never have acted
+     * on it. A whole name still wins, spaces and all, but failing that a word of four letters or
+     * more that begins a part of a name - "Zephyr" for ZephyrZack, "Tuesday" for Tuesday2, "Star"
+     * for Star Gazer, "Pete" for the nearest of the Petes - is taken as that bot. Four, so that
+     * "yes" said in passing is not YesNo99 being addressed.
      */
     private fun named(heard: String, nearby: List<Player>, speaker: Player): Player? {
         val words = heard.split(*SEPARATORS).filter { it.isNotEmpty() }.map { it.lowercase() }
         if (words.isEmpty()) {
             return null
         }
-        return nearby.firstOrNull { it.isBot && it != speaker && words.contains(it.name.lowercase()) }
+        val bots = nearby.filter { it.isBot && it != speaker }
+        val whole = bots.firstOrNull { bot ->
+            val name = bot.name.lowercase()
+            words.windowed(name.count { it == ' ' } + 1).any { it.joinToString(" ") == name }
+        }
+        if (whole != null) {
+            return whole
+        }
+        val shortened = words.filter { it.length >= NAME_PREFIX }
+        if (shortened.isEmpty()) {
+            return null
+        }
+        return bots.firstOrNull { bot -> nameParts(bot.name).any { part -> shortened.any { part.startsWith(it) } } }
+    }
+
+    /**
+     * The pieces a player might use for a name: "PeakPete" is Peak and Pete, "Star Gazer" is Star
+     * and Gazer, and the digits on "Tuesday2" are nobody's idea of a name.
+     */
+    private fun nameParts(name: String): List<String> {
+        val parts = mutableListOf<String>()
+        val current = StringBuilder()
+        for (char in name) {
+            if (char == ' ' || char.isDigit() || (char.isUpperCase() && current.isNotEmpty())) {
+                if (current.isNotEmpty()) {
+                    parts.add(current.toString())
+                    current.clear()
+                }
+                if (char == ' ' || char.isDigit()) {
+                    continue
+                }
+            }
+            current.append(char.lowercaseChar())
+        }
+        if (current.isNotEmpty()) {
+            parts.add(current.toString())
+        }
+        return parts
     }
 
     /**
@@ -745,7 +790,7 @@ class BotChatReplies(
         }
         if (acted == Action.Pending) {
             // The busy mark is kept: the answer comes back with the second question, in [bought].
-            BotAiLog.chatSkipped(bot.accountName, heard, "awaiting_item")
+            BotAiLog.chatSkipped(bot.accountName, heard, "awaiting_item", ChatIntent.entries.associate { it.key to it.read(answers) })
             return
         }
         // A bot doing as it was told says so, and one that will not says no, whatever the open
@@ -1255,6 +1300,9 @@ class BotChatReplies(
         /** How many speakers to remember before sweeping the ones who have gone quiet. */
         const val COOLDOWNS = 256
         val SEPARATORS = charArrayOf(' ', ',', '.', '!', '?', ':', ';', '\'', '"')
+
+        /** The fewest letters of a shortened name that count as naming a bot. */
+        private const val NAME_PREFIX = 4
         const val SILENCE = "say_nothing"
         const val NONE = "none_of_these"
 

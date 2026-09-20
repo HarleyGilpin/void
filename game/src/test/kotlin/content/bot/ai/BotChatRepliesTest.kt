@@ -229,6 +229,65 @@ class BotChatRepliesTest {
     }
 
     @Test
+    fun `A shortened name still names the bot`() {
+        // "Zephyr can i buy copper ore?" went to the nearest bot, which could not act on it.
+        val far = player("ZephyrZack", x = 12).also { it["bot"] = Bot(it) }
+        stocked(far, "tin_ore")
+
+        replies().heard(speaker, "Zephyr can i buy copper ore?", listOf(bot, far))
+
+        assertEquals("ZephyrZack", client.requests.single().bot)
+    }
+
+    @Test
+    fun `The digits on a name are not part of it`() {
+        val far = player("Tuesday2", x = 12).also { it["bot"] = Bot(it) }
+
+        replies().heard(speaker, "Hey Tuesday, can i buy your shrimps?", listOf(bot, far))
+
+        assertEquals("Tuesday2", client.requests.single().bot)
+    }
+
+    @Test
+    fun `A name with a space in it is matched whole or by either half`() {
+        val far = player("Star Gazer", x = 12).also { it["bot"] = Bot(it) }
+
+        replies().heard(speaker, "star gazer follow me", listOf(bot, far))
+        replies().heard(speaker, "Gazer, over here", listOf(bot, far))
+
+        assertEquals(listOf("Star Gazer", "Star Gazer"), client.requests.map { it.bot })
+    }
+
+    @Test
+    fun `The second half of a camel case name is a name too, and the nearest of them answers`() {
+        val near = player("PennePete", x = 3).also { it["bot"] = Bot(it) }
+        val far = player("PeakPete", x = 12).also { it["bot"] = Bot(it) }
+
+        replies().heard(speaker, "Pete come here", listOf(bot, near, far))
+
+        assertEquals("PennePete", client.requests.single().bot)
+    }
+
+    @Test
+    fun `A whole name beats a shortened one`() {
+        val near = player("DawnDan", x = 3).also { it["bot"] = Bot(it) }
+        val far = player("Dawn", x = 12).also { it["bot"] = Bot(it) }
+
+        replies().heard(speaker, "Dawn hi", listOf(bot, near, far))
+
+        assertEquals("Dawn", client.requests.single().bot)
+    }
+
+    @Test
+    fun `Three letters said in passing name nobody`() {
+        val far = player("YesNo99", x = 12).also { it["bot"] = Bot(it) }
+
+        replies().heard(speaker, "yes that is fine", listOf(bot, far))
+
+        assertEquals("Botty", client.requests.single().bot)
+    }
+
+    @Test
     fun `Nobody answers in place of a named bot that is busy`() {
         val far = player("Apollo", x = 12).also { it["bot"] = Bot(it) }
         val replies = replies()

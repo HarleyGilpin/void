@@ -321,23 +321,26 @@ object BotAiLog {
         )
     }
 
-    fun chatSkipped(speaker: String, heard: String, reason: String) {
+    fun chatSkipped(speaker: String, heard: String, reason: String, intents: Map<String, Double> = emptyMap()) {
         if (!enabled) {
             return
         }
         if (echo) {
-            logger.info { "ignored \"$heard\" from $speaker ($reason)" }
+            val fired = intents.filterValues { it >= 0.5 }.entries.joinToString { "${it.key}=${(it.value * 100).toInt()}%" }
+            logger.info { "ignored \"$heard\" from $speaker ($reason)${if (fired.isEmpty()) "" else " [$fired]"}" }
         }
-        write(
-            linkedMapOf(
-                "tick" to GameLoop.tick,
-                "time" to System.currentTimeMillis(),
-                "event" to "chat_skipped",
-                "speaker" to speaker,
-                "heard" to heard,
-                "reason" to reason,
-            ),
+        val fields = linkedMapOf<String, Any>(
+            "tick" to GameLoop.tick,
+            "time" to System.currentTimeMillis(),
+            "event" to "chat_skipped",
+            "speaker" to speaker,
+            "heard" to heard,
+            "reason" to reason,
         )
+        if (intents.isNotEmpty()) {
+            fields["intents"] = intents
+        }
+        write(fields)
     }
 
     /** A trade a player asked for reached the game thread; [skipped] says why it went no further. */
