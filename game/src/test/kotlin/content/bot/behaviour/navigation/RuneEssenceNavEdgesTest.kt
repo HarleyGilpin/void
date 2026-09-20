@@ -45,7 +45,8 @@ class RuneEssenceNavEdgesTest {
 
     @Test
     fun `Anywhere on the ring joins back up to the bank`() {
-        for (tile in listOf(Tile(2911, 4832), Tile(2887, 4814), Tile(2932, 4856), Tile(2900, 4808), Tile(2935, 4820))) {
+        // Landing tiles off the collision map, the last the farthest from any node.
+        for (tile in listOf(Tile(2910, 4832), Tile(2888, 4812), Tile(2931, 4853), Tile(2900, 4810), Tile(2925, 4820), Tile(2914, 4838))) {
             assertTrue(reaches(tile, quest = false, target = bank), "no way back to the bank from $tile")
         }
     }
