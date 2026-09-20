@@ -1,11 +1,13 @@
 package content.bot.ai
 
 import com.github.michaelbull.logging.InlineLogger
-import it.unimi.dsi.fastutil.objects.ObjectArrayList
 import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.data.Settings
 import java.io.File
 import java.time.LocalDateTime
+import java.util.concurrent.ConcurrentLinkedDeque
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Records what the activity-selection model decided, and what it passed over.
@@ -25,8 +27,19 @@ object BotAiLog {
     private const val ALTERNATIVES = 5
 
     private val logger = InlineLogger("BotAiLog")
-    private val lines = ObjectArrayList<String>(BUFFER)
-    private val recent = ArrayDeque<Decision>()
+
+    /**
+     * Written from io threads as well as the game thread.
+     *
+     * Chat and order decisions arrive on whichever thread the request came back on, up to eight at
+     * once, while the flush below runs on the game thread. Both were plain collections, so lines
+     * were being lost and a flush landing on a concurrent append could throw and then discard the
+     * whole buffer - the log this feature is diagnosed with, losing exactly the load it is there
+     * to explain.
+     */
+    private val lines = ConcurrentLinkedQueue<String>()
+    private val queued = AtomicInteger()
+    private val recent = ConcurrentLinkedDeque<Decision>()
 
     var enabled: Boolean = false
     var echo: Boolean = false
@@ -426,16 +439,20 @@ object BotAiLog {
     private fun percent(value: Double): String = "${(value * 100).toInt()}%"
 
     private fun remember(decision: Decision) {
-        if (recent.size >= ALTERNATIVES * 4) {
-            recent.removeFirst()
-        }
         recent.addLast(decision)
+        // Trimmed after adding, in a loop: two threads can both add before either trims, and
+        // `removeFirst` on an empty deque throws where `poll` does not.
+        while (recent.size > ALTERNATIVES * 4) {
+            recent.pollFirst() ?: break
+        }
     }
 
     private fun write(fields: Map<String, Any>) {
-        if (lines.size >= BUFFER) {
+        // Counted rather than asking the queue its size, which is a walk of the whole thing.
+        if (queued.get() >= BUFFER) {
             return
         }
+        queued.incrementAndGet()
         lines.add(Json.write(fields))
     }
 
@@ -446,18 +463,26 @@ object BotAiLog {
      * caller with nothing buffered never touches settings.
      */
     fun save(directory: File? = null, now: LocalDateTime = LocalDateTime.now()) {
-        if (lines.isEmpty) {
+        if (lines.isEmpty()) {
             return
+        }
+        // Drained rather than iterated and cleared: anything written while this runs belongs to
+        // the next flush instead of being thrown away with the batch that was being written.
+        val batch = buildString {
+            while (true) {
+                val line = lines.poll() ?: break
+                queued.decrementAndGet()
+                appendLine(line)
+            }
         }
         try {
             val hour = now.withMinute(0).withSecond(0).withNano(0)
             val target = directory ?: File(Settings["storage.players.logs"])
             target.mkdirs()
             target.resolve("bot-ai-${world.gregs.voidps.engine.event.AuditLog.ISO_LOCAL_FORMAT.format(hour)}.jsonl")
-                .appendText(buildString { for (line in lines) appendLine(line) })
+                .appendText(batch)
         } catch (exception: Exception) {
             logger.warn(exception) { "Unable to write bot ai decision log." }
         }
-        lines.clear()
     }
 }
