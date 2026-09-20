@@ -7,18 +7,13 @@ import org.junit.jupiter.api.Test
 
 class JevProtocolTest {
 
-    private val state = BotState(
-        name = "Mika",
-        archetype = "prefers gathering and crafting skills",
-        played = "about half an hour",
-        location = "lumbridge swamp",
-        inventory = "nearly full",
-        carrying = "bronze pickaxe, copper ore",
-        activity = "mine copper rocks at the Lumbridge swamp mine",
-        runLength = "a while now",
-        skills = mapOf("mining" to "beginner"),
-        recent = listOf("mined copper ore"),
-        levelled = "mining, a few minutes ago",
+    /** Named fields, text only, exactly as a caller builds them. */
+    private val state = linkedMapOf<String, Any>(
+        "player" to "Mika",
+        "archetype" to "prefers gathering and crafting skills",
+        "location" to "lumbridge swamp",
+        "inventory" to "nearly full",
+        "skills" to mapOf("mining" to "beginner"),
     )
 
     @Test
@@ -87,11 +82,14 @@ class JevProtocolTest {
     }
 
     @Test
-    fun `Optional state fields are left out rather than sent empty`() {
-        val bare = state.copy(carrying = "", activity = "", skills = emptyMap(), recent = emptyList(), levelled = "")
-        val fields = bare.fields()
+    fun `The state goes out as it was given, in order`() {
+        // Nothing is added or dropped on the way: which fields a bot describes, and which it
+        // leaves out when they are empty, is the caller's decision and only the caller's.
+        val request = JevRequest("Mika", "jev-latest", state, mapOf("q" to Question.Noul("Well?")))
 
-        assertEquals(listOf("player", "archetype", "minutes_played", "location", "inventory"), fields.keys.toList())
+        val sent = (Json.read(request.body()) as Map<*, *>)["state"] as Map<*, *>
+
+        assertEquals(state.keys.toList(), sent.keys.toList())
     }
 
     @Test

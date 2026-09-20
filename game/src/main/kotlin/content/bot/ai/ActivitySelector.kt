@@ -48,11 +48,16 @@ class RandomActivitySelector : ActivitySelector {
 }
 
 /**
- * Builds the configured selector.
+ * Builds the selector, and owns the one client everything that talks to the model shares.
  *
- * Off unless `bots.ai.enabled` is set and an api key is in the environment; anything missing logs
- * once and falls back to [RandomActivitySelector], so a checkout without the local data files or a
- * key still runs normally.
+ * Bots pick what to do next from a table of preferences. A model used to do it, and was measured
+ * over nineteen hours of its own decision log: it guided two percent of assignments, its favourite
+ * was gone by the time the plan was used two thirds of the time, the median decision was between
+ * three activities, and the one effect it reliably produced - a fighter fighting and a skiller
+ * gathering - is a table this size. It cost a request per bot per minute to do that, on a budget
+ * shared with the chat replies, which is the part that still earns it.
+ *
+ * Without the table there is nothing to prefer by, so [RandomActivitySelector] stands.
  */
 object ActivitySelectors {
     private val logger = InlineLogger("ActivitySelectors")
@@ -79,46 +84,9 @@ object ActivitySelectors {
         client = null
     }
 
-    fun create(): ActivitySelector {
-        if (!Settings["bots.ai.enabled", false]) {
-            return weighted()
-        }
-        val key = JevKey.find(Settings["bots.ai.keyFile", "~/.config/typesafe/env"])
-        if (key.isNullOrBlank()) {
-            logger.warn {
-                "bots.ai.enabled is set but no api key was found in TYPESAFE_API_KEY or bots.ai.keyFile; " +
-                    "using random activity selection."
-            }
-            return RandomActivitySelector()
-        }
-        // Bots matter more than this does: a bad config file degrades selection rather than
-        // taking the whole manager down with it.
-        return try {
-            val settings = JevSettings()
-            val descriptions = ActivityDescriptions().load(
-                Settings["bots.ai.descriptions", "./data/bot/ai/activity_descriptions.toml"],
-                Settings["bots.ai.archetypes", "./data/bot/ai/archetypes.toml"],
-            )
-            val client = client(key, settings)
-            BotAiLog.enabled = Settings["bots.ai.log", true]
-            BotAiLog.echo = Settings["bots.ai.logEcho", false]
-            logger.info { "bots.ai: enabled, key present (redacted), endpoint ${settings.endpoint}, model ${settings.model}, decision log ${BotAiLog.enabled}." }
-            JevActivitySelector(client, descriptions, settings)
-        } catch (exception: Exception) {
-            logger.error(exception) { "Unable to start model activity selection; using random activity selection." }
-            RandomActivitySelector()
-        }
-    }
-
-    /**
-     * The default: preferences from a table, no model.
-     *
-     * Measured over the model selector's own decision log, the model guided two percent of
-     * assignments and its favourite was unavailable by the time the plan was used two thirds of the
-     * time, while the one effect it reliably produced is the table this reads. Without the table
-     * there is nothing to prefer by, so the plain random selector stands.
-     */
-    private fun weighted(): ActivitySelector = try {
+    // Bots matter more than their taste in activities does: a bad config file degrades selection
+    // rather than taking the whole manager down with it.
+    fun create(): ActivitySelector = try {
         val descriptions = ActivityDescriptions().load(
             Settings["bots.ai.descriptions", "./data/bot/ai/activity_descriptions.toml"],
             Settings["bots.ai.archetypes", "./data/bot/ai/archetypes.toml"],
@@ -133,7 +101,6 @@ object ActivitySelectors {
             WeightedActivitySelector(descriptions, weights)
         }
     } catch (exception: Exception) {
-        // Bots matter more than their taste in activities does.
         logger.error(exception) { "Unable to load the bot activity weights; picking without preference." }
         RandomActivitySelector()
     }

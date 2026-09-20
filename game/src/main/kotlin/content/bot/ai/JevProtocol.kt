@@ -39,9 +39,6 @@ class JevRequest(
     val state: Map<String, Any>,
     val questions: Map<String, Question>,
 ) {
-    constructor(bot: String, model: String, state: BotState, questions: Map<String, Question>) :
-        this(bot, model, state.fields(), questions)
-
     fun body(): String = Json.write(
         linkedMapOf(
             "state" to state,

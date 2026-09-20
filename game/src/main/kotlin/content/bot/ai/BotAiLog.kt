@@ -10,10 +10,11 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Records what the activity-selection model decided, and what it passed over.
+ * Records what a bot decided, and what it passed over: which activity it drew, and what it said.
  *
- * One json line per decision, so a session can be replayed and scored offline. Buffered and written
- * from the game thread like [world.gregs.voidps.engine.event.AuditLog]; the buffer is bounded so a
+ * One json line per decision, so a session can be replayed and scored offline. That is how the
+ * model was measured out of activity selection, and it is how the chat thresholds were set.
+ * Buffered and written like [world.gregs.voidps.engine.event.AuditLog]; the buffer is bounded so a
  * misconfigured log can't grow without limit.
  *
  * Kept separate from the audit log because the useful part of a decision is the distribution it was
@@ -62,11 +63,10 @@ object BotAiLog {
     }
 
     /**
-     * @param alternatives the options actually available when the choice was made, ranked and
-     * renormalised. Not the model's full distribution: activities at capacity or otherwise blocked
-     * are filtered out before sampling, so ranking against the raw plan reports a winner that was
-     * never on the table.
-     * @param modelTop the option the model preferred, whether or not it was still available.
+     * One activity choice, as the decision log renders it.
+     *
+     * @param alternatives everything the choice was drawn from, ranked and renormalised, so the
+     * shares add up over what was actually on the table rather than over the whole activity list.
      */
     class Decision(
         val tick: Int,
@@ -74,23 +74,16 @@ object BotAiLog {
         val archetype: String,
         val previous: String,
         val chosen: String,
-        val confidence: Double,
         val stickTicks: Int,
         val alternatives: List<Pair<String, Double>>,
-        val modelTop: String = "",
-        val modelTopProbability: Double = 0.0,
-        val modelTopAvailable: Boolean = true,
     ) {
         override fun toString(): String {
             val from = if (previous.isEmpty()) "idle" else previous
             val chance = alternatives.firstOrNull { it.first == chosen }?.second ?: 0.0
             val top = alternatives.firstOrNull()
             // Choices are sampled rather than taken at the maximum, so the chosen option often
-            // isn't the top one. Say so, and name what the model actually preferred.
+            // isn't the top one. Say so, rather than leaving it looking like a bad draw.
             val preferred = if (top != null && top.first != chosen) " (sampled; top ${top.first} ${percent(top.second)})" else ""
-            // The single most useful thing to see: the model's favourite wasn't selectable, so the
-            // choice came from whatever was left.
-            val unavailable = if (!modelTopAvailable && modelTop.isNotEmpty()) " [wanted $modelTop ${percent(modelTopProbability)}, unavailable]" else ""
             val others = alternatives.asSequence()
                 .filter { it.first != chosen && it.first != top?.first }
                 .take(2)
@@ -98,89 +91,12 @@ object BotAiLog {
             return buildString {
                 append("$bot ($archetype) $from -> $chosen ${percent(chance)}")
                 append(preferred)
-                append(unavailable)
                 if (others.isNotEmpty()) {
                     append(" over ").append(others)
                 }
-                // Concentration of the distribution, not the likelihood of the chosen option.
-                append(" conf ").append(percent(confidence))
+                append(" for ").append(stickTicks).append(" ticks")
             }
         }
-    }
-
-    /**
-     * @param available what could actually be chosen, id to renormalised probability, ranked
-     * highest first. Filtering happens after the model answers, so this is usually a subset of the
-     * plan and is the only set the sampler ever saw.
-     */
-    fun decision(
-        bot: String,
-        archetype: String,
-        previous: String,
-        chosen: String,
-        plan: BotPlan,
-        available: List<Pair<String, Double>>,
-        candidates: Int,
-    ) {
-        if (!enabled) {
-            return
-        }
-        val wanted = plan.weights.entries.maxByOrNull { it.value }
-        val modelTop = wanted?.key ?: ""
-        val modelTopAvailable = available.any { it.first == modelTop }
-        // How much of the model's opinion survived filtering. A low number means the request was
-        // largely wasted: it spent its mass on activities that were full or blocked by the time
-        // the plan was used.
-        val survived = available.sumOf { plan.weights[it.first] ?: 0.0 }
-        val decision = Decision(
-            tick = GameLoop.tick,
-            bot = bot,
-            archetype = archetype,
-            previous = previous,
-            chosen = chosen,
-            confidence = plan.confidence,
-            stickTicks = plan.stickTicks,
-            alternatives = available,
-            modelTop = modelTop,
-            modelTopProbability = wanted?.value ?: 0.0,
-            modelTopAvailable = modelTopAvailable,
-        )
-        remember(decision)
-        if (echo) {
-            logger.info { decision.toString() }
-        }
-        write(
-            linkedMapOf(
-                "tick" to GameLoop.tick,
-                "time" to System.currentTimeMillis(),
-                "event" to "decision",
-                "bot" to bot,
-                "archetype" to archetype,
-                "previous" to previous,
-                "chosen" to chosen,
-                // Within the available set, which is what the sampler drew from.
-                "chosen_probability" to (available.firstOrNull { it.first == chosen }?.second ?: 0.0),
-                "chosen_model_probability" to (plan.weights[chosen] ?: 0.0),
-                "top_choice" to (available.firstOrNull()?.first ?: ""),
-                // Sampling instead of taking the maximum is the point, so whether the two agree is
-                // worth counting. Measured against the available set, never the raw plan.
-                "sampled_top" to (available.firstOrNull()?.first == chosen),
-                "model_top" to modelTop,
-                "model_top_probability" to (wanted?.value ?: 0.0),
-                "model_top_available" to modelTopAvailable,
-                "available_mass" to survived,
-                "available_count" to available.size,
-                "plan_age_ticks" to (GameLoop.tick - plan.tick),
-                "confidence" to plan.confidence,
-                "stick_ticks" to plan.stickTicks,
-                "bank_first" to plan.bankFirst,
-                "leaving_area" to plan.leavingArea,
-                "candidates" to candidates,
-                "considered" to available.take(ALTERNATIVES).map { linkedMapOf("id" to it.first, "p" to it.second) },
-                "latency_ms" to plan.latencyMs,
-                "input_tokens" to plan.inputTokens,
-            ),
-        )
     }
 
     /**
@@ -298,9 +214,6 @@ object BotAiLog {
                 archetype = archetype,
                 previous = previous,
                 chosen = chosen,
-                // A weighted pick has no model confidence; the share it was drawn with is the
-                // honest equivalent, and the renderer already reports it as the chosen chance.
-                confidence = 0.0,
                 stickTicks = stickTicks,
                 alternatives = considered,
             ),
@@ -416,22 +329,6 @@ object BotAiLog {
                 "speaker" to speaker,
                 "heard" to heard,
                 "reason" to reason,
-            ),
-        )
-    }
-
-    fun fallback(bot: String, reason: String, candidates: Int) {
-        if (!enabled) {
-            return
-        }
-        write(
-            linkedMapOf(
-                "tick" to GameLoop.tick,
-                "time" to System.currentTimeMillis(),
-                "event" to "fallback",
-                "bot" to bot,
-                "reason" to reason,
-                "candidates" to candidates,
             ),
         )
     }

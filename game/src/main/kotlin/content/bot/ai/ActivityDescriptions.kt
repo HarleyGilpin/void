@@ -19,7 +19,13 @@ data class ActivityDescription(
     val chain: String = "",
 )
 
-/** One bot personality, stable for the lifetime of a bot. */
+/**
+ * One bot personality, stable for the lifetime of a bot.
+ *
+ * [text] is what the table calls it in prose. Nothing reads it now that activities are chosen from
+ * a weight table rather than described to a model, but it is what makes the file readable, and the
+ * weights are keyed by [id] beside it.
+ */
 data class Archetype(
     val id: String,
     val text: String,
@@ -30,7 +36,7 @@ data class Archetype(
  * Loads the local-only description and archetype tables.
  *
  * Both files are optional; a missing file degrades to generated descriptions and a single archetype,
- * so an incomplete local checkout can still run with the model enabled.
+ * so an incomplete local checkout still runs.
  */
 class ActivityDescriptions {
     private val descriptions = mutableMapOf<String, ActivityDescription>()

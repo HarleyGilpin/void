@@ -37,23 +37,15 @@ class BotAiLogDecisionTest {
     private fun decision(
         chosen: String,
         alternatives: List<Pair<String, Double>>,
-        confidence: Double = 0.89,
         previous: String = "varrock_copper_mining",
-        modelTop: String = "",
-        modelTopProbability: Double = 0.0,
-        modelTopAvailable: Boolean = true,
     ) = BotAiLog.Decision(
         tick = 100,
         bot = "BrightDim",
         archetype = "skiller",
         previous = previous,
         chosen = chosen,
-        confidence = confidence,
         stickTicks = 300,
         alternatives = alternatives,
-        modelTop = modelTop,
-        modelTopProbability = modelTopProbability,
-        modelTopAvailable = modelTopAvailable,
     )
 
     private val ranked = listOf(
@@ -71,20 +63,20 @@ class BotAiLogDecisionTest {
     }
 
     @Test
-    fun `The percentage beside the chosen activity is its own probability, not the confidence`() {
-        val line = decision("varrock_tin_mining", ranked, confidence = 0.89).toString()
+    fun `The percentage beside the chosen activity is its own share of the draw`() {
+        val line = decision("varrock_tin_mining", ranked).toString()
 
         assertTrue(line.contains("-> varrock_tin_mining 8%"), line)
         assertFalse(line.contains("-> varrock_tin_mining 89%"), line)
     }
 
     @Test
-    fun `Confidence is still reported, but labelled`() {
-        assertTrue(decision("varrock_tin_mining", ranked).toString().contains("conf 89%"))
+    fun `How long the bot means to stay on it is reported`() {
+        assertTrue(decision("varrock_tin_mining", ranked).toString().contains("for 300 ticks"))
     }
 
     @Test
-    fun `A sampled choice names the option the model preferred`() {
+    fun `A sampled choice names the option that was likeliest`() {
         val line = decision("varrock_tin_mining", ranked).toString()
 
         assertTrue(line.contains("(sampled; top varrock_copper_mining 89%)"), line)
@@ -103,36 +95,6 @@ class BotAiLogDecisionTest {
         val line = decision("varrock_tin_mining", ranked).toString()
 
         assertTrue(line.contains("over lumbridge_tin_mining 1%"), line)
-    }
-
-    @Test
-    fun `An unavailable model favourite is called out`() {
-        // The case that made the metric misleading: the model wanted a capacity limited activity
-        // that was full by the time the plan was used, so the draw came from what was left.
-        val line = decision(
-            chosen = "lumbridge_net_fishing",
-            alternatives = listOf("lumbridge_net_fishing" to 0.24, "lumbridge_crayfish" to 0.10),
-            modelTop = "magic_tutor",
-            modelTopProbability = 0.93,
-            modelTopAvailable = false,
-        ).toString()
-
-        assertTrue(line.contains("[wanted magic_tutor 93%, unavailable]"), line)
-        assertTrue(line.contains("-> lumbridge_net_fishing 24%"), line)
-        assertFalse(line.contains("sampled; top magic_tutor"), line)
-    }
-
-    @Test
-    fun `An available model favourite is not called out`() {
-        val line = decision(
-            chosen = "varrock_copper_mining",
-            alternatives = ranked,
-            modelTop = "varrock_copper_mining",
-            modelTopProbability = 0.89,
-            modelTopAvailable = true,
-        ).toString()
-
-        assertFalse(line.contains("wanted"), line)
     }
 
     @Test
