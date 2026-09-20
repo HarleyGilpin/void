@@ -56,6 +56,7 @@ import world.gregs.voidps.engine.timer.*
 import world.gregs.voidps.network.client.DummyClient
 import world.gregs.voidps.network.login.protocol.visual.update.player.BodyColour
 import world.gregs.voidps.network.login.protocol.visual.update.player.BodyPart
+import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Tile
 import world.gregs.voidps.type.random
 import java.io.File
@@ -71,6 +72,9 @@ private const val ESSENCE_MINER = "essence_miner"
 
 /** Mining level an essence bot spawns with: enough for a rune pickaxe (41) with room to spare. */
 private const val ESSENCE_MINING = 50
+
+/** Attack level an essence bot spawns with: what wielding a rune pickaxe asks for. */
+private const val ESSENCE_ATTACK = 40
 
 /** Where essence bots appear: inside Varrock east bank, by the booths. */
 private val ESSENCE_SPAWN = Tile(3253, 3421, 0)
@@ -486,14 +490,18 @@ class BotCommands(
     }
 
     /**
-     * A bot made for the essence mine: Mining 50 with a rune pickaxe, Rune Mysteries done so that
-     * Aubury will teleport it, and the essence miner's sort so that it chooses nothing else.
-     * Experience as well as level, or the level would drain back like a boost.
+     * A bot made for the essence mine: Mining 50 with a rune pickaxe wielded - and the Attack to
+     * wield it - Rune Mysteries done so that Aubury will teleport it, and the essence miner's sort
+     * so that it chooses nothing else. Experience as well as level, or the level would drain back
+     * like a boost. Wielded rather than carried: a slot more essence a trip, and the bank
+     * resolver leaves worn things alone.
      */
     fun spawnEssence() = spawn(ESSENCE_SPAWN) { player, bot ->
-        player.experience.set(Skill.Mining, Level.experience(Skill.Mining, ESSENCE_MINING))
-        player.levels.set(Skill.Mining, ESSENCE_MINING)
-        player.inventory.add("rune_pickaxe", 1)
+        for ((skill, level) in listOf(Skill.Mining to ESSENCE_MINING, Skill.Attack to ESSENCE_ATTACK)) {
+            player.experience.set(skill, Level.experience(skill, level))
+            player.levels.set(skill, level)
+        }
+        player.equipment.transaction { set(EquipSlot.Weapon.index, Item("rune_pickaxe")) }
         player["rune_mysteries"] = "completed"
         bot.archetype = ESSENCE_MINER
         bot.wanders = false

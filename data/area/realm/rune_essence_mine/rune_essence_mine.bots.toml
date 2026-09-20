@@ -16,8 +16,13 @@ requires = [
     { skill = { id = "mining", min = 30 } },
     { variable = { id = "rune_mysteries", equals = "completed", default = "unstarted" } },
 ]
+# The pickaxe is wielded, not carried: a slot more essence a trip, and nothing for the bank
+# resolver to put away and take out again each time. Best first, though a bot only owns one.
+# (A quoted value is a hundred characters at most, so the list stops where a level-50 miner's
+# would.)
 setup = [
-    { inventory = [{ id = "rune_pickaxe,adamant_pickaxe,mithril_pickaxe", usable = true }, { id = "empty", min = 27 }] },
+    { equipment = { weapon = { id = "dragon_pickaxe,rune_pickaxe,adamant_pickaxe,mithril_pickaxe" } } },
+    { inventory = [{ id = "empty", min = 28 }] },
     { area = { id = "rune_essence_mine" } },
 ]
 actions = [

@@ -67,7 +67,8 @@ directions, again every 15 ticks until answered.
 ## Essence miners
 
 A made sort, not a rolled one: `bots.essence.count` (and `::essence_bots [n]`) spawn bots at
-Varrock east bank with Mining 50 (experience set, not just level), a rune pickaxe and
+Varrock east bank with Mining 50 and Attack 40 (experience set, not just level), a rune pickaxe
+wielded (the activity's setup is an `equipment` entry, so all 28 slots carry essence) and
 `rune_mysteries = "completed"`, and `bot.archetype = "essence_miner"` before the manager sees them -
 `WeightedActivitySelector.added` keeps a preset sort. `archetypes.toml` gives it `weight = 0` so no
 ordinary bot rolls it. Its weights name *activities* rather than skills (`varrock_essence_mining`,
