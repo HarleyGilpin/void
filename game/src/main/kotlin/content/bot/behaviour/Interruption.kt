@@ -15,10 +15,13 @@ import world.gregs.voidps.engine.entity.character.player.Player
  * waiting on a request that had been thrown away.
  *
  * So the whole shape lives here and in [content.bot.BotManager.interrupt]:
- * - pushing the same interruption twice **extends** it rather than stacking a second one;
+ * - pushing the same interruption twice **extends** it rather than stacking a second one, unless
+ *   the one already there has finished and is only waiting to be popped;
  * - whatever its actions took over is **released** however it ends, including a hard failure;
+ * - ending it by hand **finishes** it, rather than finishing the step it happened to be on;
  * - the step underneath is **started again** rather than resumed mid-flight;
- * - the activity's own reactives are held, except the ones that keep the bot alive.
+ * - the activity's own reactives are held, except the ones that keep the bot alive - and they
+ *   stay held even when something is pushed on top of this, which a survival reactive can do.
  *
  * Deliberately not a [content.bot.behaviour.activity.BotActivity]: activities own a capacity slot
  * the manager releases when they end, and an interruption was never given one.

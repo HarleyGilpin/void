@@ -59,6 +59,7 @@ class BotManager(
     fun load(files: ConfigFiles): BotManager {
         loadBehaviours(files, activities, resolvers)
         reloadGroups()
+        selector.loaded(activities.keys)
         return this
     }
 
@@ -148,8 +149,8 @@ class BotManager(
         }
     }
 
-    /** Something the bot was told to do is on top of the stack, holding what is underneath. */
-    private fun interrupted(bot: Bot): Boolean = bot.frames.peek().behaviour.exclusive
+    /** Something the bot was told to do is on the stack, holding what is underneath. */
+    private fun interrupted(bot: Bot): Boolean = bot.interrupted
 
     /**
      * Make [bot] do [interruption] instead of what it is doing, or keep it doing it.
@@ -160,7 +161,10 @@ class BotManager(
      * a hard failure that would throw away the activity underneath along with the interruption.
      */
     fun interrupt(bot: Bot, interruption: Interruption): Boolean {
-        val running = bot.frames.firstOrNull { it.behaviour.id == interruption.id }
+        // A frame that has already returned and is only waiting to be popped is not something to
+        // extend: extending it kept the record saying the bot was coming along while nothing was
+        // pushed, and the bot carried on with its activity.
+        val running = bot.frames.firstOrNull { it.behaviour.id == interruption.id && !it.finished }
         if (running != null) {
             running.timeout = 0
             for (action in running.behaviour.actions) {
@@ -182,10 +186,13 @@ class BotManager(
      */
     fun cancel(bot: Bot, id: String) {
         for (frame in bot.frames) {
-            if (frame.behaviour.id != id) {
+            if (frame.behaviour.id != id || frame.finished) {
                 continue
             }
-            frame.state = BehaviourState.Success
+            // Finished rather than marked done: an interruption with more than one action would
+            // read a bare [BehaviourState.Success] as "that step is over" and start the next one,
+            // so being called off halfway through would carry on into the step after it.
+            frame.finish()
             ended(bot, frame.behaviour)
         }
     }
@@ -203,9 +210,17 @@ class BotManager(
         }
     }
 
+    /**
+     * Kept up to date while the bot is interrupted as well.
+     *
+     * The reactives that keep a bot alive still run while it does as it was told, and they read
+     * this. Without it [content.bot.behaviour.condition.BotAttackerStyle] reads no attacker, and
+     * the prayer reactive takes that as "should be off" and switches protection prayers off in the
+     * middle of the fight the carve-out exists to survive.
+     */
     private fun updateCombatContext(bot: Bot) {
         val activity = bot.frames.firstOrNull()?.behaviour
-        if (activity != null && activity.reactive.isNotEmpty() && !interrupted(bot)) {
+        if (activity != null && activity.reactive.isNotEmpty()) {
             bot.combatContext = BotCombatContext(bot)
         } else if (bot.combatContext != null) {
             bot.combatContext = null
@@ -232,6 +247,11 @@ class BotManager(
      * @return false when the bot cannot: no such activity, no free slot, or requirements unmet.
      */
     fun order(bot: Bot, id: String, ticks: Int): Boolean {
+        // A bot holding a fixed role is not free to be sent anywhere: without this '::bot_order
+        // all' tore down every clan wars bot, and reported that it had ordered them.
+        if (bot.pinned != null) {
+            return false
+        }
         val activity = activities[id] ?: return false
         // A player asking for something the bot gave up on earlier outranks that failure.
         val blocked = bot.blocked.remove(id)
@@ -260,8 +280,8 @@ class BotManager(
             val behaviour = frame.behaviour
             if (behaviour is BotActivity) {
                 slots.release(behaviour)
-                bot.blocked.remove(behaviour.id)
             }
+            bot.blocked.remove(behaviour.id)
             ended(bot, behaviour)
         }
         bot.reset()
@@ -282,6 +302,7 @@ class BotManager(
             }
             return
         }
+        expireBlocks(bot)
         if (bot.evaluate.isNotEmpty()) {
             updateAvailable(bot)
         }
@@ -310,6 +331,38 @@ class BotManager(
             activity = activityFallback(bot)
         }
         assign(bot, activity)
+    }
+
+    /**
+     * Give back the activities this bot gave up on long enough ago.
+     *
+     * Swept here rather than on a clock, because this is the only place a block is read for: a bot
+     * with nothing to do is exactly when it is worth asking whether something is still impossible.
+     * The cost of being wrong is one failed attempt per bot per `bots.blockedMinutes`; the cost of
+     * never asking is a bot that idles for the rest of the session because it was a level short an
+     * hour ago.
+     */
+    private fun expireBlocks(bot: Bot) {
+        if (bot.blockedUntil.isEmpty()) {
+            return
+        }
+        val now = GameLoop.tick
+        val iterator = bot.blockedUntil.entries.iterator()
+        while (iterator.hasNext()) {
+            val (id, until) = iterator.next()
+            if (now < until) {
+                continue
+            }
+            iterator.remove()
+            bot.blocked.remove(id)
+            AuditLog.event(bot, "unblocked", id)
+        }
+    }
+
+    /** Retired for a while rather than for the session. Activities only; see [Bot.blockedUntil]. */
+    private fun block(bot: Bot, id: String) {
+        bot.blocked.add(id)
+        bot.blockedUntil[id] = GameLoop.tick + blockTicks
     }
 
     /**
@@ -388,6 +441,9 @@ class BotManager(
             bot.available.add(activity.id)
         }
     }
+
+    /** How long an activity a bot gave up on stays given up on. */
+    private val blockTicks = TimeUnit.MINUTES.toTicks(Settings["bots.blockedMinutes", 30])
 
     private val idle = BotActivity("idle", 2048, timeout = TimeUnit.HOURS.toTicks(1), actions = listOf(BotWait(TimeUnit.SECONDS.toTicks(30))))
 
@@ -505,8 +561,11 @@ class BotManager(
             bot.frame().blocked.remove(behaviour.id)
             resume(bot, behaviour)
         }
+        // Every behaviour blocks its own id while it runs, so every behaviour clears it again.
+        // Leaving that to activities alone left a bot's blocked set holding the id of every
+        // resolver and every interruption it had ever finished, with nothing to take them out.
+        bot.blocked.remove(behaviour.id)
         if (behaviour is BotActivity) {
-            bot.blocked.remove(behaviour.id)
             slots.release(behaviour)
         }
     }
@@ -522,6 +581,9 @@ class BotManager(
         }
         AuditLog.event(bot, "failed", behaviour.id, state.reason, frame.index, action::class.simpleName)
         val hard = state.reason is HardReason
+        // Nothing is unblocked anywhere below. A behaviour that failed is one not to try again:
+        // that is the activity blacklist, and it is also how a navigation shortcut that did not
+        // work stops being offered as a way out, since NavigationGraph reads the same set.
         if (hard && behaviour !is BotActivity) {
             unreachable(bot, state.reason)
         }
@@ -537,7 +599,7 @@ class BotManager(
         if (behaviour is BotActivity) {
             val pinnedSoft = bot.pinned == behaviour.id && state.reason !is Reason.Cancelled
             if (!pinnedSoft) {
-                bot.blocked.add(behaviour.id)
+                block(bot, behaviour.id)
             } else {
                 bot.blocked.remove(behaviour.id)
             }
@@ -560,7 +622,7 @@ class BotManager(
     private fun unreachable(bot: Bot, reason: Reason) {
         val activity = bot.frames.lastOrNull { it.behaviour is BotActivity }?.behaviour ?: return
         AuditLog.event(bot, "unreachable", activity.id, reason)
-        bot.blocked.add(activity.id)
+        block(bot, activity.id)
     }
 
     /**
@@ -593,10 +655,13 @@ class BotManager(
      */
     fun stop(bot: Bot) {
         for (frame in bot.frames) {
-            if (frame.behaviour is BotActivity) {
-                slots.release(frame.behaviour)
+            val behaviour = frame.behaviour
+            if (behaviour is BotActivity) {
+                slots.release(behaviour)
             }
-            ended(bot, frame.behaviour)
+            // Blocks are left where they are: everything on the stack is being torn down by a
+            // hard failure, and not trying the thing that failed again is the point of them.
+            ended(bot, behaviour)
         }
         bot.reset()
     }

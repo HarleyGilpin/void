@@ -11,7 +11,23 @@ import world.gregs.voidps.engine.entity.character.player.Player
 import java.util.Stack
 
 data class Bot(val player: Player) : Character by player {
+    /**
+     * Ids this bot will not be given: activities it gave up on, shortcuts that did not work, and
+     * whatever is running right now.
+     *
+     * Read as a plain set by [content.bot.behaviour.navigation.NavigationGraph] too, which is why
+     * it holds more than activities.
+     */
     val blocked: MutableSet<String> = mutableSetOf()
+
+    /**
+     * When each activity this bot gave up on may be tried again.
+     *
+     * A block used to last the session, so an activity that failed once because the bot was a
+     * level short, or had just spent the thing it needed, was gone until the bot logged out.
+     * Only activities wear off: a navigation shortcut that failed is a fact about the graph.
+     */
+    internal val blockedUntil: MutableMap<String, Int> = mutableMapOf()
     var previous: BotActivity? = null
     val frames = Stack<BehaviourFrame>()
     val available = mutableSetOf<String>()
@@ -65,6 +81,23 @@ data class Bot(val player: Player) : Character by player {
 
     override fun toString(): String = "BOT ${player.accountName}"
 }
+
+/**
+ * Something a player told this bot to do is on the stack, holding its own activity underneath.
+ *
+ * Any frame rather than the top one. A survival reactive can push a route, or a way home, above an
+ * interruption, and reading only the top meant that the moment it did, every held reactive resumed
+ * and the bot that had agreed to come along wandered off mid-follow.
+ */
+val Bot.interrupted: Boolean
+    get() {
+        for (i in frames.indices) {
+            if (frames[i].behaviour.exclusive) {
+                return true
+            }
+        }
+        return false
+    }
 
 val Player.isBot: Boolean
     get() = contains("bot")

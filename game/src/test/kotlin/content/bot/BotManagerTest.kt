@@ -16,8 +16,10 @@ import content.bot.behaviour.condition.BotSkillLevel
 import content.bot.behaviour.condition.BotVariable
 import content.bot.behaviour.condition.Condition
 import content.bot.behaviour.setup.Resolver
+import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
@@ -533,18 +535,41 @@ class BotManagerTest {
 
     @Test
     fun `A bot told to come along stops reacting to what it was doing`() {
+        val held = mockk<BotAction>(relaxed = true)
+        every { held.survival } returns false
+        val staying = mockk<BotAction>(relaxed = true)
+        every { staying.survival } returns true
+        val activity = BotActivity("fight", 1, 50, emptyList(), emptyList(), listOf(BotWait(10)), listOf(held, staying))
+        val manager = BotManager(mutableMapOf(activity.id to activity), world = FakeWorld())
+        val bot = testBot(activity)
+        manager.tick(bot)
+        manager.tick(bot)
+        clearMocks(held, staying, answers = false)
+
+        manager.interrupt(bot, Interruption("follow_player", 100, listOf(BotWait(50))))
+        manager.tick(bot)
+
+        verify(exactly = 0) { held.update(any(), any(), any()) }
+        verify(exactly = 1) { staying.update(any(), any(), any()) }
+    }
+
+    @Test
+    fun `A bot told to come along can still see what is attacking it`() {
+        // The reactives that keep a bot alive go on running while it does as it was told, and they
+        // read the combat context: BotAttackerStyle reads no attacker out of an absent one, and
+        // BotPray then takes that as "should be off" and switches protection prayers off in the
+        // middle of the fight the carve-out exists to survive.
         val activity = BotActivity("fight", 1, 50, emptyList(), emptyList(), listOf(BotWait(10)), listOf(BotWait(1)))
         val manager = BotManager(mutableMapOf(activity.id to activity), world = FakeWorld())
         val bot = testBot(activity)
-
         manager.tick(bot)
         manager.tick(bot)
         assertNotNull(bot.combatContext)
 
-        bot.queue(BehaviourFrame(Interruption("follow_player", 10, listOf(BotWait(5)))))
+        manager.interrupt(bot, Interruption("follow_player", 100, listOf(BotWait(50))))
         manager.tick(bot)
 
-        assertNull(bot.combatContext)
+        assertNotNull(bot.combatContext)
     }
 
     @Test
@@ -733,6 +758,108 @@ class BotManagerTest {
         // manager no longer refuses to look at survival reactives while interrupted.
         assertTrue(activity.reactive.any { it.survival })
         assertFalse(staying.survival)
+    }
+
+    @Test
+    fun `A following that has already ended is not extended`() {
+        // Between a frame returning and being popped it is still on the stack. Extending it put
+        // nothing on, while the record said the bot was coming along - so it carried on mining.
+        val manager = BotManager(mutableMapOf(), world = FakeWorld())
+        val bot = testBot()
+        val interruption = Interruption("follow_player", 100, listOf(BotWait(50)))
+        manager.interrupt(bot, interruption)
+        bot.frame().state = BehaviourState.Success
+
+        assertTrue(manager.interrupt(bot, interruption))
+
+        assertEquals(2, bot.frames.count { it.behaviour.id == "follow_player" })
+    }
+
+    @Test
+    fun `Being called off does not carry on into the next step`() {
+        val manager = BotManager(mutableMapOf(), world = FakeWorld())
+        val bot = testBot()
+        manager.interrupt(bot, Interruption("follow_player", 100, listOf(BotWait(50), BotWait(50))))
+        manager.tick(bot)
+
+        manager.cancel(bot, "follow_player")
+        manager.tick(bot)
+
+        assertTrue(bot.frames.isEmpty())
+    }
+
+    @Test
+    fun `A held activity stays held when something is pushed above the interruption`() {
+        // A survival reactive can push a route, or a way home, on top of the interruption. Reading
+        // only the top of the stack, every held reactive then resumed and the bot that had agreed
+        // to come along re-engaged whatever it was fighting.
+        val held = mockk<BotAction>(relaxed = true)
+        every { held.survival } returns false
+        val activity = BotActivity("fight", 1, 50, emptyList(), emptyList(), listOf(BotWait(10)), listOf(held))
+        val manager = BotManager(mutableMapOf(activity.id to activity), world = FakeWorld())
+        val bot = testBot(activity)
+        manager.tick(bot)
+        manager.interrupt(bot, Interruption("follow_player", 100, listOf(BotWait(50))))
+        bot.queue(BehaviourFrame(Resolver("go_home", 0, 100, actions = listOf(BotWait(50)))))
+        clearMocks(held, answers = false)
+
+        manager.tick(bot)
+
+        verify(exactly = 0) { held.update(any(), any(), any()) }
+    }
+
+    @Test
+    fun `An interruption does not leave its id blocked behind it`() {
+        // Only activities were ever unblocked, so a bot's blocked set collected the id of every
+        // resolver and every interruption it had finished, and nothing took them out again.
+        val manager = BotManager(mutableMapOf(), world = FakeWorld())
+        val bot = testBot()
+        manager.interrupt(bot, Interruption("follow_player", 100, listOf(BotWait(1))))
+        manager.tick(bot)
+        assertTrue("follow_player" in bot.blocked)
+
+        bot.frame().state = BehaviourState.Success
+        manager.tick(bot)
+
+        assertFalse("follow_player" in bot.blocked)
+    }
+
+    @Test
+    fun `An activity a bot gave up on is worth another try eventually`() {
+        // A block used to last the session, so an activity that failed once because the bot was a
+        // level short, or had just spent the thing it needed, was gone until it logged out.
+        val activity = testActivity(id = "fish", plan = listOf(BotWait(1)))
+        val manager = BotManager(mutableMapOf(activity.id to activity), world = FakeWorld())
+        val bot = testBot(activity)
+        manager.tick(bot)
+        manager.tick(bot)
+        bot.frame().fail(Reason.Requirement(BotAtTile()))
+        manager.tick(bot)
+        manager.tick(bot)
+        assertEquals("idle", bot.frames.first().behaviour.id)
+
+        // Half an hour later, at ten ticks a second.
+        GameLoop.tick += 30 * 60 * 10 / 6 + 1
+        bot.reset()
+        // Cleared so that what is asserted is fish being choosable again, rather than the
+        // selector's own preference for repeating whatever the bot did last.
+        bot.previous = null
+        manager.tick(bot)
+
+        assertEquals("fish", bot.frames.first().behaviour.id)
+        assertFalse("fish" in bot.blocked)
+    }
+
+    @Test
+    fun `A bot holding a fixed role cannot be ordered off it`() {
+        val activity = testActivity(id = "mine", plan = listOf(BotWait(1)))
+        val manager = BotManager(mutableMapOf(activity.id to activity), world = FakeWorld())
+        val bot = testBot(activity)
+        bot.pinned = "clan_wars_ffa_safe_zerker"
+
+        assertFalse(manager.order(bot, "mine", 100))
+
+        assertNull(bot.ordered)
     }
 
     fun testActivity(

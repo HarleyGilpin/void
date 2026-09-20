@@ -19,6 +19,22 @@ data class BehaviourFrame(
 
     fun completed() = index >= behaviour.actions.size
 
+    /** Over, however it got there, and waiting to be popped rather than still doing anything. */
+    val finished: Boolean
+        get() = state is BehaviourState.Success || state is BehaviourState.Failed
+
+    /**
+     * Finish now, with nothing left to move on to.
+     *
+     * Setting the state alone is not enough for a behaviour with more than one action: the manager
+     * reads [BehaviourState.Success] as "that step is done" and starts the next one, so a behaviour
+     * told to stop halfway through would carry on into the step after it.
+     */
+    fun finish() {
+        index = behaviour.actions.lastIndex
+        state = BehaviourState.Success
+    }
+
     fun start(bot: Bot, world: BotWorld) {
         val action = action()
         state = action.start(bot, world, this)
