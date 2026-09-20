@@ -1,5 +1,6 @@
 package content.skill.magic.spell
 
+import com.github.michaelbull.logging.InlineLogger
 import content.area.wilderness.daemonheim.DungeoneeringParty
 import content.quest.quest
 import content.quest.questCompleted
@@ -17,6 +18,7 @@ import world.gregs.voidps.engine.data.definition.Tables
 import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.Teleport
+import world.gregs.voidps.engine.entity.character.player.name
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.remove
 import world.gregs.voidps.engine.map.collision.random
@@ -40,9 +42,7 @@ class Teleports : Script {
             if (!Teleport.removeItems(this, book, component)) {
                 return@interfaceOption
             }
-            if (component == "lumbridge_home_teleport") {
-                lumbridgeHomeTeleport(this)
-            } else if (component == "home_teleport") {
+            if (component == "home_teleport") {
                 homeTeleport(this) {
                     val map = dungeonMap
                     if (map == null) {
@@ -53,6 +53,23 @@ class Teleports : Script {
                         tele(map.startTile())
                     }
                 }
+                return@interfaceOption
+            }
+            // Every spellbook's home teleport lands somewhere named after it, apart from the
+            // modern one, which predates the convention. Anything else reaching here is a
+            // spellbook we do not know about: the click has already been taken by takeOff above,
+            // so say so rather than leaving the player with a button that does nothing.
+            val destination = if (component == "lumbridge_home_teleport") "lumbridge_teleport" else component
+            if (Areas.getOrNull(destination) == null) {
+                logger.warn { "No destination for '$component'; nowhere to send ${this.name}." }
+                return@interfaceOption
+            }
+            homeTeleport(this) {
+                tele(Areas[destination].random())
+                if (component == "lumbridge_home_teleport") {
+                    set("click_your_heels_three_times_task", true)
+                }
+                start("home_teleport_timeout", TimeUnit.MINUTES.toSeconds(30).toInt(), epochSeconds())
             }
         }
 
@@ -97,6 +114,8 @@ class Teleports : Script {
     fun removeItem(player: Player, item: String): Boolean = player.inventory.remove(item)
 
     companion object {
+        private val logger = InlineLogger("Teleports")
+
         /**
          * The long cast, ending in [arrive].
          *
@@ -121,7 +140,7 @@ class Teleports : Script {
             }
         }
 
-        /** Home, and the half hour before it can be done again. */
+        /** Home, and the half hour before it can be done again. Shared with the bots. */
         fun lumbridgeHomeTeleport(player: Player) = homeTeleport(player) {
             tele(Areas["lumbridge_teleport"].random())
             set("click_your_heels_three_times_task", true)
