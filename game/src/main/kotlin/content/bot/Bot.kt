@@ -61,6 +61,16 @@ data class Bot(val player: Player) : Character by player {
     /** Tick [ordered] stops being honoured. */
     var orderedUntil: Int = 0
 
+    /**
+     * Whether a bot with nothing it can do may be given anything at all.
+     *
+     * The manager's fallback grants a random activity's requirements and sends the bot off to
+     * it, which is right for a rolled bot and wrong for a made one: an essence miner whose mine
+     * trip has just been retired for half an hour is not a magic tutor's pupil for the duration.
+     * A bot made for one thing idles until it can do that thing again.
+     */
+    var wanders: Boolean = true
+
     fun noTask() = frames.isEmpty()
 
     internal fun action(): BotAction = frames.peek().action()

@@ -9,6 +9,9 @@
 
 [varrock_essence_mining]
 capacity = 10
+# A load of twenty-eight, with the misses, runs past the one minute an activity gets by default,
+# and a bot mining as it should was timing out and being retired for half an hour.
+timeout = 600
 requires = [
     { skill = { id = "mining", min = 30 } },
     { variable = { id = "rune_mysteries", equals = "completed", default = "unstarted" } },

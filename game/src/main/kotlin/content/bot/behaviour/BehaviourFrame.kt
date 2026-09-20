@@ -13,6 +13,8 @@ data class BehaviourFrame(
     var index: Int = 0,
     var blocked: MutableSet<String> = mutableSetOf(),
     var timeout: Int = 0,
+    /** How many times the current action has gone back to looking for its target. */
+    var attempts: Int = 0,
 ) {
 
     fun action(): BotAction = behaviour.actions[index]
@@ -54,6 +56,7 @@ data class BehaviourFrame(
             return false
         }
         index++
+        attempts = 0
         state = BehaviourState.Running
         return true
     }

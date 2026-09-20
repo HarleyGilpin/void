@@ -387,7 +387,7 @@ class BotManager(
      * When no available activity is found either idle or spawn requirements for a bot
      */
     private fun activityFallback(bot: Bot): BotActivity {
-        if (bot.pinned != null) {
+        if (bot.pinned != null || !bot.wanders) {
             return idle
         }
         if (!Settings["bots.spawnRequirements", false] || bot.player.networked) {

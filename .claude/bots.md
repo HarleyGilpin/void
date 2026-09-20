@@ -75,7 +75,10 @@ lets an entry under an activity id outrank the skill entry. The activity
 members world gives pure essence to anyone with Mining 30 - and the route
 (`data/bot/rune_essence_mine.nav-edges.toml`) runs bank → Aubury's `Teleport` (edge gated on the
 quest variable) → a ring of mine nodes → the exit portal → `aubury_return` → bank; banking is the
-ordinary full-inventory resolver. Not pinned, so it still follows, trades and takes the exchange trip.
+ordinary full-inventory resolver. Not pinned, so it still follows, trades and takes the exchange trip;
+`bot.wanders = false` keeps the manager's fallback from sending it anywhere else when the mine trip
+is retired - it idles instead. `BotInteractObject` audits `bot_object retry`/`no_target` every tenth
+attempt (object, its tile, the bot's tile), which is where to look when a bot "stands there".
 
 ## Testing gotchas
 

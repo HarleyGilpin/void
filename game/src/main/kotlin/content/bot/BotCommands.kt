@@ -496,6 +496,7 @@ class BotCommands(
         player.inventory.add("rune_pickaxe", 1)
         player["rune_mysteries"] = "completed"
         bot.archetype = ESSENCE_MINER
+        bot.wanders = false
     }
 
     fun essenceBots(player: Player, args: List<String>) {
