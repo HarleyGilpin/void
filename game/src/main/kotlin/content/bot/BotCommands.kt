@@ -10,8 +10,10 @@ import content.bot.behaviour.condition.BotInventorySetup
 import content.bot.combat.ClanWarsBotContext
 import content.bot.combat.CombatBotContext
 import content.bot.combat.CombatTier
+import content.bot.trade.BotResources
 import content.entity.combat.dead
 import content.entity.combat.killer
+import content.entity.player.bank.bank
 import content.entity.player.combat.special.MAX_SPECIAL_ATTACK
 import content.entity.player.combat.special.specialAttack
 import content.entity.player.combat.special.specialAttackEnergy
@@ -24,6 +26,7 @@ import world.gregs.voidps.engine.client.command.adminCommand
 import world.gregs.voidps.engine.client.command.intArg
 import world.gregs.voidps.engine.client.command.stringArg
 import world.gregs.voidps.engine.client.message
+import world.gregs.voidps.engine.client.ui.chat.plural
 import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.client.variable.stop
 import world.gregs.voidps.engine.data.AccountManager
@@ -31,6 +34,7 @@ import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.definition.AccountDefinitions
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.EnumDefinitions
+import world.gregs.voidps.engine.data.definition.ItemDefinitions
 import world.gregs.voidps.engine.data.definition.StructDefinitions
 import world.gregs.voidps.engine.entity.MAX_PLAYERS
 import world.gregs.voidps.engine.entity.World
@@ -190,6 +194,14 @@ class BotCommands(
         adminCommand("bot_stress", intArg("ticks", optional = true), intArg("warmup", optional = true), desc = "Measure BotManager perf for N ticks (default 500); optional warmup ticks delay measurement.", handler = ::botStress)
         adminCommand("bot_ai", stringArg("mode", optional = true, autofill = setOf("on", "off", "echo", "quiet")), desc = "Show recent bot activity model decisions, or toggle logging with on/off/echo/quiet.", handler = ::botAi)
         adminCommand(
+            "bot_seed",
+            stringArg("name", desc = "Bot name, or 'all' for every bot", autofill = accountDefinitions.displayNames.keys),
+            intArg("amount", optional = true),
+            stringArg("item", optional = true, desc = "One resource rather than every one", autofill = { BotResources.ids }),
+            desc = "Put (amount, default 100) of every resource - or one item - in a bot's bank, to try a trip to the exchange or a trade.",
+            handler = ::botSeed,
+        )
+        adminCommand(
             "bot_order",
             stringArg("name", desc = "Bot name, or 'all' for every bot", autofill = accountDefinitions.displayNames.keys),
             stringArg("activity", autofill = manager.activityNames),
@@ -197,6 +209,48 @@ class BotCommands(
             desc = "Tell a bot (or all of them) to drop what it's doing and do an activity for a while.",
             handler = ::botOrder,
         )
+    }
+
+    /**
+     * Fill a bot's bank the way an hour of gathering would, without the hour.
+     *
+     * Everything the activity table says bots gather, or one item, straight into the bank, so a
+     * trip to the exchange (needs enough banked) or a sale to a player can be tried on the spot.
+     */
+    fun botSeed(player: Player, args: List<String>) {
+        val name = args.getOrNull(0) ?: return
+        val amount = args.getOrNull(1)?.toIntOrNull() ?: 100
+        val item = args.getOrNull(2)
+        if (amount < 1) {
+            player.message("bot_seed: amount must be at least 1.", ChatType.Console)
+            return
+        }
+        val items = if (item == null) BotResources.ids else setOf(item)
+        if (items.isEmpty()) {
+            player.message("bot_seed: no activity produces anything; nothing to seed with.", ChatType.Console)
+            return
+        }
+        if (item != null && ItemDefinitions.getOrNull(item) == null) {
+            player.message("bot_seed: no item called '$item'.", ChatType.Console)
+            return
+        }
+        val bots = if (name.equals("all", ignoreCase = true)) manager.bots.toList() else manager.bots.filter { it.player.name.equals(name, ignoreCase = true) }
+        if (bots.isEmpty()) {
+            player.message("bot_seed: no bot called '$name'.", ChatType.Console)
+            return
+        }
+        for (bot in bots) {
+            var added = 0
+            for (id in items) {
+                if (bot.player.bank.add(id, amount)) {
+                    added++
+                }
+            }
+            // The bank counts as changed for the activities that watch it, so a trip can start
+            // without waiting for the bot to bank something itself.
+            bot.evaluate.add("inv:bank")
+            player.message("bot_seed: $amount of $added ${"item".plural(added)} into ${bot.player.name}'s bank.", ChatType.Console)
+        }
     }
 
     /** The same path a spoken order takes, with no model in the way. */
