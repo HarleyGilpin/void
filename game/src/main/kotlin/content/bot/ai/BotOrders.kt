@@ -38,6 +38,16 @@ interface BotOrders {
     val activities: Map<String, String>
 
     /**
+     * What a player can ask for, coarsely: a skill to train, or a task with no skill to it, to
+     * what they would call it. Asked first, because sixty look-alike activities split the
+     * model's reading so finely that "none of these" won by default.
+     */
+    val kinds: Map<String, String>
+
+    /** The activities of one of [kinds], id to what a player would call it. */
+    fun activities(kind: String): Map<String, String>
+
+    /**
      * Put [bots] on the best of [ranked] each of them can actually do, for [ticks].
      *
      * [leader] is who said so, and has to still be standing with a bot when the order lands for
@@ -76,7 +86,7 @@ interface BotOrders {
 
 class GameBotOrders(
     private val manager: BotManager,
-    descriptions: ActivityDescriptions,
+    private val descriptions: ActivityDescriptions,
     private val settings: JevSettings,
     /** Resolving a name to a player, so the applying half can be tested without a world. */
     private val find: (String) -> Player? = { Players.findByAccount(it) },
@@ -92,6 +102,17 @@ class GameBotOrders(
         .filter { descriptions.contains(it) }
         .sorted()
         .associateWith { descriptions.text(it) }
+
+    /** Activities by skill; one with no skill to it is a kind of its own, under its own words. */
+    private val byKind: Map<String, Map<String, String>> = activities.keys
+        .groupBy { descriptions.skill(it).ifEmpty { it } }
+        .mapValues { (_, ids) -> ids.associateWith { descriptions.text(it) } }
+
+    override val kinds: Map<String, String> = byKind.keys.sorted().associateWith { kind ->
+        if (activities.containsKey(kind)) descriptions.text(kind) else "train $kind"
+    }
+
+    override fun activities(kind: String): Map<String, String> = byKind[kind].orEmpty()
 
     /**
      * Who each bot took up with, and when.

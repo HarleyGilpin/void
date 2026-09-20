@@ -31,7 +31,9 @@ stop, do an activity, sell something, take a gift. Numbers never reach the model
 count - so the bot's stock reaches it as names - and, only when a message names an item, what the bot
 wears, carries and banks, as names too, and the last `bots.ai.chat.history` lines said near it
 within `historySeconds` as `recent_conversation` - and prices/quantities are settled by `BotHoldings`,
-`BotPrices` and `BotTradePolicy`. An order is acknowledged on being heard and worked out after; a
+`BotPrices` and `BotTradePolicy`. An order is read in two steps - which *kind* (a skill, or a
+skill-less task like the exchange trip) against "none of these", then which activity of that kind -
+because over sixty look-alike activities the way out won by default. An order is acknowledged on being heard and worked out after; a
 *purchase* is not - nothing is said until the second question settles which thing was meant, then
 yes or no, because "yes" to something the bot does not sell is a lie.
 

@@ -1163,27 +1163,31 @@ class BotChatReplies(
         val recipients = recipients(ask, answers)
         val cached = orderCache.get(heard, tick())
         if (cached != null) {
-            BotAiLog.order(bot.accountName, heard, ordered, cached.ranked, cached.ticks, recipients.size, true, null)
+            BotAiLog.order(bot.accountName, heard, ordered, cached.kind, cached.ranked, cached.ticks, recipients.size, true, null)
             orders.activity(recipients, cached.ranked, cached.ticks, heard, ask.leader)
             return true
         }
-        val criteria = LinkedHashMap<String, String>(orders.activities.size + 1)
+        // What kind of thing first, and only then which one. Asked in one go over every activity,
+        // "go train woodcutting" read as nothing on the list: six near-identical tree activities
+        // split the reading between them while the way out stood alone at half, and won. A skill
+        // is one option against the way out, and reads at one against nothing.
+        val criteria = LinkedHashMap<String, String>(orders.kinds.size + 1)
         // The docs ask for a way out when the options may not cover what was said, and most
         // instructions aimed at a bot are not one of these.
         criteria[NONE] = "they are asking for something that is not in this list"
-        criteria.putAll(orders.activities)
+        criteria.putAll(orders.kinds)
         val request = JevRequest(
             bot.accountName,
             settings.model,
             orderState(ask),
             linkedMapOf(
-                "task" to Question.Choice(TASK, criteria),
+                "kind" to Question.Choice(KIND, criteria),
                 "how_long" to Question.Score(HOW_LONG, ORDER_LEVELS),
             ),
         )
         client.request(
             request,
-            { response -> task(ask, response, ordered, recipients) },
+            { response -> kind(ask, response, ordered, recipients) },
             { BotAiLog.chatSkipped(bot.accountName, heard, "order_dropped") },
         )
         // Said yes on being told, not on working out where to go. Which activity was meant takes
@@ -1206,59 +1210,76 @@ class BotChatReplies(
     )
 
     /**
-     * Rank the answer rather than take its winner.
+     * The kind of thing that was asked for, or the way out; then which one of that kind.
      *
-     * One answer is being handed to every bot that heard the order, and they differ in level, kit
-     * and what they have already failed at. Each of them takes the best of these it can actually
-     * do, which is what keeps an order to a crowd at a single request.
+     * A kind with one activity to it is that activity, and costs no second question. How long
+     * was asked with the kind, since it is about the words and not about where they lead.
      */
-    private fun task(ask: Ask, response: JevResponse, ordered: Double, recipients: List<String>) {
+    private fun kind(ask: Ask, response: JevResponse, ordered: Double, recipients: List<String>) {
         val bot = ask.bot
         val heard = ask.heard
-        val answer = response.answers["task"]
-        val ranked = ranked(answer)
         // An order that expires before the bot has walked anywhere was never carried out, and a cap
         // below that floor is still a cap, so the floor gives way rather than throwing.
         val ticks = scoreTicks(response.answers["how_long"]?.score, ORDER_TICKS)
             .coerceAtMost(settings.chatOrderMaxTicks)
             .coerceAtLeast(MIN_ORDER_TICKS.coerceAtMost(settings.chatOrderMaxTicks))
-        BotAiLog.order(bot.accountName, heard, ordered, ranked, ticks, recipients.size, false, response)
+        val kind = response.answers["kind"]?.choice?.takeIf { orders.kinds.containsKey(it) }
+        val candidates = if (kind == null) emptyMap() else orders.activities(kind)
+        if (kind == null || candidates.isEmpty()) {
+            BotAiLog.order(bot.accountName, heard, ordered, "", emptyList(), ticks, recipients.size, false, response)
+            return
+        }
+        if (candidates.size == 1) {
+            settle(ask, ordered, recipients, kind, candidates.keys.toList(), ticks, response)
+            return
+        }
+        val request = JevRequest(
+            bot.accountName,
+            settings.model,
+            orderState(ask),
+            linkedMapOf("task" to Question.Choice(TASK, LinkedHashMap(candidates))),
+        )
+        client.request(
+            request,
+            { which -> settle(ask, ordered, recipients, kind, ranked(which.answers["task"], candidates.keys), ticks, which) },
+            { BotAiLog.chatSkipped(bot.accountName, heard, "order_dropped") },
+        )
+    }
+
+    private fun settle(ask: Ask, ordered: Double, recipients: List<String>, kind: String, ranked: List<String>, ticks: Int, response: JevResponse) {
+        val heard = ask.heard
+        BotAiLog.order(ask.bot.accountName, heard, ordered, kind, ranked, ticks, recipients.size, false, response)
         if (ranked.isEmpty()) {
             return
         }
-        orderCache.put(heard, ranked, ticks, tick())
+        orderCache.put(heard, kind, ranked, ticks, tick())
         orders.activity(recipients, ranked, ticks, heard, ask.leader)
     }
 
     /**
-     * Activity ids best first, and only the ones that were nearly as good.
+     * Rank the answer rather than take its winner.
      *
-     * Every option carries some weight, so the whole ranking would end with a bot that cannot mine
-     * being sent to cook instead of being told no. A player who asked for one thing would rather be
-     * refused than obeyed in name only.
+     * One answer is being handed to every bot that heard the order, and they differ in level, kit
+     * and what they have already failed at. Each of them takes the best of these it can actually
+     * do, which is what keeps an order to a crowd at a single request - but only the ones that
+     * were nearly as good. Every option carries some weight, and the whole ranking would end with
+     * a bot that cannot cut willows being sent to the wrong end of the map instead of told no.
      */
-    private fun ranked(answer: JevAnswer?): List<String> {
+    private fun ranked(answer: JevAnswer?, offered: Set<String>): List<String> {
         if (answer == null) {
             return emptyList()
         }
-        // The way out is ranked alongside the activities rather than dropped before the floor is
-        // worked out. Dropping it first left the floor measured against the best *activity*, so
-        // the one answer that can refuse an order could never win and "go and stand over there"
-        // came back as the nearest thing to cooking.
         val sorted = answer.probabilities
-            .filter { it.value > 0.0 && (it.key == NONE || orders.activities.containsKey(it.key)) }
+            .filter { it.value > 0.0 && offered.contains(it.key) }
             .entries
             .sortedByDescending { it.value }
         if (sorted.isEmpty()) {
             val choice = answer.choice
-            return if (choice != null && orders.activities.containsKey(choice)) listOf(choice) else emptyList()
+            return if (choice != null && offered.contains(choice)) listOf(choice) else emptyList()
         }
         val floor = sorted.first().value * ORDER_FLOOR
         return sorted.asSequence()
             .takeWhile { it.value >= floor }
-            // Nothing below "they are asking for something that is not in this list" is worth
-            // sending a bot off to do: the refusal was the likelier reading of the two.
-            .takeWhile { it.key != NONE }
             .take(ORDER_ALTERNATIVES)
             .map { it.key }
             .toList()
@@ -1345,7 +1366,8 @@ class BotChatReplies(
         const val HISTORY_BOTS = 256
         const val WHICH = "This player wants to buy something from you. Pick the thing they are asking for."
         const val ORDER_SITUATION = "You are playing RuneScape. Another player standing next to you said this to you."
-        const val TASK = "This player is telling you to go and do something. Pick the thing they are asking for."
+        const val KIND = "This player is telling you to go and do something. Which skill or kind of task are they asking for?"
+        const val TASK = "This player is telling you to go and do something. Pick the one they mean; if they did not say which, pick the usual one."
         const val HOW_LONG = "How long does this player mean for you to keep doing what they asked?"
 
         /** Ordered lowest to highest; the response reports a score along these positions. */
@@ -1392,7 +1414,7 @@ class BotChatReplies(
  */
 private class OrderCache(private val ttl: Int) {
 
-    class Order(val ranked: List<String>, val ticks: Int, val tick: Int)
+    class Order(val kind: String, val ranked: List<String>, val ticks: Int, val tick: Int)
 
     private val cache = object : LinkedHashMap<String, Order>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Order>): Boolean = size > CAPACITY
@@ -1409,8 +1431,8 @@ private class OrderCache(private val ttl: Int) {
     }
 
     @Synchronized
-    fun put(heard: String, ranked: List<String>, ticks: Int, tick: Int) {
-        cache[key(heard)] = Order(ranked, ticks, tick)
+    fun put(heard: String, kind: String, ranked: List<String>, ticks: Int, tick: Int) {
+        cache[key(heard)] = Order(kind, ranked, ticks, tick)
     }
 
     private fun key(heard: String): String = heard.trim().lowercase()

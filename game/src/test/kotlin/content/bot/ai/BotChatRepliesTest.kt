@@ -76,13 +76,18 @@ class BotChatRepliesTest {
     private fun orders(settings: JevSettings): GameBotOrders {
         val activities = ACTIVITIES.associateWith { BotActivity(it) }.toMutableMap()
         val file = File(directory, "descriptions.toml")
-        file.writeText(ACTIVITIES.joinToString("\n") { "[$it]\ntext = \"${it.replace('_', ' ')}\"" })
+        // Each under its kind, as the real table has them, so the real orders group them the same way.
+        file.writeText(ACTIVITIES.joinToString("\n") { id -> "[$id]\ntext = \"${id.replace('_', ' ')}\"\nskill = \"${KINDS.entries.first { id in it.value }.key}\"" })
         val descriptions = ActivityDescriptions().load(file.absolutePath, File(directory, "missing.toml").absolutePath)
         return GameBotOrders(BotManager(activities, world = FakeWorld()), descriptions, settings) { name -> players[name] }
     }
 
     /** Captures what was ordered, for the parts that are decided rather than applied. */
     private class RecordingBotOrders(override val activities: Map<String, String>, private val led: List<String> = emptyList()) : BotOrders {
+        override val kinds: Map<String, String> = KINDS.keys.associateWith { "train $it" }
+
+        override fun activities(kind: String): Map<String, String> = KINDS[kind].orEmpty().associateWith { it }
+
         val ordered = mutableListOf<List<String>>()
         val targets = mutableListOf<List<String>>()
         val followed = mutableListOf<List<String>>()
@@ -171,12 +176,17 @@ class BotChatRepliesTest {
         ),
     )
 
-    /** The second request of an order: which activity, and for how long. */
-    private fun task(weights: Map<String, Double>, score: Double = 1.0) = JevAnswers(
+    /** The second request of an order: what kind of thing, and for how long. */
+    private fun kind(name: String, score: Double = 1.0) = JevAnswers(
         mapOf(
-            "task" to JevAnswer(choice = weights.maxByOrNull { it.value }?.key, probabilities = weights),
+            "kind" to JevAnswer(choice = name, probabilities = mapOf(name to 0.9)),
             "how_long" to JevAnswer(score = score),
         ),
+    )
+
+    /** The third, when the kind has more than one activity to it: which one. */
+    private fun task(weights: Map<String, Double>) = JevAnswers(
+        mapOf("task" to JevAnswer(choice = weights.maxByOrNull { it.value }?.key, probabilities = weights)),
     )
 
     private fun other(name: String): Player = player(name, x = 1)
@@ -826,14 +836,32 @@ class BotChatRepliesTest {
     private fun ordered(bot: Player) = commanded(bot)
 
     @Test
-    fun `Being told to go and do something sends one more request and orders the bot`() {
+    fun `Being told to go and do something asks what kind, then which, and orders the bot`() {
         replies(instant).heard(speaker, "go mine some copper", listOf(bot))
         client.respond(answers("153", order = 0.9))
 
         assertEquals(2, client.requests.size)
-        client.respond(task(mapOf("mine_copper" to 0.8, "chop_trees" to 0.2)))
+        client.respond(kind("mining"))
+
+        assertEquals(3, client.requests.size)
+        assertEquals(setOf("mine_copper", "mine_tin"), (client.requests.last().questions["task"] as Question.Choice).criteria.keys)
+        client.respond(task(mapOf("mine_copper" to 0.8, "mine_tin" to 0.2)))
 
         assertTrue(ordered(bot))
+    }
+
+    @Test
+    fun `A kind with one activity to it is ordered without asking which`() {
+        // The reported bug: "go train woodcutting" read as nothing on the list, because six
+        // look-alike tree activities split the reading while the way out stood alone.
+        val recorded = recording()
+
+        replies(instant, recorded).heard(speaker, "go train woodcutting", listOf(bot))
+        client.respond(answers("153", order = 0.9))
+        client.respond(kind("woodcutting"))
+
+        assertEquals(2, client.requests.size)
+        assertEquals(listOf(listOf("chop_trees")), recorded.ordered)
     }
 
     @Test
@@ -878,6 +906,7 @@ class BotChatRepliesTest {
         val replies = replies(instant)
         replies.heard(speaker, "go mine some copper", listOf(bot))
         client.respond(answers("153", order = 0.9))
+        client.respond(kind("mining"))
         client.respond(task(mapOf("mine_copper" to 0.8)))
         World.clearQueue("bot_order_${bot.accountName}")
         val first = client.requests.size
@@ -897,6 +926,7 @@ class BotChatRepliesTest {
 
         replies(instant).heard(speaker, "everyone go mine", listOf(bot, other))
         client.respond(answers("153", order = 0.9, everyone = 0.9))
+        client.respond(kind("mining"))
         client.respond(task(mapOf("mine_copper" to 0.9)))
 
         assertTrue(ordered(bot))
@@ -910,6 +940,7 @@ class BotChatRepliesTest {
 
         replies(instant).heard(speaker, "go mine", listOf(bot, other))
         client.respond(answers("153", order = 0.9, everyone = 0.1))
+        client.respond(kind("mining"))
         client.respond(task(mapOf("mine_copper" to 0.9)))
 
         assertTrue(ordered(bot))
@@ -918,27 +949,16 @@ class BotChatRepliesTest {
 
     @Test
     fun `An order for something not on the list is refused rather than approximated`() {
-        // Every option carries some weight, so without the way out ranking alongside them the
-        // floor was measured against the best *activity* and "go and stand over there" came back
-        // as the nearest thing to cooking.
+        // The way out is decided with the kind, where it is one option against a dozen rather
+        // than one against sixty look-alikes, and nothing is asked after it.
         val recorded = recording()
 
         replies(instant, recorded).heard(speaker, "go and stand over there", listOf(bot))
         client.respond(answers("153", order = 0.9))
-        client.respond(task(mapOf("none_of_these" to 0.7, "mine_copper" to 0.2)))
+        client.respond(kind("none_of_these"))
 
         assertTrue(recorded.ordered.isEmpty())
-    }
-
-    @Test
-    fun `Nothing below the way out is used as an alternative`() {
-        val recorded = recording()
-
-        replies(instant, recorded).heard(speaker, "go mine", listOf(bot))
-        client.respond(answers("153", order = 0.9))
-        client.respond(task(mapOf("mine_copper" to 0.5, "none_of_these" to 0.3, "chop_trees" to 0.25)))
-
-        assertEquals(listOf(listOf("mine_copper")), recorded.ordered)
+        assertEquals(2, client.requests.size)
     }
 
     @Test
@@ -948,9 +968,11 @@ class BotChatRepliesTest {
         // the answer to a different question from the one being asked again.
         replies(instant).heard(speaker, "go mine some copper", listOf(bot))
         client.respond(answers("153", order = 0.9))
+        client.respond(kind("mining"))
 
-        val request = client.requests.single { it.questions.containsKey("task") }
-        assertEquals(setOf("situation", "heard"), request.state.keys)
+        for (request in client.requests.filter { it.questions.containsKey("kind") || it.questions.containsKey("task") }) {
+            assertEquals(setOf("situation", "heard"), request.state.keys)
+        }
     }
 
     @Test
@@ -959,9 +981,10 @@ class BotChatRepliesTest {
 
         replies(instant, recorded).heard(speaker, "go mine some copper", listOf(bot))
         client.respond(answers("153", order = 0.9))
-        client.respond(task(mapOf("mine_copper" to 0.95, "chop_trees" to 0.3, "catch_shrimp" to 0.01)))
+        client.respond(kind("mining"))
+        client.respond(task(mapOf("mine_copper" to 0.95, "mine_tin" to 0.05)))
 
-        assertEquals(listOf(listOf("mine_copper", "chop_trees")), recorded.ordered)
+        assertEquals(listOf(listOf("mine_copper")), recorded.ordered)
     }
 
     @Test
@@ -970,7 +993,8 @@ class BotChatRepliesTest {
 
         replies(instant, recorded).heard(speaker, "go mine for the rest of the day", listOf(bot))
         client.respond(answers("153", order = 0.9))
-        client.respond(task(mapOf("mine_copper" to 0.9), score = 4.0))
+        client.respond(kind("mining", score = 4.0))
+        client.respond(task(mapOf("mine_copper" to 0.9)))
 
         assertEquals(instant.chatOrderMaxTicks, recorded.ticks)
     }
@@ -979,6 +1003,7 @@ class BotChatRepliesTest {
     fun `An activity the model invented is not ordered`() {
         replies(instant).heard(speaker, "go fight the dragon", listOf(bot))
         client.respond(answers("153", order = 0.9))
+        client.respond(kind("mining"))
         client.respond(task(mapOf("slay_dragons" to 0.9)))
 
         assertFalse(ordered(bot))
@@ -1027,6 +1052,7 @@ class BotChatRepliesTest {
 
         replies(instant, recorded).heard(speaker, "go mine", listOf(bot))
         client.respond(answers("153", order = 0.9))
+        client.respond(kind("mining"))
         client.respond(task(mapOf("mine_copper" to 0.9)))
 
         assertEquals(listOf(listOf(bot.accountName, "Tagalong")), recorded.targets)
@@ -1039,6 +1065,7 @@ class BotChatRepliesTest {
 
         replies(instant, recorded).heard(speaker, "Bottier go mine", listOf(bot, other))
         client.respond(answers("153", order = 0.9, everyone = 0.9))
+        client.respond(kind("mining"))
         client.respond(task(mapOf("mine_copper" to 0.9)))
 
         assertEquals(listOf(listOf(other.accountName)), recorded.targets)
@@ -1082,6 +1109,7 @@ class BotChatRepliesTest {
         now = 1
         replies.heard(other, "Botty go mine", listOf(bot))
         client.respond(answers("153", order = 0.9))
+        client.respond(kind("mining"))
         client.respond(task(mapOf("mine_copper" to 0.9)))
 
         assertEquals(listOf(listOf("mine_copper")), recorded.ordered)
@@ -1228,7 +1256,8 @@ class BotChatRepliesTest {
 
         replies.heard(speaker, "everyone go mine", bots)
         client.respond("Crowd1", answers("153", order = 0.9, everyone = 0.9))
-        // The first voice's second-stage request, which fills the cache.
+        // The first voice's second and third requests, which fill the cache.
+        client.respond("Crowd1", kind("mining"))
         client.respond("Crowd1", task(mapOf("mine_copper" to 0.9)))
         client.respond("Crowd2", answers("153", order = 0.9))
 
@@ -1465,6 +1494,7 @@ class BotChatRepliesTest {
     }
 
     private companion object {
-        val ACTIVITIES = listOf("mine_copper", "chop_trees", "catch_shrimp")
+        val ACTIVITIES = listOf("mine_copper", "mine_tin", "chop_trees", "catch_shrimp")
+        val KINDS = mapOf("mining" to listOf("mine_copper", "mine_tin"), "woodcutting" to listOf("chop_trees"), "fishing" to listOf("catch_shrimp"))
     }
 }

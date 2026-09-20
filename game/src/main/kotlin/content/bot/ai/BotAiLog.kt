@@ -248,13 +248,14 @@ object BotAiLog {
      * The whole ranking is kept, not only the winner: which bots could act on it is decided
      * separately per bot, so a reading that looks wrong here is often a reading no bot could use.
      */
-    fun order(bot: String, heard: String, order: Double, ranked: List<String>, ticks: Int, targets: Int, cached: Boolean, response: JevResponse?) {
+    fun order(bot: String, heard: String, order: Double, kind: String, ranked: List<String>, ticks: Int, targets: Int, cached: Boolean, response: JevResponse?) {
         if (!enabled) {
             return
         }
         if (echo) {
             val how = if (cached) " (remembered)" else ""
-            logger.info { "$bot read \"$heard\" as ${ranked.firstOrNull() ?: "nothing it can do"} for $ticks ticks, $targets bots$how" }
+            val what = if (kind.isEmpty()) "nothing on the list" else "$kind: ${ranked.firstOrNull() ?: "nothing it can do"}"
+            logger.info { "$bot read \"$heard\" as $what for $ticks ticks, $targets bots$how" }
         }
         write(
             linkedMapOf(
@@ -264,6 +265,7 @@ object BotAiLog {
                 "bot" to bot,
                 "heard" to heard,
                 "order" to order,
+                "kind" to kind,
                 "ranked" to ranked.take(ALTERNATIVES),
                 "ticks" to ticks,
                 "targets" to targets,
