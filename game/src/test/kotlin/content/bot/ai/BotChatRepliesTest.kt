@@ -7,6 +7,7 @@ import content.bot.behaviour.action.BotWait
 import content.bot.behaviour.activity.BotActivity
 import content.bot.bot
 import content.bot.trade.BotResources
+import content.entity.player.bank.bank
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -23,6 +24,7 @@ import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.skill.level.PlayerLevels
 import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.inventory
+import world.gregs.voidps.engine.inv.remove
 import world.gregs.voidps.engine.inv.restrict.ValidItemRestriction
 import world.gregs.voidps.engine.inv.stack.ItemDependentStack
 import world.gregs.voidps.network.client.Instruction
@@ -1181,9 +1183,35 @@ class BotChatRepliesTest {
         bot.inventories.normalStack = ItemDependentStack
         bot.inventories.inventory(InventoryDefinition(stringId = "inventory", length = 28))
         bot.inventories.inventory(InventoryDefinition(stringId = "bank", length = 100))
+        bot.inventories.inventory(InventoryDefinition(stringId = "worn_equipment", length = 14))
         for (item in items) {
             bot.inventory.add(item, 1)
         }
+    }
+
+    @Test
+    fun `Asked about an item, the model is told what the bot wears, carries and banks`() {
+        stocked(bot, "copper_ore", "bronze_pickaxe", "dragon_chainbody", sells = listOf("copper_ore"))
+        bot.inventory.remove("dragon_chainbody", 1)
+        bot.inventory.remove("bronze_pickaxe", 1)
+        bot.bank.add("bronze_pickaxe", 1)
+
+        replies(instant).heard(speaker, "do you have a dragon chainbody?", listOf(bot))
+
+        val state = client.requests.single().state
+        assertEquals("copper ore", state["you_are_carrying"])
+        assertEquals("bronze pickaxe", state["you_have_in_the_bank"])
+        assertFalse(state.containsKey("you_are_wearing"), "wearing nothing is not a field")
+    }
+
+    @Test
+    fun `Not asked about an item, the model is told nothing of the sort`() {
+        stocked(bot, "copper_ore")
+
+        replies(instant).heard(speaker, "how are you today", listOf(bot))
+
+        val state = client.requests.single().state
+        assertFalse(state.keys.any { it.startsWith("you_are_") || it == "you_have_in_the_bank" }, state.keys.toString())
     }
 
     @Test

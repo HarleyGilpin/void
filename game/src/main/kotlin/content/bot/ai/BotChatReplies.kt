@@ -5,6 +5,7 @@ import content.bot.bot
 import content.bot.isBot
 import content.bot.trade.BotHoldings
 import content.bot.trade.BotResources
+import content.entity.player.bank.bank
 import world.gregs.voidps.cache.definition.data.QuickChatPhraseDefinition
 import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.client.update.view.Viewport.Companion.VIEW_RADIUS
@@ -15,6 +16,9 @@ import world.gregs.voidps.engine.entity.character.player.Players
 import world.gregs.voidps.engine.entity.character.player.combatLevel
 import world.gregs.voidps.engine.entity.character.player.name
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
+import world.gregs.voidps.engine.entity.item.Item
+import world.gregs.voidps.engine.inv.equipment
+import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.network.client.instruction.QuickChatPublic
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -132,7 +136,7 @@ class BotChatReplies(
         val ask = Ask(
             bot = bot,
             heard = text,
-            state = state(speaker.name, bot, text, responses != null, stock(bot)),
+            state = state(speaker.name, bot, text, responses != null, stock(bot), belongings(bot, text)),
             addressed = addressed(bot, nearby, speaker),
             leader = speaker.accountName,
             speakerName = speaker.name,
@@ -485,7 +489,14 @@ class BotChatReplies(
      * from them. The model can only answer with a phrase id that was offered, so the worst an
      * awkwardly worded message can achieve is an odd canned reply.
      */
-    private fun state(speakerName: String, bot: Player, heard: String, quickChat: Boolean, stock: Map<String, String> = emptyMap()): Map<String, Any> {
+    private fun state(
+        speakerName: String,
+        bot: Player,
+        heard: String,
+        quickChat: Boolean,
+        stock: Map<String, String> = emptyMap(),
+        belongings: Map<String, String> = emptyMap(),
+    ): Map<String, Any> {
         val activity = activity(bot)
         val fields = LinkedHashMap<String, Any>()
         // Second person throughout. Describing the bot as a third party made the model judge
@@ -508,7 +519,69 @@ class BotChatReplies(
         if (stock.isNotEmpty()) {
             fields["you_have_to_sell"] = stock.values.take(STOCK_NAMED).joinToString(", ")
         }
+        fields.putAll(belongings)
         return fields
+    }
+
+    /**
+     * What the bot wears, carries and has banked - only when the message names an item.
+     *
+     * "Do you have a dragon chainbody?" cannot be answered without knowing, and "hi" does not
+     * need a bank statement attached. Whether an item is named is settled here on the game
+     * thread, cheaply: each word and each pair of neighbouring words is tried as an item id.
+     * Names only, a handful of each, never a count - the model cannot count, and a bank of
+     * forty kinds would be forty lines on every request.
+     */
+    private fun belongings(bot: Player, heard: String): Map<String, String> {
+        if (!mentionsItem(heard)) {
+            return emptyMap()
+        }
+        val fields = LinkedHashMap<String, String>()
+        val wearing = names(bot.equipment.items, BELONGINGS_NAMED)
+        if (wearing.isNotEmpty()) {
+            fields["you_are_wearing"] = wearing
+        }
+        val carrying = names(bot.inventory.items, BELONGINGS_NAMED)
+        if (carrying.isNotEmpty()) {
+            fields["you_are_carrying"] = carrying
+        }
+        val banked = names(bot.bank.items, BELONGINGS_NAMED)
+        if (banked.isNotEmpty()) {
+            fields["you_have_in_the_bank"] = banked
+        }
+        return fields
+    }
+
+    /** Distinct item names in the order held, at most [limit], with a note when there are more. */
+    private fun names(items: Array<Item>, limit: Int): String {
+        val names = LinkedHashSet<String>()
+        for (item in items) {
+            if (item.isEmpty()) {
+                continue
+            }
+            val definition = ItemDefinitions.getOrNull(item.id) ?: continue
+            // A note is its item to anyone asking.
+            val id = if (definition.notedTemplateId != -1) ItemDefinitions.get(definition.noteId).stringId else item.id
+            names.add(ItemDefinitions.getOrNull(id)?.name?.lowercase() ?: id.replace('_', ' '))
+        }
+        if (names.isEmpty()) {
+            return ""
+        }
+        val listed = names.take(limit).joinToString(", ")
+        return if (names.size > limit) "$listed and ${names.size - limit} other things" else listed
+    }
+
+    private fun mentionsItem(heard: String): Boolean {
+        val words = heard.lowercase().split(*SEPARATORS).filter { it.isNotEmpty() }
+        for (i in words.indices) {
+            if (ItemDefinitions.getOrNull(words[i]) != null) {
+                return true
+            }
+            if (i + 1 < words.size && ItemDefinitions.getOrNull("${words[i]}_${words[i + 1]}") != null) {
+                return true
+            }
+        }
+        return false
     }
 
     /**
@@ -737,7 +810,7 @@ class BotChatReplies(
             val next = Ask(
                 bot = bot,
                 heard = ask.heard,
-                state = state(ask.speakerName, bot, ask.heard, ask.quickChat),
+                state = state(ask.speakerName, bot, ask.heard, ask.quickChat, stock(bot), belongings(bot, ask.heard)),
                 addressed = ask.addressed,
                 leader = ask.leader,
                 speakerName = ask.speakerName,
@@ -1095,6 +1168,9 @@ class BotChatReplies(
 
         /** How many of the things a bot has to sell the model is told the names of. */
         const val STOCK_NAMED = 6
+
+        /** How many of what it wears, carries or banks the model is told, each. */
+        const val BELONGINGS_NAMED = 12
         const val WHICH = "This player wants to buy something from you. Pick the thing they are asking for."
         const val ORDER_SITUATION = "You are playing RuneScape. Another player standing next to you said this to you."
         const val TASK = "This player is telling you to go and do something. Pick the thing they are asking for."
