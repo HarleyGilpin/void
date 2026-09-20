@@ -1,7 +1,10 @@
 package content.bot.behaviour.condition
 
+import content.bot.Bot
+import content.bot.ai.Archetype
 import content.bot.behaviour.action.BotWait
 import content.bot.behaviour.activity.BotActivity
+import content.bot.bot
 import content.bot.trade.BotResources
 import content.entity.player.bank.bank
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -38,7 +41,9 @@ class BotResourceCountTest {
                 BotActivity("fish", 1, 50, emptyList(), emptyList(), listOf(BotWait(1)), produces = setOf("item:raw_shrimp")),
             ),
         )
+        BotResources.sells(listOf(Archetype("skiller", "gathers", 1, listOf("copper_ore", "raw_shrimp"))))
         player = Player()
+        player["bot"] = Bot(player).apply { archetype = "skiller" }
         player.inventories.validItemRule = ValidItemRestriction()
         player.inventories.player = player
         player.inventories.normalStack = ItemDependentStack
@@ -55,6 +60,23 @@ class BotResourceCountTest {
 
         assertTrue(BotResourceCount(min = 110).check(player))
         assertFalse(BotResourceCount(min = 111).check(player))
+    }
+
+    @Test
+    fun `Only what this sort of bot sells counts towards a trip`() {
+        BotResources.sells(listOf(Archetype("fighter", "fights", 1, listOf("raw_shrimp"))))
+        player.bot.archetype = "fighter"
+        player.bank.add("copper_ore", 60)
+
+        assertFalse(BotResourceCount(min = 1).check(player))
+    }
+
+    @Test
+    fun `A bot of no particular sort has nothing to take to the exchange`() {
+        player.bot.archetype = ""
+        player.bank.add("copper_ore", 60)
+
+        assertFalse(BotResourceCount(min = 1).check(player))
     }
 
     @Test

@@ -220,6 +220,16 @@ class WeightedActivitySelectorTest {
     }
 
     @Test
+    fun `A bot is told which sort it is`() {
+        val selector = selector("grinder")
+        val bot = bot()
+
+        selector.added(bot)
+
+        assertEquals("grinder", bot.archetype)
+    }
+
+    @Test
     fun `A bot never added is still given something`() {
         val selector = selector()
 

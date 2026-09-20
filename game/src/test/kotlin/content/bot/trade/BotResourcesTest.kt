@@ -1,11 +1,14 @@
 package content.bot.trade
 
+import content.bot.Bot
+import content.bot.ai.Archetype
 import content.bot.behaviour.action.BotWait
 import content.bot.behaviour.activity.BotActivity
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import world.gregs.voidps.engine.entity.character.player.Player
 
 class BotResourcesTest {
 
@@ -38,6 +41,15 @@ class BotResourcesTest {
         )
 
         assertEquals(setOf("bronze_bar"), resources.ids)
+    }
+
+    @Test
+    fun `What a bot may sell is its sort's list, and nothing for a bot of no sort`() {
+        BotResources.load(listOf(activity("mine_copper", "item:copper_ore", "item:tin_ore")))
+        BotResources.sells(listOf(Archetype("skiller", "gathers", 1, listOf("copper_ore"))))
+
+        assertEquals(setOf("copper_ore"), BotResources.sellable(Bot(Player()).apply { archetype = "skiller" }))
+        assertEquals(emptySet<String>(), BotResources.sellable(Bot(Player())))
     }
 
     @Test

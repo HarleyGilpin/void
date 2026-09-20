@@ -4,6 +4,7 @@ import KoinMock
 import content.bot.Bot
 import content.bot.FakeBehaviour
 import content.bot.FakeWorld
+import content.bot.ai.Archetype
 import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.BehaviourState
 import content.bot.behaviour.activity.BotActivity
@@ -70,7 +71,8 @@ class BotSellResourcesTest : KoinMock() {
         interfaces = mockk(relaxed = true)
         every { interfaces.get("main_screen") } returns "grand_exchange"
         player.interfaces = interfaces
-        bot = Bot(player)
+        bot = Bot(player).apply { archetype = "miner" }
+        BotResources.sells(listOf(Archetype("miner", "mines", 1, listOf("copper_ore", "iron_ore", "worthless"))))
         exchange = declareMock {
             every { history } returns ExchangeHistory()
             every { offers } returns openOffers
@@ -142,6 +144,15 @@ class BotSellResourcesTest : KoinMock() {
         update()
 
         verify { exchange.collect(player, 3, 0, true) }
+        verify(exactly = 0) { exchange.offerSell(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `Something this sort of bot does not sell is not listed`() {
+        BotResources.sells(listOf(Archetype("miner", "mines", 1, listOf("iron_ore"))))
+        player.inventory.add("copper_ore_noted", 30)
+
+        assertEquals(BehaviourState.Success, update())
         verify(exactly = 0) { exchange.offerSell(any(), any(), any(), any()) }
     }
 

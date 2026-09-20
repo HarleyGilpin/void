@@ -72,7 +72,7 @@ data class BotSellResources(val slots: Int = -1) : BotAction {
             return BehaviourState.Wait(1, BehaviourState.Running)
         }
         val prices = BotPrices(exchange.history)
-        val next = next(player, prices) ?: return BehaviourState.Success
+        val next = next(bot, prices) ?: return BehaviourState.Success
         val price = prices.listing(next.id) ?: return BehaviourState.Success
         val same = (0 until limit).firstOrNull { player.offers[it].let { !it.isEmpty() && it.item == next.id } }
         if (same != null) {
@@ -92,16 +92,17 @@ data class BotSellResources(val slots: Int = -1) : BotAction {
         return BehaviourState.Wait(1, BehaviourState.Running)
     }
 
-    /** The next carried resource with a price, unnoted, or null when there is nothing to list. */
-    private fun next(player: Player, prices: BotPrices): Item? {
-        for (item in player.inventory.items) {
+    /** The next carried thing this sort of bot sells, with a price, unnoted; null when none. */
+    private fun next(bot: Bot, prices: BotPrices): Item? {
+        val sellable = BotResources.sellable(bot)
+        for (item in bot.player.inventory.items) {
             if (item.isEmpty()) {
                 continue
             }
             val definition = ItemDefinitions.getOrNull(item.id) ?: continue
             // A note stands for its item on the exchange, so it is listed as that item.
             val id = if (definition.notedTemplateId != -1) ItemDefinitions.get(definition.noteId).stringId else item.id
-            if (id !in BotResources || !ItemDefinitions.get(id).exchangeable || prices.listing(id) == null) {
+            if (id !in sellable || !ItemDefinitions.get(id).exchangeable || prices.listing(id) == null) {
                 continue
             }
             return Item(id, item.amount)

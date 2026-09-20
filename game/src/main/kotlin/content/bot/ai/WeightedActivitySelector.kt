@@ -3,6 +3,7 @@ package content.bot.ai
 import com.github.michaelbull.logging.InlineLogger
 import content.bot.Bot
 import content.bot.behaviour.activity.BotActivity
+import content.bot.trade.BotResources
 import content.entity.death.weightedSample
 import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.type.random
@@ -39,6 +40,7 @@ class WeightedActivitySelector(
      */
     override fun loaded(activities: Set<String>) {
         descriptions.warnUncovered(activities)
+        BotResources.sells(descriptions.archetypes)
         val skills = activities.mapTo(mutableSetOf()) { descriptions.skill(it) }
         val uncovered = weights.uncovered(skills)
         if (uncovered.isNotEmpty()) {
@@ -61,7 +63,9 @@ class WeightedActivitySelector(
     }
 
     override fun added(bot: Bot) {
-        bots[bot.player.accountName] = BotPreferences(archetype())
+        val preferences = BotPreferences(archetype())
+        bots[bot.player.accountName] = preferences
+        bot.archetype = preferences.archetype.id
     }
 
     override fun removed(bot: Bot) {
@@ -79,6 +83,7 @@ class WeightedActivitySelector(
 
     override fun select(bot: Bot, candidates: List<BotActivity>, previous: BotActivity?): BotActivity? {
         val preferences = bots.getOrPut(bot.player.accountName) { BotPreferences(archetype()) }
+        bot.archetype = preferences.archetype.id
         val current = now()
         // Still interested in what it was doing.
         if (previous != null && previous.id == preferences.current && current - preferences.started < preferences.stickTicks) {

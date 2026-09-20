@@ -30,7 +30,18 @@ data class Archetype(
     val id: String,
     val text: String,
     val weight: Int = 1,
-)
+    /**
+     * What a bot of this sort takes to the exchange: at most six things, one per offer slot, so a
+     * bot never has more kinds to list than it has room for and its offers read like one
+     * player's rather than a shop's. Nothing listed means this sort never sells.
+     */
+    val sells: List<String> = emptyList(),
+) {
+    companion object {
+        /** Offer slots on the exchange. */
+        const val MAX_SELLS = 6
+    }
+}
 
 /**
  * Loads the local-only description and archetype tables.
@@ -122,15 +133,20 @@ class ActivityDescriptions {
                     val id = section()
                     var text = ""
                     var weight = 1
+                    val sells = mutableListOf<String>()
                     while (nextPair()) {
                         when (val key = key()) {
                             "text" -> text = string()
                             "weight" -> weight = int()
+                            "sells" -> while (nextElement()) {
+                                sells.add(string())
+                            }
                             else -> throw IllegalArgumentException("Unexpected key: '$key' ${exception()}")
                         }
                     }
                     require(text.isNotBlank()) { "Bot archetype '$id' has no text." }
-                    archetypeList.add(Archetype(id, text, weight))
+                    require(sells.size <= Archetype.MAX_SELLS) { "Bot archetype '$id' sells ${sells.size} things; the exchange has ${Archetype.MAX_SELLS} slots." }
+                    archetypeList.add(Archetype(id, text, weight, sells))
                 }
             }
             archetypeList.size

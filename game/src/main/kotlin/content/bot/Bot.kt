@@ -28,6 +28,9 @@ data class Bot(val player: Player) : Character by player {
      * Only activities wear off: a navigation shortcut that failed is a fact about the graph.
      */
     internal val blockedUntil: MutableMap<String, Int> = mutableMapOf()
+
+    /** Which sort of player this is, as the archetype table names it; empty until a selector says. */
+    var archetype: String = ""
     var previous: BotActivity? = null
     val frames = Stack<BehaviourFrame>()
     val available = mutableSetOf<String>()

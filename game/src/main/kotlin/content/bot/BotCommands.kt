@@ -198,7 +198,7 @@ class BotCommands(
             stringArg("name", desc = "Bot name, or 'all' for every bot", autofill = accountDefinitions.displayNames.keys),
             intArg("amount", optional = true),
             stringArg("item", optional = true, desc = "One resource rather than every one", autofill = { BotResources.ids }),
-            desc = "Put (amount, default 100) of every resource - or one item - in a bot's bank, to try a trip to the exchange or a trade.",
+            desc = "Put (amount, default 100) of everything a bot sells - or one item - in its bank, to try a trip to the exchange or a trade.",
             handler = ::botSeed,
         )
         adminCommand(
@@ -225,11 +225,6 @@ class BotCommands(
             player.message("bot_seed: amount must be at least 1.", ChatType.Console)
             return
         }
-        val items = if (item == null) BotResources.ids else setOf(item)
-        if (items.isEmpty()) {
-            player.message("bot_seed: no activity produces anything; nothing to seed with.", ChatType.Console)
-            return
-        }
         if (item != null && ItemDefinitions.getOrNull(item) == null) {
             player.message("bot_seed: no item called '$item'.", ChatType.Console)
             return
@@ -240,6 +235,9 @@ class BotCommands(
             return
         }
         for (bot in bots) {
+            // Its own six kinds when it has a sort, so the trip that follows is the one it would
+            // make; everything gathered for a bot of no sort, which is at least something.
+            val items = if (item != null) setOf(item) else BotResources.sellable(bot).ifEmpty { BotResources.ids }
             var added = 0
             for (id in items) {
                 if (bot.player.bank.add(id, amount)) {

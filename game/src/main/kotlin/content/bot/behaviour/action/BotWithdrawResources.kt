@@ -18,8 +18,8 @@ import world.gregs.voidps.engine.inv.inventory
  *
  * One click a tick, through the same interface options a player uses: note mode on if it is off,
  * then Withdraw-All on each resource in turn, until there is nothing gathered left in the bank.
- * Noted so that twenty kinds of ore are twenty slots and not twenty trips, and because that is
- * how both the exchange and a buyer take them.
+ * Noted so that six kinds of ore are six slots and not six trips, and because that is how both
+ * the exchange and a buyer take them.
  *
  * Stateless: what has been withdrawn already is simply no longer in the bank.
  *
@@ -44,12 +44,13 @@ data class BotWithdrawResources(val item: String? = null) : BotAction {
         if (!player[NOTES, false]) {
             return click(bot, world, frame, BotInterfaceOption(TOGGLE_NOTES, "bank:note_mode"))
         }
-        val next = player.bank.items.firstOrNull { !it.isEmpty() && wanted(it) && fitsAsOne(player, it) }
+        val next = player.bank.items.firstOrNull { !it.isEmpty() && wanted(bot, it) && fitsAsOne(player, it) }
             ?: return BehaviourState.Success
         return click(bot, world, frame, BotInterfaceOption(WITHDRAW_ALL, "bank:inventory:${next.id}"))
     }
 
-    private fun wanted(item: Item): Boolean = if (this.item != null) item.id == this.item else item.id in BotResources
+    /** The one thing asked for, or everything this sort of bot takes to the exchange. */
+    private fun wanted(bot: Bot, item: Item): Boolean = if (this.item != null) item.id == this.item else item.id in BotResources.sellable(bot)
 
     /** Whether the whole stack comes out as one slot: a note, or something that stacks anyway. */
     private fun fitsAsOne(player: Player, item: Item): Boolean {

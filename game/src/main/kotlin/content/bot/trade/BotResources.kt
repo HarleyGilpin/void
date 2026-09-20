@@ -1,5 +1,8 @@
 package content.bot.trade
 
+import com.github.michaelbull.logging.InlineLogger
+import content.bot.Bot
+import content.bot.ai.Archetype
 import content.bot.behaviour.activity.BotActivity
 
 /**
@@ -15,7 +18,11 @@ import content.bot.behaviour.activity.BotActivity
  * without being handed a manager.
  */
 object BotResources {
+    private val logger = InlineLogger("BotResources")
     private val items = mutableSetOf<String>()
+
+    /** Archetype id to what a bot of that sort takes to the exchange. */
+    private val sells = mutableMapOf<String, Set<String>>()
 
     /** Item ids, unnoted. */
     val ids: Set<String>
@@ -41,6 +48,26 @@ object BotResources {
     }
 
     operator fun contains(id: String): Boolean = id in items
+
+    /**
+     * What each sort of bot may sell at the exchange, from the archetype table.
+     *
+     * Checked against what activities actually produce, so a typo in the table is a line in the
+     * log rather than a bot that quietly never sells the thing.
+     */
+    fun sells(archetypes: Collection<Archetype>) {
+        sells.clear()
+        for (archetype in archetypes) {
+            val unknown = archetype.sells.filter { it !in items }
+            if (unknown.isNotEmpty()) {
+                logger.warn { "Bot archetype '${archetype.id}' sells $unknown, which no activity produces." }
+            }
+            sells[archetype.id] = archetype.sells.toSet()
+        }
+    }
+
+    /** What [bot] may take to the exchange; nothing, for a bot of no particular sort. */
+    fun sellable(bot: Bot): Set<String> = sells[bot.archetype] ?: emptySet()
 
     private const val ITEM = "item:"
     private const val COINS = "coins"

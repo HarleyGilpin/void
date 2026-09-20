@@ -41,7 +41,9 @@ without one everything else still runs.
 
 ## Trading and the exchange
 
-A *resource* is anything an activity `produces` as an item (`BotResources`). Bots with enough
+A *resource* is anything an activity `produces` as an item (`BotResources`). Each archetype in
+`archetypes.toml` names at most six of them under `sells` - one per offer slot - and that is all a
+bot of that sort takes to the exchange; a sort with no list never goes. Bots with enough of theirs
 banked run `sell_resources_at_grand_exchange`: notes out of the bank, `teleport` (no runes, all
 take-off restrictions kept), the walk to the clerks, real offers at `bots.trade.markupPercent`
 over guide. `BotSellResources` and `GrandExchange.offerSell/collect` are the shared path with the

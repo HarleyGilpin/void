@@ -3,6 +3,7 @@ package content.bot.behaviour.action
 import content.bot.Bot
 import content.bot.FakeBehaviour
 import content.bot.FakeWorld
+import content.bot.ai.Archetype
 import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.BehaviourState
 import content.bot.behaviour.activity.BotActivity
@@ -79,7 +80,8 @@ class BotWithdrawResourcesTest {
         interfaces = mockk(relaxed = true)
         every { interfaces.get("main_screen") } returns "bank"
         player.interfaces = interfaces
-        bot = Bot(player)
+        bot = Bot(player).apply { archetype = "skiller" }
+        BotResources.sells(listOf(Archetype("skiller", "gathers", 1, listOf("copper_ore", "raw_shrimp"))))
     }
 
     private fun update(item: String? = null) = BotWithdrawResources(item).update(bot, world, BehaviourFrame(FakeBehaviour()))
@@ -138,6 +140,16 @@ class BotWithdrawResourcesTest {
         // It would come out as up to twenty-eight slots, which is not one stack of each.
         player["bank_notes"] = true
         player.bank.add("raw_shrimp", 20)
+
+        assertEquals(BehaviourState.Success, update())
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun `Something this sort of bot does not sell stays in the bank`() {
+        BotResources.sells(listOf(Archetype("skiller", "gathers", 1, listOf("raw_shrimp"))))
+        player["bank_notes"] = true
+        player.bank.add("copper_ore", 20)
 
         assertEquals(BehaviourState.Success, update())
         assertTrue(sent.isEmpty())
