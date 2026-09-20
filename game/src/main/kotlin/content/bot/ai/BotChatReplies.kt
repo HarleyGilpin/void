@@ -222,10 +222,16 @@ class BotChatReplies(
         }
     }
 
-    /** Everything gathered that [bot] has, carried or banked, id to what a player would call it. */
+    /**
+     * What [bot] has to sell, carried or banked, id to what a player would call it.
+     *
+     * The same six things its sort takes to the exchange, and only those: a buyer is offered what
+     * the bot sells, not everything it happens to have gathered. Being *given* something is the
+     * other way round and is not bounded by this.
+     */
     private fun stock(bot: Player): Map<String, String> {
         val stock = LinkedHashMap<String, String>()
-        for (id in BotResources.ids) {
+        for (id in BotResources.sellable(bot.bot)) {
             if (BotHoldings.count(bot, id) > 0) {
                 stock[id] = ItemDefinitions.getOrNull(id)?.name?.lowercase() ?: id.replace('_', ' ')
             }

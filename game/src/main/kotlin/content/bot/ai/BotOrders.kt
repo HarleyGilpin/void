@@ -12,6 +12,7 @@ import content.bot.behaviour.condition.BotInterfaceOpen
 import content.bot.bot
 import content.bot.isBot
 import content.bot.trade.BotHoldings
+import content.bot.trade.BotResources
 import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.client.update.view.Viewport.Companion.VIEW_RADIUS
 import world.gregs.voidps.engine.entity.World
@@ -188,6 +189,10 @@ class GameBotOrders(
             val player = find(bot)
             if (player == null || !player.isBot || !canFollow(player)) {
                 BotAiLog.trade(bot, heard, item, "pinned")
+                return@queue
+            }
+            if (item !in BotResources.sellable(player.bot)) {
+                BotAiLog.trade(bot, heard, item, "not_for_sale")
                 return@queue
             }
             if (BotHoldings.count(player, item) <= 0) {

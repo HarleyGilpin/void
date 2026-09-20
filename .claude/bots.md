@@ -47,7 +47,8 @@ bot of that sort takes to the exchange; a sort with no list never goes. Bots wit
 banked run `sell_resources_at_grand_exchange`: notes out of the bank, `teleport` (no runes, all
 take-off restrictions kept), the walk to the clerks, real offers at `bots.trade.markupPercent`
 over guide. `BotSellResources` and `GrandExchange.offerSell/collect` are the shared path with the
-interface. Player trades go through the real trade screen (`BotTradePlayer`), one click a tick.
+interface. Player trades go through the real trade screen (`BotTradePlayer`), one click a tick, and a buyer
+is offered only what the bot's sort sells; a gift the other way (a better tool) is not bounded.
 
 ## Testing gotchas
 

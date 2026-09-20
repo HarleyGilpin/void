@@ -5,6 +5,7 @@ import content.bot.BotManager
 import content.bot.FakeWorld
 import content.bot.behaviour.action.BotWait
 import content.bot.behaviour.activity.BotActivity
+import content.bot.bot
 import content.bot.trade.BotResources
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -1166,9 +1167,11 @@ class BotChatRepliesTest {
         assertEquals(listOf(listOf("Crowd1", "Crowd2")), recorded.targets)
     }
 
-    /** What the bot has to sell, as the game thread would count it. */
-    private fun stocked(bot: Player, vararg items: String) {
+    /** What the bot has, as the game thread would count it, and what its sort sells of it. */
+    private fun stocked(bot: Player, vararg items: String, sells: List<String> = items.toList()) {
         BotResources.load(items.map { BotActivity(it, 1, 50, emptyList(), emptyList(), listOf(BotWait(1)), produces = setOf("item:$it")) })
+        BotResources.sells(listOf(Archetype("seller", "sells things", 1, sells)))
+        bot.bot.archetype = "seller"
         ItemDefinitions.set(
             items.mapIndexed { index, id -> ItemDefinition(id = index, stringId = id, name = id.replace('_', ' ')) }.toTypedArray(),
             items.withIndex().associate { (index, id) -> id to index },
@@ -1197,6 +1200,19 @@ class BotChatRepliesTest {
 
         assertEquals(listOf(bot.accountName to "copper_ore"), recorded.sold)
         assertEquals(QuickChatPublic(0, 153, byteArrayOf()), sent())
+    }
+
+    @Test
+    fun `Asked to buy something it has but does not sell, it is not on offer`() {
+        // The same six things its sort takes to the exchange bound what a buyer can have.
+        val recorded = recording()
+        stocked(bot, "copper_ore", "raw_shrimp", sells = listOf("raw_shrimp"))
+
+        replies(instant, recorded).heard(speaker, "can i buy your ore", listOf(bot))
+        client.respond(answers("153", buy = 0.9))
+
+        val which = client.requests.last()
+        assertEquals(setOf("none_of_these", "raw_shrimp"), (which.questions["item"] as Question.Choice).criteria.keys)
     }
 
     @Test

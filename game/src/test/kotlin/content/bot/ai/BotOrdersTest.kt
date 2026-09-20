@@ -192,8 +192,10 @@ class BotOrdersTest {
         assertTrue(bot.bot.frames.any { it.behaviour.id == "follow_player" })
     }
 
-    private fun stocked(bot: Player, item: String, carried: Int, banked: Int) {
+    private fun stocked(bot: Player, item: String, carried: Int, banked: Int, sells: Boolean = true) {
         BotResources.load(listOf(BotActivity("gather", 1, 50, emptyList(), emptyList(), listOf(BotWait(1)), produces = setOf("item:$item"))))
+        BotResources.sells(listOf(Archetype("seller", "sells things", 1, if (sells) listOf(item) else emptyList())))
+        bot.bot.archetype = "seller"
         ItemDefinitions.set(arrayOf(ItemDefinition(id = 0, stringId = item)), mapOf(item to 0))
         bot.inventories.validItemRule = ValidItemRestriction()
         bot.inventories.player = bot
@@ -233,6 +235,18 @@ class BotOrdersTest {
         drain()
 
         assertEquals(listOf(BotTradePlayer::class), bot.bot.frames.peek().behaviour.actions.map { it::class })
+    }
+
+    @Test
+    fun `Something this sort of bot does not sell is not sold, however much it has`() {
+        val bot = bot("Miner")
+        stocked(bot, "copper_ore", carried = 5, banked = 20, sells = false)
+        manager.tick(bot.bot)
+
+        orders.sell(bot.accountName, leader.index, LEADER, "copper_ore", "buy your ore")
+        drain()
+
+        assertEquals(fish.id, bot.bot.frames.peek().behaviour.id)
     }
 
     @Test
