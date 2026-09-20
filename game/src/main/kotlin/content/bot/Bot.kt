@@ -30,6 +30,18 @@ data class Bot(val player: Player) : Character by player {
      */
     var pinned: String? = null
 
+    /**
+     * An activity a player asked this bot for, honoured ahead of selection until [orderedUntil].
+     *
+     * Unlike [pinned] this is a passing instruction rather than a role: it is dropped the moment it
+     * expires or stops being possible, and the bot goes back to choosing for itself. Set through
+     * [content.bot.BotManager.order], read by [content.bot.BotManager.assignRandom].
+     */
+    var ordered: String? = null
+
+    /** Tick [ordered] stops being honoured. */
+    var orderedUntil: Int = 0
+
     fun noTask() = frames.isEmpty()
 
     internal fun action(): BotAction = frames.peek().action()

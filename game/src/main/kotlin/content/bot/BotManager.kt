@@ -2,6 +2,7 @@ package content.bot
 
 import com.github.michaelbull.logging.InlineLogger
 import content.bot.ai.ActivitySelector
+import content.bot.ai.BotAiLog
 import content.bot.ai.RandomActivitySelector
 import content.bot.behaviour.Behaviour
 import content.bot.behaviour.BehaviourFrame
@@ -9,7 +10,9 @@ import content.bot.behaviour.BehaviourState
 import content.bot.behaviour.BotGameWorld
 import content.bot.behaviour.BotWorld
 import content.bot.behaviour.HardReason
+import content.bot.behaviour.Interruption
 import content.bot.behaviour.Reason
+import content.bot.behaviour.Takeover
 import content.bot.behaviour.action.BotWait
 import content.bot.behaviour.activity.ActivitySlots
 import content.bot.behaviour.activity.BotActivity
@@ -19,6 +22,7 @@ import content.bot.behaviour.loadBehaviours
 import content.bot.behaviour.perception.BotCombatContext
 import content.bot.behaviour.setup.DynamicResolvers
 import content.bot.behaviour.setup.Resolver
+import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.data.ConfigFiles
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.event.AuditLog
@@ -96,6 +100,7 @@ class BotManager(
     }
 
     override fun run() {
+        BotAiLog.tick()
         selector.tick()
         BotMetrics.beginRun()
         for (bot in bots) {
@@ -128,7 +133,13 @@ class BotManager(
         val rootFrame = bot.frames.firstOrNull() ?: return
         val reactive = rootFrame.behaviour.reactive
         if (reactive.isEmpty()) return
+        // While the bot is doing something it was told to do, its own activity is held - all of it
+        // except staying alive. Holding that too is what made a following bot unable to eat.
+        val held = interrupted(bot)
         for (action in reactive) {
+            if (held && !action.survival) {
+                continue
+            }
             try {
                 action.update(bot, world, rootFrame)
             } catch (exception: Exception) {
@@ -137,9 +148,64 @@ class BotManager(
         }
     }
 
+    /** Something the bot was told to do is on top of the stack, holding what is underneath. */
+    private fun interrupted(bot: Bot): Boolean = bot.frames.peek().behaviour.exclusive
+
+    /**
+     * Make [bot] do [interruption] instead of what it is doing, or keep it doing it.
+     *
+     * Asking twice extends the one already running rather than stacking a second: each one holds
+     * the activity underneath and gives back the mode as it ends, so a pile of them leaves a bot
+     * starting and stopping on the spot. Both clocks are reset, because the frame's own timeout is
+     * a hard failure that would throw away the activity underneath along with the interruption.
+     */
+    fun interrupt(bot: Bot, interruption: Interruption): Boolean {
+        val running = bot.frames.firstOrNull { it.behaviour.id == interruption.id }
+        if (running != null) {
+            running.timeout = 0
+            for (action in running.behaviour.actions) {
+                (action as? Takeover)?.extend()
+            }
+            return false
+        }
+        bot.queue(BehaviourFrame(interruption))
+        return true
+    }
+
+    /**
+     * End the interruption [id] now.
+     *
+     * Marked done rather than cancelled, because cancelling is a hard failure and would throw away
+     * the activity underneath along with it. What it took over is given back here and not a tick
+     * later when the frame pops: being told to stop and taking one more step first is precisely
+     * what being told to stop means not to do.
+     */
+    fun cancel(bot: Bot, id: String) {
+        for (frame in bot.frames) {
+            if (frame.behaviour.id != id) {
+                continue
+            }
+            frame.state = BehaviourState.Success
+            ended(bot, frame.behaviour)
+        }
+    }
+
+    /**
+     * A behaviour is off the stack, however it got there.
+     *
+     * Everything an interruption took over is given back here, in one place, rather than at each
+     * of the several points a frame can end - which is where the bot that kept walking after being
+     * told to stop came from. Safe to call twice: giving back what you no longer hold does nothing.
+     */
+    private fun ended(bot: Bot, behaviour: Behaviour) {
+        for (action in behaviour.actions) {
+            (action as? Takeover)?.release(bot.player)
+        }
+    }
+
     private fun updateCombatContext(bot: Bot) {
         val activity = bot.frames.firstOrNull()?.behaviour
-        if (activity != null && activity.reactive.isNotEmpty()) {
+        if (activity != null && activity.reactive.isNotEmpty() && !interrupted(bot)) {
             bot.combatContext = BotCombatContext(bot)
         } else if (bot.combatContext != null) {
             bot.combatContext = null
@@ -154,6 +220,51 @@ class BotManager(
         val activity = activities[id] ?: return false
         assign(bot, activity)
         return true
+    }
+
+    /**
+     * Do [id] now, ahead of the selector, for the next [ticks].
+     *
+     * Whatever the bot was doing is dropped rather than failed, so it stays choosable afterwards. The
+     * order is honoured every time the bot needs something to do until it expires, so a player who
+     * says "go mine" gets a bot that mines rather than one that mines once.
+     *
+     * @return false when the bot cannot: no such activity, no free slot, or requirements unmet.
+     */
+    fun order(bot: Bot, id: String, ticks: Int): Boolean {
+        val activity = activities[id] ?: return false
+        // A player asking for something the bot gave up on earlier outranks that failure.
+        val blocked = bot.blocked.remove(id)
+        if (!hasRequirements(bot, activity)) {
+            if (blocked) {
+                bot.blocked.add(id)
+            }
+            return false
+        }
+        bot.ordered = id
+        bot.orderedUntil = GameLoop.tick + ticks
+        AuditLog.event(bot, "ordered", id, ticks)
+        interrupt(bot)
+        return true
+    }
+
+    /**
+     * Drop everything the bot is doing without retiring any of it.
+     *
+     * Not [Bot.stop], which fails the frame with a [HardReason] and blacklists the activity, and not
+     * bare [stop]: [start] blocks an activity's own id while it runs and only completion clears it,
+     * so stopping mid-run would retire that activity for the rest of the bot's session.
+     */
+    private fun interrupt(bot: Bot) {
+        for (frame in bot.frames) {
+            val behaviour = frame.behaviour
+            if (behaviour is BotActivity) {
+                slots.release(behaviour)
+                bot.blocked.remove(behaviour.id)
+            }
+            ended(bot, behaviour)
+        }
+        bot.reset()
     }
 
     /**
@@ -173,6 +284,11 @@ class BotManager(
         }
         if (bot.evaluate.isNotEmpty()) {
             updateAvailable(bot)
+        }
+        val ordered = orderedActivity(bot)
+        if (ordered != null) {
+            assign(bot, ordered)
+            return
         }
         if (bot.player["debug", false]) {
             logger.trace { "Picking new activity from ${bot.available} for bot ${bot.player.accountName}." }
@@ -194,6 +310,22 @@ class BotManager(
             activity = activityFallback(bot)
         }
         assign(bot, activity)
+    }
+
+    /**
+     * What a player told this bot to do, while that still holds.
+     *
+     * Cleared as soon as it expires or stops being possible, so an order that hard-fails is dropped
+     * rather than retried until it runs out.
+     */
+    private fun orderedActivity(bot: Bot): BotActivity? {
+        val ordered = bot.ordered ?: return null
+        val activity = activities[ordered]
+        if (GameLoop.tick < bot.orderedUntil && hasRequirements(bot, activity)) {
+            return activity
+        }
+        bot.ordered = null
+        return null
     }
 
     /**
@@ -368,8 +500,10 @@ class BotManager(
         }
         AuditLog.event(bot, "completed", frame.behaviour.id)
         bot.frames.pop()
+        ended(bot, behaviour)
         if (!bot.noTask()) {
             bot.frame().blocked.remove(behaviour.id)
+            resume(bot, behaviour)
         }
         if (behaviour is BotActivity) {
             bot.blocked.remove(behaviour.id)
@@ -387,10 +521,18 @@ class BotManager(
             logger.warn { "Failed ${behaviour.id} action=${action::class.simpleName}, reason=${state.reason}, bot=${bot.player.accountName}." }
         }
         AuditLog.event(bot, "failed", behaviour.id, state.reason, frame.index, action::class.simpleName)
-        if (state.reason is HardReason) {
+        val hard = state.reason is HardReason
+        if (hard && behaviour !is BotActivity) {
+            unreachable(bot, state.reason)
+        }
+        if (hard) {
             stop(bot)
         } else {
             bot.frames.pop()
+            ended(bot, behaviour)
+            if (!bot.noTask()) {
+                resume(bot, behaviour)
+            }
         }
         if (behaviour is BotActivity) {
             val pinnedSoft = bot.pinned == behaviour.id && state.reason !is Reason.Cancelled
@@ -399,7 +541,44 @@ class BotManager(
             } else {
                 bot.blocked.remove(behaviour.id)
             }
-            slots.release(behaviour)
+            // A hard failure went through stop(), which already released every slot on the stack.
+            // Releasing again here floors an activity's occupancy at zero and lets extra bots in.
+            if (!hard) {
+                slots.release(behaviour)
+            }
+        }
+    }
+
+    /**
+     * A setup step the bot cannot finish makes the activity that wanted it impossible from here.
+     *
+     * Requirements are re-checked on every pick, but setup is not: it is only tried once the
+     * activity starts. So without this the manager hands back the same activity, which asks for the
+     * same resolver, which fails the same way, and the bot spends the session doing that on the
+     * spot. Blocking it is what a failed activity already does, and it moves on to something else.
+     */
+    private fun unreachable(bot: Bot, reason: Reason) {
+        val activity = bot.frames.lastOrNull { it.behaviour is BotActivity }?.behaviour ?: return
+        AuditLog.event(bot, "unreachable", activity.id, reason)
+        bot.blocked.add(activity.id)
+    }
+
+    /**
+     * Pick the interrupted behaviour back up.
+     *
+     * An [Behaviour.exclusive] behaviour paused what was underneath it, and whatever that was in the
+     * middle of is long gone: the walk was replaced, the interaction answered somebody else, the
+     * mode was taken over. Left Running it would wait for a reply that is never coming until the
+     * timeout kills it, which is what standing still looks like. Starting its current step again
+     * re-issues that request instead.
+     */
+    private fun resume(bot: Bot, ended: Behaviour) {
+        if (!ended.exclusive) {
+            return
+        }
+        val frame = bot.frame()
+        if (frame.state is BehaviourState.Running || frame.state is BehaviourState.Wait) {
+            frame.state = BehaviourState.Pending
         }
     }
 
@@ -411,6 +590,7 @@ class BotManager(
             if (frame.behaviour is BotActivity) {
                 slots.release(frame.behaviour)
             }
+            ended(bot, frame.behaviour)
         }
         bot.reset()
     }

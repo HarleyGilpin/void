@@ -18,6 +18,8 @@ data class BotEatFood(
     val healPercentage: Int,
     val condition: Condition? = null,
 ) : BotAction {
+    override val survival: Boolean = true
+
     override fun update(bot: Bot, world: BotWorld, frame: BehaviourFrame): BehaviourState {
         val player = bot.player
         if (healPercentage <= 0) {

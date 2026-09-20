@@ -1,15 +1,11 @@
 package content.bot.ai
 
 import com.github.michaelbull.logging.InlineLogger
-import content.bot.behaviour.BehaviourFrame
-import content.bot.behaviour.BehaviourState
-import content.bot.behaviour.FollowBehaviour
-import content.bot.behaviour.action.BotFollowPlayer
 import content.bot.bot
 import content.bot.isBot
-import content.entity.combat.inCombat
 import world.gregs.voidps.cache.definition.data.QuickChatPhraseDefinition
 import world.gregs.voidps.engine.GameLoop
+import world.gregs.voidps.engine.client.update.view.Viewport.Companion.VIEW_RADIUS
 import world.gregs.voidps.engine.entity.World
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.Players
@@ -20,6 +16,8 @@ import world.gregs.voidps.network.client.instruction.QuickChatPublic
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Lets bots answer nearby players with a quick chat phrase.
@@ -37,7 +35,12 @@ class BotChatReplies(
     private val categories: ChatCategories,
     private val descriptions: ActivityDescriptions,
     private val settings: JevSettings,
+    private val orders: BotOrders,
     private val tick: () -> Int = { GameLoop.tick },
+    /** Resolving a name to a player, so a later voice can be set up without a world. */
+    private val find: (String) -> Player? = { Players.findByAccount(it) },
+    /** Handing work back to the game loop, where live player state may be read again. */
+    private val queue: (String, () -> Unit) -> Unit = { name, block -> World.queue(name, 0, block) },
 ) {
     private val logger = InlineLogger("BotChatReplies")
 
@@ -51,13 +54,13 @@ class BotChatReplies(
      * threw messages away. A bot already answering someone is simply busy, which is also how a
      * person behaves. Touched from the game thread and from [sender], hence the concurrent set.
      */
-    private val pending: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val pending = ConcurrentHashMap<String, Int>()
 
-    /** Who a bot is answering, so agreeing to come along knows who to come along with. */
-    private val speakers = ConcurrentHashMap<String, Int>()
+    /** What an order was last taken to mean, so saying it again costs nothing. */
+    private val orderCache = OrderCache(settings.chatOrderCacheTicks)
 
-    /** Bots currently walking after somebody, so they can all be told to stop. */
-    private val following = ConcurrentHashMap<String, Int>()
+    /** Rotates through the ways of saying yes, so a group of bots does not answer in chorus. */
+    private val agreements = AtomicInteger()
 
     /** One daemon thread, only ever used to hand a finished reply to a thread safe channel. */
     private val sender = Executors.newSingleThreadScheduledExecutor { runnable ->
@@ -95,16 +98,18 @@ class BotChatReplies(
             return
         }
         val named = named(text, nearby, speaker)
-        if (named != null && !available(named)) {
-            // Somebody was called by name and cannot answer. Letting a different bot reply to a
-            // message addressed to someone else is worse than nobody replying.
-            BotAiLog.chatSkipped(speaker.accountName, text, "named_bot_busy")
-            return
-        }
         val bot = named ?: nearest(speaker, nearby)
         if (bot == null) {
             val bots = nearby.count { it.isBot && it != speaker }
             BotAiLog.chatSkipped(speaker.accountName, text, if (bots == 0) "no_bot_nearby" else "all_bots_busy")
+            return
+        }
+        // Somebody called by name is asked even while it is in the middle of answering somebody
+        // else, because a message addressed to a bot may be an instruction and refusing to hear it
+        // is worse than a late reply. It stays quiet in that case rather than talking over itself.
+        val speak = available(bot)
+        if (named == null && !speak) {
+            BotAiLog.chatSkipped(speaker.accountName, text, "all_bots_busy")
             return
         }
         val candidates = candidates(responses, bot)
@@ -113,12 +118,100 @@ class BotChatReplies(
             return
         }
         speakerCooldown[speaker.accountName] = now
-        pending.add(bot.accountName)
-        speakers[bot.accountName] = speaker.index
-        request(speaker, bot, text, candidates, responses != null)
+        if (speak) {
+            busy(bot.accountName)
+        }
+        val ask = Ask(
+            bot = bot,
+            heard = text,
+            state = state(speaker.name, bot, text, responses != null),
+            addressed = addressed(bot, nearby, speaker),
+            leader = speaker.accountName,
+            speakerName = speaker.name,
+            target = speaker.index,
+            named = named != null,
+            speak = speak,
+            quickChat = responses != null,
+            responses = responses,
+            heardBy = setOf(bot.accountName),
+        )
+        request(ask, candidates)
     }
 
-    private fun candidates(responses: IntArray?, bot: Player): Map<Int, ReplyOption> {
+    /**
+     * One message, as everything after it needs to see it.
+     *
+     * Built on the game thread and carried through the answer, so nothing derived from a player
+     * crosses a thread boundary and a second message to the same bot cannot overwrite the first
+     * one's idea of who was talking.
+     */
+    private class Ask(
+        val bot: Player,
+        val heard: String,
+        val state: Map<String, Any>,
+        /** Every bot that could be meant by "everyone". */
+        val addressed: List<String>,
+        val leader: String,
+        val speakerName: String,
+        val target: Int,
+        /** The message called this bot by name. */
+        val named: Boolean,
+        /** Whether this answer may be said aloud, or is only acted on. */
+        val speak: Boolean,
+        val quickChat: Boolean,
+        /** Phrase ids the cache says may follow, for a quick chat message. */
+        val responses: IntArray?,
+        /** Which answer to this message this is: the first, or somebody chiming in after. */
+        val voice: Int = 1,
+        /** What has already been said about this message, so nobody repeats it. */
+        val spoken: Set<Int> = emptySet(),
+        /** Bots already asked, so nobody is asked twice. */
+        val heardBy: Set<String> = emptySet(),
+        /**
+         * Whether the message was aimed at the room.
+         *
+         * Carried rather than re-read: only the first voice is asked, so later ones have no answer
+         * of their own and the chain would stop at the second bot.
+         */
+        val crowd: Boolean = false,
+        /** One message, one chain: [reply] runs twice over this when the cascade escalates. */
+        val passedOn: AtomicBoolean = AtomicBoolean(),
+    ) {
+        /** Distinguishes two people talking at once, whose chains would otherwise share a key. */
+        val id: Int = ids.incrementAndGet()
+
+        private companion object {
+            val ids = AtomicInteger()
+        }
+    }
+
+    /**
+     * Every bot that could be meant by "everyone", as account names.
+     *
+     * Taken here on the game thread and carried as strings: one order reaches all of them off a
+     * single answer, and nothing derived from a player crosses a thread boundary.
+     */
+    private fun addressed(bot: Player, nearby: List<Player>, speaker: Player): List<String> {
+        // Two different caps over one list: how many bots an instruction may reach, and how many
+        // may answer it. Whichever is larger bounds the list, so neither silently disables the
+        // other.
+        val limit = maxOf(settings.chatOrderMaxBots, settings.chatCrowd)
+        val names = ArrayList<String>(limit)
+        names.add(bot.accountName)
+        // Nearest first: the bots that chime in are the ones standing with them, and an instruction
+        // that hits the cap reaches those rather than whoever happened to be listed first.
+        for (player in nearby.sortedBy { it.tile.distanceTo(speaker.tile) }) {
+            if (names.size >= limit) {
+                break
+            }
+            if (player.isBot && player != speaker && player.accountName != bot.accountName) {
+                names.add(player.accountName)
+            }
+        }
+        return names
+    }
+
+    private fun candidates(responses: IntArray?, bot: Player, exclude: Set<Int> = emptySet()): Map<Int, ReplyOption> {
         val ids = if (responses != null && responses.isNotEmpty()) responses.toList() else pool.ids.toList()
         if (ids.size > settings.chatMaxCandidates && truncated.add(ids.size)) {
             // Silent truncation would quietly remove whole groups of replies from the end of the
@@ -128,6 +221,11 @@ class BotChatReplies(
         val produces = produces(bot)
         val candidates = LinkedHashMap<Int, ReplyOption>()
         for (id in ids.take(settings.chatMaxCandidates)) {
+            // What somebody else has already said to this message is not offered again, so a room
+            // answering together does not answer in chorus.
+            if (id in exclude) {
+                continue
+            }
             val definition = phrase(id)
             // A phrase whose blank cannot be filled is not offered at all, so the model never picks
             // something the bot is unable to say.
@@ -166,12 +264,29 @@ class BotChatReplies(
      * fixed role can still talk. Restricting it to idle bots meant that standing in a crowd of
      * bots training combat, every one of them was ruled out and nobody answered.
      *
-     * Walking off after somebody is a different matter, and is checked separately in [canFollow].
+     * Walking off after somebody is a different matter, and is decided by [BotOrders] on the game
+     * thread at the point the following would start.
      */
-    private fun available(bot: Player): Boolean = !pending.contains(bot.accountName)
+    private fun available(bot: Player): Boolean = available(bot.accountName)
 
-    /** Game thread only: following replaces what the bot is doing, so some bots must not. */
-    private fun canFollow(bot: Player): Boolean = bot.bot.pinned == null && !bot.inCombat
+    /**
+     * Marks are dropped after [STALE] ticks as well as when the answer arrives.
+     *
+     * Nothing else evicts them, so a mark left behind by a path that never reports back used to
+     * silence that bot for the rest of the session rather than for half a minute.
+     */
+    private fun available(name: String): Boolean {
+        val since = pending[name] ?: return true
+        if (tick() - since <= STALE) {
+            return false
+        }
+        pending.remove(name)
+        return true
+    }
+
+    private fun busy(name: String) {
+        pending[name] = tick()
+    }
 
     /**
      * The bot a message names, if any.
@@ -196,10 +311,29 @@ class BotChatReplies(
         return now - last < ticks
     }
 
-    private fun request(speaker: Player, bot: Player, heard: String, candidates: Map<Int, ReplyOption>, quickChat: Boolean) {
-        val state = state(speaker, bot, heard, quickChat)
-        val request = JevRequest(bot.accountName, settings.model, state, questions(choices(candidates)))
-        client.request(request) { response -> reply(bot, response, candidates, heard, state) }
+    private fun request(ask: Ask, candidates: Map<Int, ReplyOption>) {
+        val request = JevRequest(ask.bot.accountName, settings.model, ask.state, questions(choices(candidates), ask.voice))
+        client.request(
+            request,
+            { response -> reply(ask, response, candidates) },
+            { dropped(ask) },
+        )
+    }
+
+    /**
+     * A request that never came back.
+     *
+     * The bot is marked busy while it waits, and requests are dropped rather than queued whenever
+     * the limiter or the in-flight cap says no, so without this a single drop would leave a bot
+     * silent for the rest of the session and swallow anything later said to it.
+     */
+    private fun dropped(ask: Ask) {
+        // An answer that was never going to be spoken does not own the busy mark; the reply it was
+        // asked alongside does.
+        if (ask.speak) {
+            pending.remove(ask.bot.accountName)
+        }
+        BotAiLog.chatSkipped(ask.bot.accountName, ask.heard, "request_dropped")
     }
 
     private fun choices(candidates: Map<Int, ReplyOption>): Map<String, String> {
@@ -218,9 +352,9 @@ class BotChatReplies(
      * Only worth doing when the message deserved an answer at all, which is what keeps passing
      * chatter down to a single request.
      */
-    private fun escalate(bot: Player, heard: String, state: Map<String, Any>) {
+    private fun escalate(ask: Ask) {
         if (categories.isEmpty) {
-            pending.remove(bot.accountName)
+            done(ask)
             return
         }
         val criteria = LinkedHashMap<String, String>(categories.labels.size + 1)
@@ -228,15 +362,27 @@ class BotChatReplies(
         for (label in categories.labels) {
             criteria[label] = label
         }
-        val request = JevRequest(bot.accountName, settings.model, state, mapOf("category" to Question.Choice(CATEGORY, criteria)))
-        client.request(request) { response -> category(bot, response, heard, state) }
+        val request = JevRequest(ask.bot.accountName, settings.model, ask.state, mapOf("category" to Question.Choice(CATEGORY, criteria)))
+        client.request(
+            request,
+            { response -> category(ask, response) },
+            { dropped(ask) },
+        )
     }
 
-    private fun category(bot: Player, response: JevResponse, heard: String, state: Map<String, Any>) {
+    /** Nothing more will be said for this message. */
+    private fun done(ask: Ask) {
+        if (ask.speak) {
+            pending.remove(ask.bot.accountName)
+        }
+    }
+
+    private fun category(ask: Ask, response: JevResponse) {
+        val bot = ask.bot
         val label = response.answers["category"]?.choice
         if (label == null || label == NONE || !categories.labels.contains(label)) {
-            BotAiLog.chatStage(bot.accountName, heard, "category", label ?: "", 0, response)
-            pending.remove(bot.accountName)
+            BotAiLog.chatStage(bot.accountName, ask.heard, "category", label ?: "", 0, response)
+            done(ask)
             return
         }
         val produces = produces(bot)
@@ -248,13 +394,17 @@ class BotChatReplies(
                 candidates[id] = option
             }
         }
-        BotAiLog.chatStage(bot.accountName, heard, "category", label, candidates.size, response)
+        BotAiLog.chatStage(bot.accountName, ask.heard, "category", label, candidates.size, response)
         if (candidates.isEmpty()) {
-            pending.remove(bot.accountName)
+            done(ask)
             return
         }
-        val request = JevRequest(bot.accountName, settings.model, state, questions(choices(candidates)))
-        client.request(request) { second -> reply(bot, second, candidates, heard, state, escalated = true) }
+        val request = JevRequest(bot.accountName, settings.model, ask.state, questions(choices(candidates)))
+        client.request(
+            request,
+            { second -> reply(ask, second, candidates, escalated = true) },
+            { dropped(ask) },
+        )
     }
 
     /**
@@ -262,14 +412,14 @@ class BotChatReplies(
      * from them. The model can only answer with a phrase id that was offered, so the worst an
      * awkwardly worded message can achieve is an odd canned reply.
      */
-    private fun state(speaker: Player, bot: Player, heard: String, quickChat: Boolean): Map<String, Any> {
+    private fun state(speakerName: String, bot: Player, heard: String, quickChat: Boolean): Map<String, Any> {
         val activity = activity(bot)
         val fields = LinkedHashMap<String, Any>()
         // Second person throughout. Describing the bot as a third party made the model judge
         // whether someone else should answer, and it consistently decided they should not.
         fields["situation"] = "You are playing RuneScape. Another player is standing right next to you and said this where you could hear it."
         fields["your_name"] = bot.name
-        fields["said_by"] = speaker.name
+        fields["said_by"] = speakerName
         fields["heard"] = heard
         fields["how_they_said_it"] = if (quickChat) "picked it from the quick chat menu" else "typed it out"
         if (activity.isNotEmpty()) {
@@ -317,14 +467,19 @@ class BotChatReplies(
      * what actually separates chatter from something worth answering. The yes/no answer is a soft
      * floor for the rest.
      */
-    private fun questions(criteria: Map<String, String>): Map<String, Question> = linkedMapOf(
-        "reply" to Question.Choice(REPLY, criteria),
-        "respond" to Question.Noul(RESPOND),
-        // Asked alongside the reply rather than in its own request: extra questions over the same
-        // state are answered in parallel and cost only their own words.
-        "come_along" to Question.Noul(COME_ALONG),
-        "stop_following" to Question.Noul(STOP_FOLLOWING),
-    )
+    /**
+     * What to say, and what was meant by it.
+     *
+     * The intents are asked alongside the reply rather than in their own request: extra questions
+     * over the same state are answered in parallel and cost only their own words.
+     */
+    private fun questions(criteria: Map<String, String>, voice: Int = 1): Map<String, Question> {
+        val questions = linkedMapOf<String, Question>("reply" to Question.Choice(REPLY, criteria))
+        for (intent in ChatIntent.asked(voice)) {
+            questions[intent.key] = Question.Noul(intent.question)
+        }
+        return questions
+    }
 
     /**
      * Runs on an IO thread. Only [Player.instructions] is touched, which is a coroutine channel and
@@ -332,42 +487,69 @@ class BotChatReplies(
      * from the bot's stats at that point.
      */
     private fun reply(
-        bot: Player,
+        ask: Ask,
         response: JevResponse,
         candidates: Map<Int, ReplyOption>,
-        heard: String,
-        state: Map<String, Any>,
         escalated: Boolean = false,
     ) {
+        val bot = ask.bot
+        val heard = ask.heard
         val answers = response.answers
         val reply = answers["reply"]
-        val respond = answers["respond"]?.noul ?: 0.0
+        val respond = ChatIntent.Respond.read(answers)
         val choice = reply?.choice
         val probability = reply?.probabilities?.get(choice) ?: 0.0
         // The chosen option's own probability is deliberately not a gate. Several replies being
         // equally good spreads the distribution, which is not the same as no reply fitting.
         val silent = when {
             choice == null || choice == SILENCE -> "chose_silence"
-            respond < settings.chatRespond -> "would_not_respond"
+            respond < ChatIntent.Respond.threshold(settings) -> "would_not_respond"
             choice.toIntOrNull()?.let { candidates.containsKey(it) } != true -> "not_offered"
             else -> null
         }
         val id = if (silent == null) choice?.toIntOrNull() else null
-        val option = if (id == null) null else candidates[id]
+        val chosen = if (id == null) null else candidates[id]
+        // Decided before the early returns below: being told to stop has to be acted on even when
+        // the bot decides it has nothing to say back, and agreeing to come decides what it says.
+        val action = act(ask, answers, escalated)
+        // A bot doing as it was told says so, whatever the open choice picked out of everything it
+        // could have said.
+        val option = if (action == Action.Acknowledge) agreement() ?: chosen else chosen
+        val spoke = if (option == null) silent ?: "no_phrase" else null
         val delay = if (option == null) 0 else delay(option.text, response.latencyMs)
-        BotAiLog.chat(bot.accountName, heard, choice ?: "", probability, respond, candidates.size, silent, delay, response)
-        // Before the early returns below: being told to stop has to be acted on even when the bot
-        // decides it has nothing to say back.
-        act(bot, answers, option?.id, heard, escalated)
+        BotAiLog.chat(
+            bot.accountName,
+            heard,
+            choice ?: "",
+            probability,
+            respond,
+            candidates.size,
+            spoke,
+            delay,
+            response,
+            option?.id?.toString() ?: "",
+            ask.voice,
+            option?.text ?: "",
+            chosen?.text ?: "",
+        )
         if (option == null) {
             // The pool had nothing, but the message still deserved an answer, so look further
             // rather than staying quiet for want of a phrase.
-            val worthAnswering = silent != "would_not_respond" && respond >= settings.chatRespond
-            if (settings.chatCascade && !escalated && worthAnswering) {
-                escalate(bot, heard, state)
+            val worthAnswering = silent != "would_not_respond" && respond >= ChatIntent.Respond.threshold(settings)
+            // A later voice does not go looking further: the message has been answered once
+            // already, and three bots each taking three requests to find a phrase is a lot of
+            // budget for a second opinion.
+            if (settings.chatCascade && !escalated && worthAnswering && ask.voice == 1) {
+                escalate(ask)
                 return
             }
-            pending.remove(bot.accountName)
+            done(ask)
+            chorus(ask, answers, null)
+            return
+        }
+        if (!ask.speak) {
+            // Asked only so that an instruction addressed to this bot by name was heard. It is
+            // already part way through answering somebody else and would be talking over itself.
             return
         }
         // Data is empty for most phrases, so generateData fills their slots from the bot's own
@@ -387,82 +569,297 @@ class BotChatReplies(
         } else {
             sender.schedule(send, delay.toLong(), TimeUnit.MILLISECONDS)
         }
+        chorus(ask, answers, option.id)
+    }
+
+    /**
+     * Let somebody else answer too.
+     *
+     * One bot replying to "hi everyone" while a field of them stands silent reads worse than one
+     * bot replying to "hi". The message was already judged to be aimed at the room, for nothing, by
+     * the bot that answered first, so all this costs is the next bot's own reply.
+     *
+     * Asked one after another rather than all at once: the client allows ten requests a second
+     * across every feature and fails the rest where they stand, each bot can then be offered a list
+     * without what the others have already said in it, and the wait between answers is what makes
+     * a crowd sound like people rather than an echo.
+     */
+    private fun chorus(ask: Ask, answers: JevAnswers, said: Int?) {
+        if (ask.named || ask.voice >= settings.chatCrowd) {
+            return
+        }
+        val crowd = if (ask.voice == 1) ChatIntent.Everyone.fired(answers, settings) else ask.crowd
+        if (!crowd) {
+            return
+        }
+        // [reply] runs twice over one ask when the cascade escalates, and both passes see the same
+        // voice, so the latch rather than the count is what keeps this to one chain.
+        if (!ask.passedOn.compareAndSet(false, true)) {
+            return
+        }
+        val next = ask.addressed.firstOrNull { it !in ask.heardBy && available(it) } ?: return
+        val spoken = if (said == null) ask.spoken else ask.spoken + said
+        val heardBy = ask.heardBy + next
+        // Keyed by message as well as bot: World.queue keeps one block per name, and two people
+        // talking at once would drop one of their chains without saying so.
+        queue("bot_chorus_${next}_${ask.id}") {
+            speak(ask, next, spoken, heardBy)
+        }
+    }
+
+    /** Whether this answer speaks for the room or only for the bot that gave it. */
+    private fun alone(ask: Ask): Boolean = ask.named || ask.voice > 1
+
+    /**
+     * Game thread. Set the next voice up against what is true now, not what was true a tick ago.
+     *
+     * Everything here reads live player state, and a throw would strand the busy mark and silence
+     * the bot, so the whole of it is guarded.
+     */
+    private fun speak(ask: Ask, name: String, spoken: Set<Int>, heardBy: Set<String>) {
+        try {
+            val bot = find(name) ?: return
+            // By name rather than by the index the following uses: indexes are reused once the
+            // world has cycled through them, and several seconds pass before the last voice.
+            val speaker = find(ask.leader)
+            // Gone, busy after all, or no longer standing with them: by the third voice several
+            // seconds have passed.
+            if (!bot.isBot || !available(bot) || speaker == null || !speaker.tile.within(bot.tile, VIEW_RADIUS)) {
+                return
+            }
+            val candidates = candidates(ask.responses, bot, spoken)
+            if (candidates.isEmpty()) {
+                return
+            }
+            val next = Ask(
+                bot = bot,
+                heard = ask.heard,
+                state = state(ask.speakerName, bot, ask.heard, ask.quickChat),
+                addressed = ask.addressed,
+                leader = ask.leader,
+                speakerName = ask.speakerName,
+                target = ask.target,
+                named = false,
+                speak = true,
+                quickChat = ask.quickChat,
+                responses = ask.responses,
+                voice = ask.voice + 1,
+                spoken = spoken,
+                heardBy = heardBy,
+                crowd = true,
+            )
+            // Marked before the request, and after [available] has been read: marking first would
+            // make the bot look busy to itself and the cleanup would then skip it.
+            busy(name)
+            request(next, candidates)
+        } catch (exception: Exception) {
+            pending.remove(name)
+            logger.warn(exception) { "Unable to let '$name' answer as well." }
+        }
     }
 
     /**
      * Turn what was said into what is done.
      *
-     * Only ever called once per answer, and only from the io thread, so the speaker is taken here
-     * rather than in each branch.
+     * At most one of these happens. Being told to stop wins over coming along, which wins over
+     * being sent off to do something: a message that means two of them meant the more immediate
+     * one, and a bot that both follows and walks off to mine obeys neither.
+     *
+     * Only ever called once per answer, and only from the io thread.
      */
-    private fun act(bot: Player, answers: JevAnswers, chosen: Int?, heard: String, escalated: Boolean) {
-        if (!settings.chatFollow || escalated) {
-            return
+    private fun act(ask: Ask, answers: JevAnswers, escalated: Boolean): Action {
+        if (escalated) {
+            return Action.None
         }
-        val target = speakers.remove(bot.accountName) ?: return
-        if ((answers["stop_following"]?.noul ?: 0.0) >= settings.chatComeAlong) {
-            stopFollowing(target, heard)
-            return
+        if (ChatIntent.StopFollowing.fired(answers, settings)) {
+            if (!settings.chatFollow) {
+                return Action.None
+            }
+            // A later voice speaks only for itself here too: one bot reading "follow me" as being
+            // sent away must not call off everybody the first voice just brought along.
+            orders.stopFollowing(ask.target, ask.leader, ask.heard, if (alone(ask)) ask.bot.accountName else null)
+            return Action.Acknowledge
         }
-        follow(bot, answers, chosen, target, heard)
+        // Whether the bot was asked to come is settled here and not revisited: a message asking for
+        // company is not also an instruction to wander off and do something, and reading it as both
+        // would send the bot away from the player who called it.
+        if (ChatIntent.ComeAlong.fired(answers, settings)) {
+            if (!settings.chatFollow) {
+                return Action.None
+            }
+            orders.follow(asked(ask, answers), ask.target, ask.leader, ask.heard)
+            return Action.Acknowledge
+        }
+        return if (order(ask, answers)) Action.Acknowledge else Action.None
+    }
+
+    /** What a message turned out to be, where that changes what the bot should say. */
+    private enum class Action {
+        /** The bot did as it was told and should say so. */
+        Acknowledge,
+        None,
     }
 
     /**
-     * Agreeing to come along is acted on, not just said.
+     * Saying yes to what was asked.
      *
-     * Both halves have to hold: the message asked the bot to come, and the bot agreed rather than
-     * declining. A bot that answered "No." should not then trail after them.
+     * Picked from the pool rather than left to the open choice. The reply question offers
+     * everything a bot could possibly say, and against a direct request it reaches for its own
+     * situation instead. Measured live against a bot training strength: "follow me" answers "I'm
+     * busy", "stop following me" answers "Sorry.", and "go mine" answers "I am training:
+     * Strength." — "Ok." is not in the top three of any of them. Which reply fits is not in doubt
+     * once the message has been read as an instruction, so it is not asked.
      */
-    private fun follow(bot: Player, answers: JevAnswers, chosen: Int?, target: Int, heard: String) {
-        if (chosen == null || chosen !in AGREEMENT) {
-            return
+    private fun agreement(): ReplyOption? {
+        val ids = pool.group(AGREE)
+        if (ids.isEmpty()) {
+            return null
         }
-        if ((answers["come_along"]?.noul ?: 0.0) < settings.chatComeAlong) {
-            return
-        }
-        // World.queue is a concurrent map drained by the game loop, so this hands the work over
-        // from an io thread without touching anything the game thread owns.
-        // Recorded now rather than inside the block below, so being told to stop in the moment
-        // before the game loop picks the follow up still stops it.
-        following[bot.accountName] = target
-        World.queue("bot_follow_${bot.accountName}") {
-            val follower = bot.takeIf { it.isBot } ?: return@queue
-            if (!canFollow(follower)) {
-                following.remove(bot.accountName)
-                return@queue
+        // Rotated rather than random: this runs off the game thread, and the variety is only so
+        // that a group of bots does not answer in chorus.
+        val start = agreements.getAndIncrement()
+        for (offset in ids.indices) {
+            val id = ids[(start + offset).mod(ids.size)]
+            val definition = phrase(id)
+            val option = if (definition == null) pool.text(id)?.let { ReplyOption(id, it) } else ReplyOption.of(definition, emptySet())
+            if (option != null && option.text.isNotBlank()) {
+                return option
             }
-            BotAiLog.chatFollow(bot.accountName, heard, target, false)
-            follower.bot.queue(BehaviourFrame(FollowBehaviour(FOLLOWING, settings.chatFollowTicks, listOf(BotFollowPlayer(target, settings.chatFollowTicks)))))
         }
+        return null
     }
 
     /**
-     * Stop every bot following this player, not only the one that happened to be answering.
+     * Being sent off to do something else.
      *
-     * Being told to stop and carrying on regardless is worse than any mismatched reply, so this
-     * does not wait for the bot to agree first.
+     * Which activity that is cannot be asked alongside the reply: it is a choice over every
+     * activity in the game and would be paid for on every passing remark. It is asked only once the
+     * free yes/no above says a message was an instruction at all, and the answer is kept, so a
+     * player repeating themselves costs nothing.
      */
-    private fun stopFollowing(target: Int, heard: String) {
-        for ((name, followed) in following) {
-            if (followed != target) {
-                continue
-            }
-            following.remove(name)
-            World.queue("bot_unfollow_$name") {
-                val follower = Players.findByAccount(name) ?: return@queue
-                if (!follower.isBot) {
-                    return@queue
-                }
-                BotAiLog.chatFollow(name, heard, target, true)
-                // Success rather than cancelled: cancelling is a hard failure and would throw away
-                // the activity underneath as well as the following.
-                for (frame in follower.bot.frames) {
-                    if (frame.behaviour.id == FOLLOWING) {
-                        frame.state = BehaviourState.Success
-                    }
-                }
-            }
+    private fun order(ask: Ask, answers: JevAnswers): Boolean {
+        val bot = ask.bot
+        val heard = ask.heard
+        if (!settings.chatOrders || orders.activities.isEmpty()) {
+            return false
         }
+        val ordered = ChatIntent.Order.read(answers)
+        if (ordered < ChatIntent.Order.threshold(settings)) {
+            return false
+        }
+        val recipients = recipients(ask, answers)
+        val cached = orderCache.get(heard, tick())
+        if (cached != null) {
+            BotAiLog.order(bot.accountName, heard, ordered, cached.ranked, cached.ticks, recipients.size, true, null)
+            orders.activity(recipients, cached.ranked, cached.ticks, heard)
+            return true
+        }
+        val criteria = LinkedHashMap<String, String>(orders.activities.size + 1)
+        // The docs ask for a way out when the options may not cover what was said, and most
+        // instructions aimed at a bot are not one of these.
+        criteria[NONE] = "they are asking for something that is not in this list"
+        criteria.putAll(orders.activities)
+        val request = JevRequest(
+            bot.accountName,
+            settings.model,
+            ask.state,
+            linkedMapOf(
+                "task" to Question.Choice(TASK, criteria),
+                "how_long" to Question.Score(HOW_LONG, ORDER_LEVELS),
+            ),
+        )
+        client.request(
+            request,
+            { response -> task(ask, response, ordered, recipients) },
+            { BotAiLog.chatSkipped(bot.accountName, heard, "order_dropped") },
+        )
+        // Said yes on being told, not on working out where to go. Which activity was meant takes
+        // another round trip, and a bot that answers only once it has worked that out has stood
+        // there saying nothing while the player waited.
+        return true
+    }
+
+    /**
+     * Rank the answer rather than take its winner.
+     *
+     * One answer is being handed to every bot that heard the order, and they differ in level, kit
+     * and what they have already failed at. Each of them takes the best of these it can actually
+     * do, which is what keeps an order to a crowd at a single request.
+     */
+    private fun task(ask: Ask, response: JevResponse, ordered: Double, recipients: List<String>) {
+        val bot = ask.bot
+        val heard = ask.heard
+        val answer = response.answers["task"]
+        val ranked = ranked(answer)
+        // An order that expires before the bot has walked anywhere was never carried out, and a cap
+        // below that floor is still a cap, so the floor gives way rather than throwing.
+        val ticks = scoreTicks(response.answers["how_long"]?.score, ORDER_TICKS)
+            .coerceAtMost(settings.chatOrderMaxTicks)
+            .coerceAtLeast(MIN_ORDER_TICKS.coerceAtMost(settings.chatOrderMaxTicks))
+        BotAiLog.order(bot.accountName, heard, ordered, ranked, ticks, recipients.size, false, response)
+        if (ranked.isEmpty()) {
+            return
+        }
+        orderCache.put(heard, ranked, ticks, tick())
+        orders.activity(recipients, ranked, ticks, heard)
+    }
+
+    /**
+     * Activity ids best first, and only the ones that were nearly as good.
+     *
+     * Every option carries some weight, so the whole ranking would end with a bot that cannot mine
+     * being sent to cook instead of being told no. A player who asked for one thing would rather be
+     * refused than obeyed in name only.
+     */
+    private fun ranked(answer: JevAnswer?): List<String> {
+        if (answer == null) {
+            return emptyList()
+        }
+        val sorted = answer.probabilities
+            .filter { orders.activities.containsKey(it.key) && it.value > 0.0 }
+            .entries
+            .sortedByDescending { it.value }
+        if (sorted.isEmpty()) {
+            val choice = answer.choice
+            return if (choice != null && orders.activities.containsKey(choice)) listOf(choice) else emptyList()
+        }
+        val floor = sorted.first().value * ORDER_FLOOR
+        return sorted.asSequence().takeWhile { it.value >= floor }.take(ORDER_ALTERNATIVES).map { it.key }.toList()
+    }
+
+    /**
+     * Who an instruction is for.
+     *
+     * A bot called by name is the only one that answers to it, whatever else is standing around;
+     * otherwise everybody nearby if the message was aimed at the room; otherwise the bot spoken to
+     * together with whoever is already with this player, since a group that has to be named one at
+     * a time is not a group.
+     */
+    private fun recipients(ask: Ask, answers: JevAnswers): List<String> {
+        if (alone(ask)) {
+            return listOf(ask.bot.accountName)
+        }
+        val asked = asked(ask, answers)
+        val led = orders.led(ask.leader)
+        if (led.isEmpty()) {
+            return asked
+        }
+        return (asked + led).distinct().take(settings.chatOrderMaxBots)
+    }
+
+    /**
+     * Everybody the message itself reached: the room, or the one bot spoken to.
+     *
+     * Only the voice that answered first speaks for the room. The bots chiming in after it read
+     * the same message for themselves, and letting each of them act for everybody would mean the
+     * last one to answer overrules the rest — one bot agreeing to come along and the next, reading
+     * it as being sent away, calling all of them off again.
+     */
+    private fun asked(ask: Ask, answers: JevAnswers): List<String> {
+        if (alone(ask)) {
+            return listOf(ask.bot.accountName)
+        }
+        return if (ChatIntent.Everyone.fired(answers, settings) && ask.addressed.isNotEmpty()) ask.addressed else listOf(ask.bot.accountName)
     }
 
     /**
@@ -486,18 +883,74 @@ class BotChatReplies(
         .take(settings.chatMaxLength)
 
     private companion object {
+        /** How long a busy mark may stand before it is assumed to have been left behind. */
+        const val STALE = 50
         val SEPARATORS = charArrayOf(' ', ',', '.', '!', '?', ':', ';', '\'', '"')
         const val SILENCE = "say_nothing"
         const val NONE = "none_of_these"
+
+        const val TASK = "This player is telling you to go and do something. Pick the thing they are asking for."
+        const val HOW_LONG = "How long does this player mean for you to keep doing what they asked?"
+
+        /** Ordered lowest to highest; the response reports a score along these positions. */
+        val ORDER_LEVELS = listOf(
+            "they mean just for a moment",
+            "they mean for a few minutes",
+            "they mean for ten or twenty minutes",
+            "they mean for most of an hour",
+            "they mean for the rest of the session",
+        )
+
+        /** Ticks matching each level, at six hundred milliseconds per tick. */
+        val ORDER_TICKS = doubleArrayOf(50.0, 300.0, 1500.0, 4500.0, 9000.0)
+
+        const val MIN_ORDER_TICKS = 100
+
+        /** How much worse than the best reading a second reading may be and still be used. */
+        const val ORDER_FLOOR = 0.1
+        const val ORDER_ALTERNATIVES = 5
         const val CATEGORY = "Which part of the quick chat menu holds what you would say back to this?"
         const val REPLY = "Pick what you would say back to this. Choose staying quiet only when the message " +
             "was clearly meant for somebody else, or when none of the replies make sense as a response."
-        const val RESPOND = "Would a player standing here naturally say something back to this message?"
-        const val COME_ALONG = "Is this message asking you to come with them or follow them?"
-        const val STOP_FOLLOWING = "Is this message asking you to stop following them, or to leave them alone?"
         const val FOLLOWING = "follow_player"
 
-        /** Phrases that mean yes. Saying one of these is what turns agreement into action. */
-        val AGREEMENT = setOf(153, 661, 155)
+        /** The pool group holding the phrases that mean yes. */
+        const val AGREE = "agree"
+    }
+}
+
+/**
+ * What orders were last taken to mean, keyed by what was said.
+ *
+ * Players repeat themselves, and a room of them says the same handful of things, so the expensive
+ * half of an order is asked once and reused. Touched only from io threads.
+ */
+private class OrderCache(private val ttl: Int) {
+
+    class Order(val ranked: List<String>, val ticks: Int, val tick: Int)
+
+    private val cache = object : LinkedHashMap<String, Order>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Order>): Boolean = size > CAPACITY
+    }
+
+    @Synchronized
+    fun get(heard: String, tick: Int): Order? {
+        val order = cache[key(heard)] ?: return null
+        if (tick - order.tick > ttl) {
+            cache.remove(key(heard))
+            return null
+        }
+        return order
+    }
+
+    @Synchronized
+    fun put(heard: String, ranked: List<String>, ticks: Int, tick: Int) {
+        cache[key(heard)] = Order(ranked, ticks, tick)
+    }
+
+    private fun key(heard: String): String = heard.trim().lowercase()
+
+    private companion object {
+        const val CAPACITY = 64
     }
 }

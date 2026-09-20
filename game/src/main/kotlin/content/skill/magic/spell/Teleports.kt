@@ -40,23 +40,10 @@ class Teleports : Script {
             if (!Teleport.removeItems(this, book, component)) {
                 return@interfaceOption
             }
-            var total = 0
-            for (i in 1 until 18) {
-                val delay = AnimationDefinitions.get("home_tele_$i")["ticks", 0]
-                weakQueue("home_teleport", total) {
-                    start("teleport_delay", 1)
-                    gfx("home_tele_$i")
-                    anim("home_tele_$i")
-                }
-                total += delay
-            }
-            weakQueue("home_teleport", total) {
-                start("teleport_delay", 1)
-                if (component == "lumbridge_home_teleport") {
-                    tele(Areas["lumbridge_teleport"].random())
-                    set("click_your_heels_three_times_task", true)
-                    start("home_teleport_timeout", TimeUnit.MINUTES.toSeconds(30).toInt(), epochSeconds())
-                } else if (component == "home_teleport") {
+            if (component == "lumbridge_home_teleport") {
+                lumbridgeHomeTeleport(this)
+            } else if (component == "home_teleport") {
+                homeTeleport(this) {
                     val map = dungeonMap
                     if (map == null) {
                         // Failsafe in-case someone gets stuck outside dungeoneering
@@ -108,6 +95,42 @@ class Teleports : Script {
     }
 
     fun removeItem(player: Player, item: String): Boolean = player.inventory.remove(item)
+
+    companion object {
+        /**
+         * The long cast, ending in [arrive].
+         *
+         * Shared rather than inlined in the interface handler so that anything else which sends a
+         * player home - a bot with nowhere left to walk to - does it as the spell does, with the
+         * same animation and the same wait, rather than blinking out of existence.
+         */
+        fun homeTeleport(player: Player, arrive: Player.() -> Unit) {
+            var total = 0
+            for (i in 1 until 18) {
+                val delay = AnimationDefinitions.get("home_tele_$i")["ticks", 0]
+                player.weakQueue("home_teleport", total) {
+                    player.start("teleport_delay", 1)
+                    player.gfx("home_tele_$i")
+                    player.anim("home_tele_$i")
+                }
+                total += delay
+            }
+            player.weakQueue("home_teleport", total) {
+                player.start("teleport_delay", 1)
+                player.arrive()
+            }
+        }
+
+        /** Home, and the half hour before it can be done again. */
+        fun lumbridgeHomeTeleport(player: Player) = homeTeleport(player) {
+            tele(Areas["lumbridge_teleport"].random())
+            set("click_your_heels_three_times_task", true)
+            start("home_teleport_timeout", TimeUnit.MINUTES.toSeconds(30).toInt(), epochSeconds())
+        }
+
+        /** Whether the spell would go off right now: not too soon after the last one. */
+        fun canHomeTeleport(player: Player): Boolean = player.remaining("home_teleport_timeout", epochSeconds()) <= 0 && !player.hasClock("teleport_delay")
+    }
 
     fun teleport(player: Player, option: ItemOption) {
         val definition = Areas.getOrNull(option.item.id) ?: return

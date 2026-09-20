@@ -35,4 +35,28 @@ class JevSettings(
     val chatCategories: String = Settings["bots.ai.chat.categories", "./data/bot/ai/chat_categories.toml"],
     /** all, relevant (the current activity's skill) or combat. */
     val chatLevels: String = Settings["bots.ai.chat.levels", "all"],
+    /** Act on being told to go and do something else, rather than only saying yes to it. */
+    val chatOrders: Boolean = Settings["bots.ai.chat.orders", true],
+    /** Orders measure 0.56 and up, questions and remarks about a skill 0.15 and under. */
+    val chatOrder: Double = Settings["bots.ai.chat.order", 50] / 100.0,
+    /** How sure the message has to be aimed at the room before every bot in it obeys. */
+    val chatEveryone: Double = Settings["bots.ai.chat.everyone", 60] / 100.0,
+    val chatOrderMaxBots: Int = Settings["bots.ai.chat.orderMaxBots", 8],
+    /** Ceiling on the scored duration; nobody means "forever" by "go and mine". */
+    val chatOrderMaxTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.orderMaxSeconds", 600]),
+    val chatOrderCacheTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.orderCacheSeconds", 600]),
+    /**
+     * The most bots that may answer one message, counting the first.
+     *
+     * Only reached when the message was aimed at the room; one restores a single answer.
+     */
+    val chatCrowd: Int = Settings["bots.ai.chat.crowd", 3],
+    /** Weigh in against whatever the player they came along with is fighting. */
+    val chatAssist: Boolean = Settings["bots.ai.chat.assist", true],
+    /** How much of one following may be spent fighting alongside them. */
+    val chatAssistTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.assistSeconds", 300]),
+    /** The share of its life points below which a bot stops helping and looks after itself. */
+    val chatAssistRetreat: Double = Settings["bots.ai.chat.assistRetreat", 50] / 100.0,
+    /** How long a bot that came along keeps taking that player's instructions. */
+    val chatLeaderTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.leaderSeconds", 600]),
 )

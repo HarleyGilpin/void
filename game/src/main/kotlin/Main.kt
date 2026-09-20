@@ -1,4 +1,6 @@
 import com.github.michaelbull.logging.InlineLogger
+import content.bot.ai.ActivitySelectors
+import content.bot.ai.BotAiLog
 import content.entity.obj.ObjectTeleports
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -127,6 +129,8 @@ object Main {
             thread(start = false) {
                 World.shutdown()
                 AuditLog.save()
+                BotAiLog.save()
+                ActivitySelectors.close()
             },
         )
     }

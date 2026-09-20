@@ -32,9 +32,6 @@ class JevActivitySelector(
     private val weights = ArrayList<Pair<BotActivity, Double>>(64)
 
     override fun tick() {
-        if (GameLoop.tick % FLUSH_TICKS == 0) {
-            BotAiLog.save()
-        }
         while (true) {
             val (name, plan) = arrivals.poll() ?: return
             val memory = plans[name] ?: continue
@@ -66,7 +63,15 @@ class JevActivitySelector(
 
     /** Weight-sample the plan rather than taking its top answer, so bots don't all pick the same thing. */
     private fun choose(bot: Bot, candidates: List<BotActivity>, plan: BotPlan?, tick: Int): BotActivity? {
-        if (plan == null || tick - plan.tick > settings.planTtlTicks) {
+        if (plan == null) {
+            return null
+        }
+        if (tick - plan.tick > settings.planTtlTicks) {
+            // Dropped rather than left sitting there: [maybeRefresh] only asks when there is no
+            // plan at all, and [record] only clears one when the activity changes, so a bot that
+            // keeps choosing the same thing used to hold a stale plan - and go unasked - for the
+            // rest of the session.
+            plans[bot.player.accountName]?.plan = null
             return null
         }
         weights.clear()
@@ -167,7 +172,7 @@ class JevActivitySelector(
             return
         }
         val request = JevRequest(name, settings.model, state, questions(criteria))
-        client.request(request) { response -> arrivals.add(name to plan(response, criteria.keys, tick)) }
+        client.request(request, { response -> arrivals.add(name to plan(response, criteria.keys, tick)) })
     }
 
     /** Only the skills some offered activity actually gates on; unrelated state distracts the model. */
@@ -219,16 +224,7 @@ class JevActivitySelector(
         )
     }
 
-    /** Map the ordered score onto a tick budget; the model is never asked for a number itself. */
-    private fun stickTicks(score: Double?): Int {
-        if (score == null) {
-            return 0
-        }
-        val index = score.coerceIn(0.0, (STICK_TICKS.size - 1).toDouble())
-        val low = STICK_TICKS[index.toInt()]
-        val high = STICK_TICKS[(index.toInt() + 1).coerceAtMost(STICK_TICKS.lastIndex)]
-        return (low + (high - low) * (index - index.toInt())).toInt()
-    }
+    private fun stickTicks(score: Double?): Int = scoreTicks(score, STICK_TICKS)
 
     private fun archetype(): Archetype {
         val archetypes = descriptions.archetypes
@@ -262,8 +258,6 @@ class JevActivitySelector(
     private companion object {
         const val NEVER = BotAiMemory.NEVER
 
-        /** Roughly every thirty seconds, matching the audit log's own cadence. */
-        const val FLUSH_TICKS = 50
         const val ACTIVITY = "This is a RuneScape player deciding what to do next. Pick what this particular player, " +
             "with this history and personality, would most plausibly do now. Prefer choices that follow on from what " +
             "they were just doing, that are near where they already are, and that match their personality."

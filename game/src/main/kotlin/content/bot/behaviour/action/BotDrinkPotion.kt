@@ -21,6 +21,8 @@ data class BotDrinkPotion(
     val skill: Skill,
     val condition: Condition? = null,
 ) : BotAction {
+    override val survival: Boolean = true
+
     override fun update(bot: Bot, world: BotWorld, frame: BehaviourFrame): BehaviourState {
         val player = bot.player
         if (player.hasClock("drink_delay")) return BehaviourState.Success

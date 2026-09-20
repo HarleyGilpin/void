@@ -1,6 +1,9 @@
 package content.bot.ai
 
 import content.bot.Bot
+import content.bot.BotManager
+import content.bot.FakeWorld
+import content.bot.behaviour.activity.BotActivity
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -32,9 +35,12 @@ class BotChatRepliesTest {
     // Player equality is by index, so distinct indices are required or every player is "the speaker".
     private var index = 0
 
+    private val players = mutableMapOf<String, Player>()
+
     private fun player(name: String, x: Int = 0): Player = Player(index = ++index, accountName = name, tile = Tile(x, 0)).also {
         it.experience.player = it
         it.levels.link(it, PlayerLevels(it.experience))
+        players[name] = it
     }
 
     @TempDir
@@ -52,12 +58,61 @@ class BotChatRepliesTest {
     /** Zero wait, so tests that assert on the channel don't race the scheduler. */
     private val instant = JevSettings(chatEnabled = true, chatMaxCandidates = 45, chatDelayBaseMs = 0, chatDelayPerCharMs = 0, chatDelayMaxMs = 0)
 
+    /** Real orders, so the queue names the follow tests assert on are the ones production uses. */
+    private fun orders(settings: JevSettings): GameBotOrders {
+        val activities = ACTIVITIES.associateWith { BotActivity(it) }.toMutableMap()
+        val file = File(directory, "descriptions.toml")
+        file.writeText(ACTIVITIES.joinToString("\n") { "[$it]\ntext = \"${it.replace('_', ' ')}\"" })
+        val descriptions = ActivityDescriptions().load(file.absolutePath, File(directory, "missing.toml").absolutePath)
+        return GameBotOrders(BotManager(activities, world = FakeWorld()), descriptions, settings) { name -> players[name] }
+    }
+
+    /** Captures what was ordered, for the parts that are decided rather than applied. */
+    private class RecordingBotOrders(override val activities: Map<String, String>, private val led: List<String> = emptyList()) : BotOrders {
+        val ordered = mutableListOf<List<String>>()
+        val targets = mutableListOf<List<String>>()
+        val followed = mutableListOf<List<String>>()
+        var ticks = 0
+
+        override fun activity(bots: List<String>, ranked: List<String>, ticks: Int, heard: String) {
+            ordered.add(ranked)
+            targets.add(bots)
+            this.ticks = ticks
+        }
+
+        override fun follow(bots: List<String>, target: Int, leader: String, heard: String) {
+            followed.add(bots)
+        }
+
+        val stoppedOnly = mutableListOf<String?>()
+
+        override fun stopFollowing(target: Int, leader: String, heard: String, only: String?) {
+            stoppedOnly.add(only)
+        }
+
+        override fun led(leader: String): List<String> = led
+    }
+
+    private fun recording(led: List<String> = emptyList()) = RecordingBotOrders(ACTIVITIES.associateWith { it }, led)
+
     private fun replies(
         settings: JevSettings = JevSettings(chatEnabled = true, chatMaxCandidates = 45),
+        botOrders: BotOrders = orders(settings),
     ): BotChatReplies {
         val descriptions = ActivityDescriptions()
         val replyPool = TestChatReplyPool(pool.texts)
-        return BotChatReplies(client, replyPool, categories, descriptions, settings) { now }
+        return BotChatReplies(
+            client,
+            replyPool,
+            categories,
+            descriptions,
+            settings,
+            botOrders,
+            tick = { now },
+            find = { name -> players[name] },
+            // Run the next voice where it is handed over, so tests stay a straight line.
+            queue = { _, block -> block() },
+        )
             // Categories hold ids, so a lookup is needed to turn them back into phrases.
             .phrases { id -> pool.texts[id]?.let { QuickChatPhraseDefinition(id = id, stringParts = arrayOf(it)) } }
     }
@@ -68,14 +123,28 @@ class BotChatRepliesTest {
         respond: Double = 0.9,
         comeAlong: Double = 0.0,
         stopFollowing: Double = 0.0,
+        order: Double = 0.0,
+        everyone: Double = 0.0,
     ) = JevAnswers(
         mapOf(
             "reply" to JevAnswer(choice = choice, probabilities = mapOf(choice to probability), confidence = probability),
             "respond" to JevAnswer(noul = respond),
             "come_along" to JevAnswer(noul = comeAlong),
             "stop_following" to JevAnswer(noul = stopFollowing),
+            "order" to JevAnswer(noul = order),
+            "everyone" to JevAnswer(noul = everyone),
         ),
     )
+
+    /** The second request of an order: which activity, and for how long. */
+    private fun task(weights: Map<String, Double>, score: Double = 1.0) = JevAnswers(
+        mapOf(
+            "task" to JevAnswer(choice = weights.maxByOrNull { it.value }?.key, probabilities = weights),
+            "how_long" to JevAnswer(score = score),
+        ),
+    )
+
+    private fun other(name: String): Player = player(name, x = 1)
 
     private fun sent(): Instruction? = bot.instructions.tryReceive().getOrNull()
 
@@ -83,6 +152,8 @@ class BotChatRepliesTest {
     fun setup() {
         now = 0
         index = 0
+        players.clear()
+        World.clearQueue("bot_order_Botty")
         categories = ChatCategories()
         BotAiLog.enabled = false
         client = FakeJevClient()
@@ -120,7 +191,7 @@ class BotChatRepliesTest {
     }
 
     @Test
-    fun `Nobody answers for a named bot that is busy`() {
+    fun `Nobody answers in place of a named bot that is busy`() {
         val far = player("Apollo", x = 12).also { it["bot"] = Bot(it) }
         val replies = replies()
         replies.heard(speaker, "Apollo hi", listOf(bot, far))
@@ -128,8 +199,8 @@ class BotChatRepliesTest {
 
         replies.heard(second, "Apollo hello", listOf(bot, far))
 
-        assertEquals(1, client.requests.size)
-        assertEquals("Apollo", client.requests.single().bot)
+        // Asked again so an instruction reaches it, but never answered for by the nearer bot.
+        assertEquals(listOf("Apollo", "Apollo"), client.requests.map { it.bot })
     }
 
     @Test
@@ -191,14 +262,56 @@ class BotChatRepliesTest {
     }
 
     @Test
-    fun `Declining does not make the bot follow`() {
-        // It said no. Trailing after them anyway would be worse than not answering at all.
+    fun `A bot asked to come says so instead of what it was doing`() {
+        // The reported bug: asked to follow while mining, it answered "I'm busy" and stayed put.
         val follower = player("Follower2", x = 2).also { it["bot"] = Bot(it) }
+        follower.instructions.tryReceive()
 
         replies(instant).heard(speaker, "follow me", listOf(follower))
-        client.respond(answers("154", comeAlong = 0.9))
+        client.respond(answers("157", comeAlong = 0.9))
 
-        assertFalse(agreed(follower))
+        assertEquals(QuickChatPublic(0, 153, byteArrayOf()), follower.instructions.tryReceive().getOrNull())
+        assertTrue(agreed(follower))
+    }
+
+    @Test
+    fun `A bot told to stop says so instead of apologising`() {
+        val replies = replies(instant)
+        val follower = player("Follower9", x = 2).also { it["bot"] = Bot(it) }
+        replies.heard(speaker, "follow me", listOf(follower))
+        client.respond(answers("153", comeAlong = 0.9))
+        follower.instructions.tryReceive()
+
+        now = 1
+        replies.heard(speaker, "stop following me", listOf(follower))
+        client.respond(answers("160", stopFollowing = 0.9))
+
+        assertEquals(QuickChatPublic(0, 153, byteArrayOf()), follower.instructions.tryReceive().getOrNull())
+        assertTrue(stopped(follower))
+    }
+
+    @Test
+    fun `A bot asked to come speaks up even when it would have said nothing`() {
+        val follower = player("Follower7", x = 2).also { it["bot"] = Bot(it) }
+
+        replies(instant).heard(speaker, "follow me", listOf(follower))
+        client.respond(answers("say_nothing", comeAlong = 0.9))
+
+        assertEquals(QuickChatPublic(0, 153, byteArrayOf()), follower.instructions.tryReceive().getOrNull())
+        assertTrue(agreed(follower))
+    }
+
+    @Test
+    fun `Being asked to come along is not read as an instruction to go elsewhere`() {
+        val recorded = recording()
+        val follower = player("Follower8", x = 2).also { it["bot"] = Bot(it) }
+
+        replies(instant, recorded).heard(speaker, "follow me", listOf(follower))
+        client.respond(answers("157", comeAlong = 0.9, order = 0.9))
+
+        assertEquals(1, client.requests.size)
+        assertTrue(recorded.ordered.isEmpty())
+        assertEquals(listOf(listOf(follower.accountName)), recorded.followed)
     }
 
     @Test
@@ -590,5 +703,380 @@ class BotChatRepliesTest {
         replies().heard(speaker, "   ", listOf(bot))
 
         assertTrue(client.requests.isEmpty())
+    }
+
+    private fun ordered(bot: Player) = World.containsQueue("bot_order_${bot.accountName}")
+
+    @Test
+    fun `Being told to go and do something sends one more request and orders the bot`() {
+        replies(instant).heard(speaker, "go mine some copper", listOf(bot))
+        client.respond(answers("153", order = 0.9))
+
+        assertEquals(2, client.requests.size)
+        client.respond(task(mapOf("mine_copper" to 0.8, "chop_trees" to 0.2)))
+
+        assertTrue(ordered(bot))
+    }
+
+    @Test
+    fun `A bot sent off to do something says so instead of what it was doing`() {
+        // The reported bug: told to go mine while training strength, it answered "I am training:
+        // Strength." and then walked off to mine anyway.
+        replies(instant).heard(speaker, "go mine some copper", listOf(bot))
+        client.respond(answers("157", order = 0.9))
+
+        assertEquals(QuickChatPublic(0, 153, byteArrayOf()), sent())
+    }
+
+    @Test
+    fun `A bot says nothing different when the message was not an instruction`() {
+        replies(instant).heard(speaker, "hello", listOf(bot))
+        client.respond(answers("147", order = 0.1))
+
+        assertEquals(QuickChatPublic(0, 147, byteArrayOf()), sent())
+    }
+
+    @Test
+    fun `A bot with orders switched off does not answer as though it accepted one`() {
+        val settings = JevSettings(chatEnabled = true, chatOrders = false, chatDelayBaseMs = 0, chatDelayPerCharMs = 0, chatDelayMaxMs = 0)
+
+        replies(settings).heard(speaker, "go mine some copper", listOf(bot))
+        client.respond(answers("157", order = 0.9))
+
+        assertEquals(QuickChatPublic(0, 157, byteArrayOf()), sent())
+    }
+
+    @Test
+    fun `A passing remark asks nothing further`() {
+        replies(instant).heard(speaker, "nice weather", listOf(bot))
+        client.respond(answers("147", order = 0.1))
+
+        assertEquals(1, client.requests.size)
+        assertFalse(ordered(bot))
+    }
+
+    @Test
+    fun `Saying the same order again costs no request`() {
+        val replies = replies(instant)
+        replies.heard(speaker, "go mine some copper", listOf(bot))
+        client.respond(answers("153", order = 0.9))
+        client.respond(task(mapOf("mine_copper" to 0.8)))
+        World.clearQueue("bot_order_${bot.accountName}")
+        val first = client.requests.size
+
+        now = 1
+        replies.heard(speaker, "Go mine some copper ", listOf(bot))
+        client.respond(answers("153", order = 0.9))
+
+        assertEquals(first + 1, client.requests.size)
+        assertTrue(ordered(bot))
+    }
+
+    @Test
+    fun `An order aimed at everybody reaches every bot nearby`() {
+        val other = player("Bottier", x = 3).also { it["bot"] = Bot(it) }
+        World.clearQueue("bot_order_${other.accountName}")
+
+        replies(instant).heard(speaker, "everyone go mine", listOf(bot, other))
+        client.respond(answers("153", order = 0.9, everyone = 0.9))
+        client.respond(task(mapOf("mine_copper" to 0.9)))
+
+        assertTrue(ordered(bot))
+        assertTrue(ordered(other))
+    }
+
+    @Test
+    fun `An order aimed at one bot leaves the rest alone`() {
+        val other = player("Bottiest", x = 3).also { it["bot"] = Bot(it) }
+        World.clearQueue("bot_order_${other.accountName}")
+
+        replies(instant).heard(speaker, "go mine", listOf(bot, other))
+        client.respond(answers("153", order = 0.9, everyone = 0.1))
+        client.respond(task(mapOf("mine_copper" to 0.9)))
+
+        assertTrue(ordered(bot))
+        assertFalse(ordered(other))
+    }
+
+    @Test
+    fun `A reading far worse than the best one is not used as a fallback`() {
+        val recorded = recording()
+
+        replies(instant, recorded).heard(speaker, "go mine some copper", listOf(bot))
+        client.respond(answers("153", order = 0.9))
+        client.respond(task(mapOf("mine_copper" to 0.95, "chop_trees" to 0.3, "catch_shrimp" to 0.01)))
+
+        assertEquals(listOf(listOf("mine_copper", "chop_trees")), recorded.ordered)
+    }
+
+    @Test
+    fun `How long an order lasts comes from the model, within reason`() {
+        val recorded = recording()
+
+        replies(instant, recorded).heard(speaker, "go mine for the rest of the day", listOf(bot))
+        client.respond(answers("153", order = 0.9))
+        client.respond(task(mapOf("mine_copper" to 0.9), score = 4.0))
+
+        assertEquals(instant.chatOrderMaxTicks, recorded.ticks)
+    }
+
+    @Test
+    fun `An activity the model invented is not ordered`() {
+        replies(instant).heard(speaker, "go fight the dragon", listOf(bot))
+        client.respond(answers("153", order = 0.9))
+        client.respond(task(mapOf("slay_dragons" to 0.9)))
+
+        assertFalse(ordered(bot))
+    }
+
+    @Test
+    fun `Being told to stop wins over being told to go`() {
+        val replies = replies(instant)
+        replies.heard(speaker, "follow me", listOf(bot))
+        client.respond(answers("153", comeAlong = 0.9))
+        now = 1
+        replies.heard(speaker, "stop and go mine", listOf(bot))
+        client.respond(answers("153", stopFollowing = 0.9, order = 0.9))
+
+        assertTrue(stopped(bot))
+        assertFalse(ordered(bot))
+    }
+
+    @Test
+    fun `Coming along wins over being sent off`() {
+        replies(instant).heard(speaker, "come mining with me", listOf(bot))
+        client.respond(answers("153", comeAlong = 0.9, order = 0.9))
+
+        assertTrue(agreed(bot))
+        assertFalse(ordered(bot))
+    }
+
+    @Test
+    fun `Orders can be switched off`() {
+        val settings = JevSettings(chatEnabled = true, chatOrders = false, chatDelayBaseMs = 0, chatDelayPerCharMs = 0, chatDelayMaxMs = 0)
+
+        replies(settings).heard(speaker, "go mine some copper", listOf(bot))
+        client.respond(answers("153", order = 0.9))
+
+        assertEquals(1, client.requests.size)
+        assertFalse(ordered(bot))
+    }
+
+    @Test
+    fun `Bots already with you take your next instruction`() {
+        val recorded = recording(led = listOf("Tagalong"))
+
+        replies(instant, recorded).heard(speaker, "go mine", listOf(bot))
+        client.respond(answers("153", order = 0.9))
+        client.respond(task(mapOf("mine_copper" to 0.9)))
+
+        assertEquals(listOf(listOf(bot.accountName, "Tagalong")), recorded.targets)
+    }
+
+    @Test
+    fun `Naming one bot keeps the instruction to that bot`() {
+        val recorded = recording(led = listOf("Tagalong"))
+        val other = player("Bottier", x = 3).also { it["bot"] = Bot(it) }
+
+        replies(instant, recorded).heard(speaker, "Bottier go mine", listOf(bot, other))
+        client.respond(answers("153", order = 0.9, everyone = 0.9))
+        client.respond(task(mapOf("mine_copper" to 0.9)))
+
+        assertEquals(listOf(listOf(other.accountName)), recorded.targets)
+    }
+
+    @Test
+    fun `A bot called by name hears an instruction while it is answering somebody else`() {
+        val replies = replies(instant)
+        replies.heard(speaker, "Botty hello", listOf(bot))
+        val other = player("Human2", x = 1)
+
+        now = 1
+        replies.heard(other, "Botty go mine", listOf(bot))
+
+        assertEquals(2, client.requests.size)
+    }
+
+    @Test
+    fun `A bot answering somebody else does not talk over itself`() {
+        val replies = replies(instant)
+        replies.heard(speaker, "Botty hello", listOf(bot))
+        val other = player("Human3", x = 1)
+        now = 1
+        replies.heard(other, "Botty hello to you too", listOf(bot))
+
+        // Both answers arrive; only the one that was allowed to speak is said.
+        client.respond(answers("147"))
+
+        assertEquals(QuickChatPublic(0, 147, byteArrayOf()), sent())
+        assertNull(sent())
+    }
+
+    @Test
+    fun `An instruction to a bot busy answering is still carried out`() {
+        val recorded = recording()
+        val replies = replies(instant, recorded)
+        replies.heard(speaker, "Botty hello", listOf(bot))
+        client.respond(answers("147"))
+        val other = player("Human5", x = 1)
+
+        now = 1
+        replies.heard(other, "Botty go mine", listOf(bot))
+        client.respond(answers("153", order = 0.9))
+        client.respond(task(mapOf("mine_copper" to 0.9)))
+
+        assertEquals(listOf(listOf("mine_copper")), recorded.ordered)
+    }
+
+    @Test
+    fun `A bot that is busy and not named is left alone`() {
+        val replies = replies(instant)
+        replies.heard(speaker, "hello", listOf(bot))
+        val other = player("Human4", x = 1)
+
+        now = 1
+        replies.heard(other, "hello again", listOf(bot))
+
+        assertEquals(1, client.requests.size)
+    }
+
+    @Test
+    fun `A dropped request lets the bot speak again`() {
+        val replies = replies(instant)
+        replies.heard(speaker, "hi there", listOf(bot))
+        client.fail()
+
+        now = 1
+        replies.heard(speaker, "hello again", listOf(bot))
+
+        assertEquals(2, client.requests.size)
+    }
+
+    private fun crowd(vararg names: String): List<Player> = names.mapIndexed { i, name ->
+        player(name, x = 2 + i).also { it["bot"] = Bot(it) }
+    }
+
+    @Test
+    fun `A message to the room is answered by more than one bot`() {
+        val bots = crowd("Crowd1", "Crowd2", "Crowd3")
+        val replies = replies(instant)
+
+        replies.heard(speaker, "hi everyone", bots)
+        client.respond(answers("147", everyone = 0.9))
+        client.respond(answers("153", everyone = 0.9))
+        client.respond(answers("157", everyone = 0.9))
+
+        assertEquals(listOf("Crowd1", "Crowd2", "Crowd3"), client.requests.map { it.bot })
+        assertEquals(QuickChatPublic(0, 147, byteArrayOf()), bots[0].instructions.tryReceive().getOrNull())
+        assertEquals(QuickChatPublic(0, 153, byteArrayOf()), bots[1].instructions.tryReceive().getOrNull())
+        assertEquals(QuickChatPublic(0, 157, byteArrayOf()), bots[2].instructions.tryReceive().getOrNull())
+    }
+
+    @Test
+    fun `Nobody is offered what has already been said`() {
+        val bots = crowd("Crowd1", "Crowd2")
+        val replies = replies(instant)
+
+        replies.heard(speaker, "hi everyone", bots)
+        client.respond(answers("147", everyone = 0.9))
+
+        val second = client.requests[1].questions["reply"] as Question.Choice
+        assertFalse(second.criteria.containsKey("147"))
+        assertTrue(second.criteria.containsKey("153"))
+    }
+
+    @Test
+    fun `The crowd stops at the configured number of voices`() {
+        val bots = crowd("Crowd1", "Crowd2", "Crowd3", "Crowd4")
+        val settings = JevSettings(chatEnabled = true, chatCrowd = 2, chatDelayBaseMs = 0, chatDelayPerCharMs = 0, chatDelayMaxMs = 0)
+        val replies = replies(settings)
+
+        replies.heard(speaker, "hi everyone", bots)
+        client.respond(answers("147", everyone = 0.9))
+        client.respond(answers("153", everyone = 0.9))
+
+        assertEquals(2, client.requests.size)
+    }
+
+    @Test
+    fun `One bot still answers a message meant for one bot`() {
+        val bots = crowd("Crowd1", "Crowd2", "Crowd3")
+
+        replies(instant).heard(speaker, "hello", bots)
+        client.respond(answers("147", everyone = 0.1))
+
+        assertEquals(1, client.requests.size)
+    }
+
+    @Test
+    fun `Naming a bot keeps the answer to that bot`() {
+        val bots = crowd("Crowd1", "Crowd2", "Crowd3")
+
+        replies(instant).heard(speaker, "Crowd2 hello", bots)
+        client.respond(answers("147", everyone = 0.9))
+
+        assertEquals(listOf("Crowd2"), client.requests.map { it.bot })
+    }
+
+    @Test
+    fun `A bot that is busy is passed over`() {
+        val bots = crowd("Crowd1", "Crowd2", "Crowd3")
+        val replies = replies(instant)
+        // Crowd2 is already answering somebody else.
+        replies.heard(other("Human9"), "Crowd2 hello", bots)
+        client.requests.clear()
+
+        replies.heard(speaker, "hi everyone", bots)
+        // Only the first voice answers; Crowd2 is still waiting on its own reply.
+        client.respond("Crowd1", answers("147", everyone = 0.9))
+
+        assertEquals(listOf("Crowd1", "Crowd3"), client.requests.map { it.bot })
+    }
+
+    @Test
+    fun `The chain stops when the next bot has gone`() {
+        val bots = crowd("Crowd1", "Crowd2")
+        val replies = replies(instant)
+
+        replies.heard(speaker, "hi everyone", bots)
+        players.remove("Crowd2")
+        client.respond(answers("147", everyone = 0.9))
+
+        assertEquals(listOf("Crowd1"), client.requests.map { it.bot })
+    }
+
+    @Test
+    fun `A bot chiming in acts only for itself`() {
+        val recorded = recording()
+        val bots = crowd("Crowd1", "Crowd2")
+        val replies = replies(instant, recorded)
+
+        replies.heard(speaker, "everyone follow me", bots)
+        client.respond(answers("153", comeAlong = 0.9, everyone = 0.9))
+        // The second bot reads the same message as being sent away instead.
+        client.respond(answers("153", stopFollowing = 0.9))
+
+        assertEquals(listOf(listOf("Crowd1", "Crowd2")), recorded.followed)
+        assertEquals(listOf("Crowd2"), recorded.stoppedOnly)
+    }
+
+    @Test
+    fun `A repeated order costs one task request across the crowd`() {
+        val recorded = recording()
+        val bots = crowd("Crowd1", "Crowd2")
+        val replies = replies(instant, recorded)
+
+        replies.heard(speaker, "everyone go mine", bots)
+        client.respond("Crowd1", answers("153", order = 0.9, everyone = 0.9))
+        // The first voice's second-stage request, which fills the cache.
+        client.respond("Crowd1", task(mapOf("mine_copper" to 0.9)))
+        client.respond("Crowd2", answers("153", order = 0.9))
+
+        assertEquals(1, client.requests.count { it.questions.containsKey("task") })
+        assertEquals(2, recorded.ordered.size)
+    }
+
+    private companion object {
+        val ACTIVITIES = listOf("mine_copper", "chop_trees", "catch_shrimp")
     }
 }

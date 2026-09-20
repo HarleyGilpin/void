@@ -67,6 +67,22 @@ class JevAnswers(val answers: Map<String, JevAnswer>, val inputTokens: Int = 0) 
 /** An answered request, with what it cost to ask. */
 class JevResponse(val answers: JevAnswers, val latencyMs: Long)
 
+/**
+ * Map an ordered score onto a range of tick budgets.
+ *
+ * The response reports a position along the levels rather than one of them, so a budget between two
+ * positions is interpolated. The model is never asked for a number itself.
+ */
+fun scoreTicks(score: Double?, budgets: DoubleArray): Int {
+    if (score == null) {
+        return 0
+    }
+    val index = score.coerceIn(0.0, (budgets.size - 1).toDouble())
+    val low = budgets[index.toInt()]
+    val high = budgets[(index.toInt() + 1).coerceAtMost(budgets.lastIndex)]
+    return (low + (high - low) * (index - index.toInt())).toInt()
+}
+
 object JevProtocol {
 
     /**

@@ -26,8 +26,14 @@ import java.util.concurrent.atomic.AtomicInteger
  * no plan at all.
  */
 interface JevClient {
-    /** Send [request]. [onResult] is invoked off the game thread, and not at all on failure. */
-    fun request(request: JevRequest, onResult: (JevResponse) -> Unit)
+    /**
+     * Send [request]. [onResult] is invoked off the game thread.
+     *
+     * Exactly one of [onResult] and [onFailure] runs, so a caller that marked a bot busy while it
+     * waits always gets it back. Dropping a request is a failure like any other from here: the
+     * caller cannot tell the difference and must not be left waiting either way.
+     */
+    fun request(request: JevRequest, onResult: (JevResponse) -> Unit, onFailure: () -> Unit = {})
 
     fun close() {}
 }
@@ -54,24 +60,27 @@ class HttpJevClient(
         .connectTimeout(Duration.ofMillis(timeoutMs))
         .build()
 
-    override fun request(request: JevRequest, onResult: (JevResponse) -> Unit) {
+    override fun request(request: JevRequest, onResult: (JevResponse) -> Unit, onFailure: () -> Unit) {
         if (disabled || !limiter.allow()) {
+            onFailure()
             return
         }
         if (inFlight.get() >= maxConcurrent) {
             limiter.dropped()
+            onFailure()
             return
         }
         inFlight.incrementAndGet()
         val handler = CoroutineExceptionHandler { _, exception ->
             inFlight.decrementAndGet()
             limiter.failure()
+            notify(onFailure)
             logger.debug(exception) { "Activity selection request failed for '${request.bot}'." }
         }
         scope.launch(handler) {
             withContext(NonCancellable) {
                 try {
-                    send(request, onResult)
+                    send(request, onResult, onFailure)
                 } finally {
                     inFlight.decrementAndGet()
                 }
@@ -79,7 +88,16 @@ class HttpJevClient(
         }
     }
 
-    private suspend fun send(request: JevRequest, onResult: (JevResponse) -> Unit) {
+    /** A caller's own failure handling must not take the request machinery down with it. */
+    private fun notify(onFailure: () -> Unit) {
+        try {
+            onFailure()
+        } catch (exception: Exception) {
+            logger.warn(exception) { "Failure handler threw." }
+        }
+    }
+
+    private suspend fun send(request: JevRequest, onResult: (JevResponse) -> Unit, onFailure: () -> Unit) {
         val http = HttpRequest.newBuilder(URI.create(endpoint))
             .header("Content-Type", "application/json")
             .header("Authorization", "Bearer $key")
@@ -94,6 +112,7 @@ class HttpJevClient(
                 val answers = JevProtocol.parse(response.body())
                 if (answers == null) {
                     limiter.failure()
+                    notify(onFailure)
                     logger.debug { "Unreadable activity selection response for '${request.bot}'." }
                     return
                 }
@@ -102,18 +121,22 @@ class HttpJevClient(
             }
             401, 403 -> {
                 disabled = true
+                notify(onFailure)
                 logger.error { "Activity selection rejected the api key (status $status); disabling for this session." }
             }
             429 -> {
                 limiter.failure()
                 limiter.pause(retryAfter(response))
+                notify(onFailure)
             }
             in 500..599 -> {
                 limiter.failure()
                 limiter.pause(0)
+                notify(onFailure)
             }
             else -> {
                 limiter.failure()
+                notify(onFailure)
                 if (reported.add(status)) {
                     logger.warn { "Activity selection returned status $status: ${response.body().take(200)}" }
                 }

@@ -1,8 +1,13 @@
 package content.bot.ai
 
 /** A reply pool with fixed text, so chat tests don't need the cache. */
-class TestChatReplyPool(private val texts: Map<Int, String>) : ReplyPool {
+class TestChatReplyPool(
+    private val texts: Map<Int, String>,
+    private val groups: Map<String, List<Int>> = mapOf("agree" to listOf(153), "refuse" to listOf(154)),
+) : ReplyPool {
     override val ids: Set<Int> = texts.keys
 
     override fun text(id: Int): String? = texts[id]
+
+    override fun group(name: String): List<Int> = groups[name].orEmpty()
 }

@@ -5,6 +5,7 @@ import content.bot.FakeBehaviour
 import content.bot.FakeWorld
 import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.BehaviourState
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -18,8 +19,22 @@ class BotWalkToTest {
     private lateinit var player: Player
     private lateinit var bot: Bot
 
+    /**
+     * The game tick is global and nothing else puts it back.
+     *
+     * These tests rewind it to drive timers, while [WorldTest] only ever advances it, so a class
+     * that leaves it rewound strands every absolute tick a later test is holding.
+     */
+    private var ticks = 0
+
+    @AfterEach
+    fun restoreTick() {
+        GameLoop.tick = ticks
+    }
+
     @BeforeEach
     fun setup() {
+        ticks = maxOf(ticks, GameLoop.tick)
         player = Player(tile = Tile(3200, 3200))
         bot = Bot(player)
         GameLoop.tick = 0

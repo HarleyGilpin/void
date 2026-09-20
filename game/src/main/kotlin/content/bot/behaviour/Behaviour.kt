@@ -27,6 +27,16 @@ interface Behaviour {
     val actions: List<BotAction>
     val reactive: List<BotAction>
     val produces: Set<String>
+
+    /**
+     * Whether the behaviour underneath this one is paused while this is on top of the stack.
+     *
+     * The manager runs the root activity's [reactive] actions every tick whatever else the bot is
+     * doing, which is right for eating and praying but wrong for a bot that has been told to break
+     * off and come along: it would re-engage the moment it was interrupted.
+     */
+    val exclusive: Boolean
+        get() = false
 }
 
 fun loadBehaviours(

@@ -13,6 +13,9 @@ interface ReplyPool {
     val ids: Set<Int>
 
     fun text(id: Int): String?
+
+    /** The configured ids of one group, e.g. the phrases that mean yes. */
+    fun group(name: String): List<Int>
 }
 
 /**
@@ -37,6 +40,8 @@ class ChatReplyPool(
 
     /** Which configured group an id came from, for the decision log. */
     fun group(id: Int): String = groups.entries.firstOrNull { it.value.contains(id) }?.key ?: ""
+
+    override fun group(name: String): List<Int> = groups[name].orEmpty()
 
     fun load(path: String): ChatReplyPool {
         if (!File(path).exists()) {

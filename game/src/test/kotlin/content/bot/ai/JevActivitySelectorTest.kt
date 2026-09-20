@@ -5,6 +5,7 @@ import content.bot.Bot
 import content.bot.behaviour.action.BotWait
 import content.bot.behaviour.activity.BotActivity
 import content.bot.behaviour.condition.BotSkillLevel
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
@@ -50,8 +51,22 @@ class JevActivitySelectorTest {
         useAreaSignal = false,
     )
 
+    /**
+     * The game tick is global and nothing else puts it back.
+     *
+     * These tests rewind it to drive timers, while [WorldTest] only ever advances it, so a class
+     * that leaves it rewound strands every absolute tick a later test is holding.
+     */
+    private var ticks = 0
+
+    @AfterEach
+    fun restoreTick() {
+        GameLoop.tick = ticks
+    }
+
     @BeforeEach
     fun setup() {
+        ticks = maxOf(ticks, GameLoop.tick)
         GameLoop.tick = 0
         setRandom(object : FakeRandom() {
             override fun nextInt(until: Int) = 0

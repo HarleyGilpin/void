@@ -21,6 +21,8 @@ data class BotJewelleryTeleport(
     val condition: Condition? = null,
     val success: Condition? = null,
 ) : BotAction {
+    override val survival: Boolean = true
+
     override fun update(bot: Bot, world: BotWorld, frame: BehaviourFrame): BehaviourState {
         if (condition != null && !condition.check(bot.player)) {
             return BehaviourState.Success

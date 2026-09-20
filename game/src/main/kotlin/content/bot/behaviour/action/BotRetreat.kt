@@ -16,6 +16,7 @@ data class BotRetreat(
     val regroupHpPercent: Int,
     val condition: Condition? = null,
 ) : BotAction {
+    override val survival: Boolean = true
 
     override fun start(bot: Bot, world: BotWorld, frame: BehaviourFrame): BehaviourState {
         if (condition != null && !condition.check(bot.player)) {

@@ -16,6 +16,8 @@ import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasMa
 import world.gregs.voidps.engine.get
 
 data class BotPray(val id: String, val condition: Condition? = null) : BotAction {
+    override val survival: Boolean = true
+
     override fun update(bot: Bot, world: BotWorld, frame: BehaviourFrame): BehaviourState {
         val player = bot.player
         val shouldBeOn = condition?.check(player) ?: true

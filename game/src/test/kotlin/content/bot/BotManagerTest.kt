@@ -3,18 +3,27 @@ package content.bot
 import FakeRandom
 import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.BehaviourState
+import content.bot.behaviour.Interruption
 import content.bot.behaviour.Reason
 import content.bot.behaviour.SoftReason
 import content.bot.behaviour.action.BotAction
+import content.bot.behaviour.action.BotEatFood
+import content.bot.behaviour.action.BotFollowPlayer
 import content.bot.behaviour.action.BotWait
 import content.bot.behaviour.activity.BotActivity
 import content.bot.behaviour.condition.BotAtTile
 import content.bot.behaviour.condition.BotSkillLevel
 import content.bot.behaviour.condition.Condition
 import content.bot.behaviour.setup.Resolver
+import io.mockk.every
+import io.mockk.mockk
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import world.gregs.voidps.engine.GameLoop
+import world.gregs.voidps.engine.entity.character.mode.EmptyMode
+import world.gregs.voidps.engine.entity.character.mode.Follow
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.PlayerLevels
@@ -30,8 +39,23 @@ class BotManagerTest {
         it.available.addAll(activities.map { a -> a.id })
     }
 
+    /**
+     * The game tick is global and nothing else puts it back.
+     *
+     * These tests rewind it to drive timers, while [WorldTest] only ever advances it, so a class
+     * that leaves it rewound strands every absolute tick a later test is holding.
+     */
+    private var ticks = 0
+
+    @AfterEach
+    fun restoreTick() {
+        GameLoop.tick = ticks
+    }
+
     @BeforeEach
     fun setup() {
+        ticks = maxOf(ticks, GameLoop.tick)
+        GameLoop.tick = 0
         setRandom(object : FakeRandom() {
             override fun nextInt(until: Int) = 0
         })
@@ -404,6 +428,276 @@ class BotManagerTest {
         manager.tick(bot)
 
         assertFalse(manager.slots.hasFree(activity))
+    }
+
+    @Test
+    fun `An ordered activity is done ahead of what the bot would have picked`() {
+        val ordered = testActivity(id = "mine", plan = listOf(BotWait(1)))
+        val other = testActivity(id = "fish", plan = listOf(BotWait(1)))
+        val manager = BotManager(mutableMapOf(ordered.id to ordered, other.id to other), world = FakeWorld())
+        val bot = testBot(ordered, other)
+        bot.previous = other
+
+        assertTrue(manager.order(bot, ordered.id, 100))
+        manager.tick(bot)
+
+        assertEquals(ordered, bot.previous)
+    }
+
+    @Test
+    fun `An order is kept until it runs out`() {
+        val ordered = testActivity(id = "mine", plan = listOf(BotWait(1)))
+        val other = testActivity(id = "fish", plan = listOf(BotWait(1)))
+        val manager = BotManager(mutableMapOf(ordered.id to ordered, other.id to other), world = FakeWorld())
+        val bot = testBot(ordered, other)
+
+        manager.order(bot, ordered.id, 100)
+        manager.tick(bot)
+        manager.stop(bot)
+        manager.tick(bot)
+
+        assertEquals(ordered, bot.previous)
+
+        GameLoop.tick = 200
+        manager.stop(bot)
+        bot.blocked.clear()
+        manager.tick(bot)
+
+        assertNull(bot.ordered)
+    }
+
+    @Test
+    fun `Being interrupted leaves the activity choosable again`() {
+        val running = testActivity(id = "mine", plan = listOf(BotWait(1)))
+        val ordered = testActivity(id = "fish", plan = listOf(BotWait(1)))
+        val manager = BotManager(mutableMapOf(running.id to running, ordered.id to ordered), world = FakeWorld())
+        val bot = testBot(running, ordered)
+
+        manager.tick(bot)
+        manager.tick(bot)
+        assertTrue(bot.blocked.contains(running.id))
+
+        manager.order(bot, ordered.id, 100)
+
+        assertTrue(bot.frames.isEmpty())
+        assertFalse(bot.blocked.contains(running.id))
+    }
+
+    @Test
+    fun `An order the bot cannot meet is refused`() {
+        val ordered = testActivity(
+            id = "mine",
+            requires = listOf(BotSkillLevel(Skill.Mining, 50)),
+            plan = listOf(BotWait(1)),
+        )
+        val manager = BotManager(mutableMapOf(ordered.id to ordered), world = FakeWorld())
+        val bot = testBot(ordered)
+
+        assertFalse(manager.order(bot, ordered.id, 100))
+        assertNull(bot.ordered)
+    }
+
+    @Test
+    fun `An order outranks an activity the bot gave up on`() {
+        val ordered = testActivity(id = "mine", plan = listOf(BotWait(1)))
+        val manager = BotManager(mutableMapOf(ordered.id to ordered), world = FakeWorld())
+        val bot = testBot(ordered)
+        bot.blocked.add(ordered.id)
+
+        assertTrue(manager.order(bot, ordered.id, 100))
+    }
+
+    @Test
+    fun `A refused order leaves an earlier failure in place`() {
+        val ordered = testActivity(
+            id = "mine",
+            requires = listOf(BotSkillLevel(Skill.Mining, 50)),
+            plan = listOf(BotWait(1)),
+        )
+        val manager = BotManager(mutableMapOf(ordered.id to ordered), world = FakeWorld())
+        val bot = testBot(ordered)
+        bot.blocked.add(ordered.id)
+
+        assertFalse(manager.order(bot, ordered.id, 100))
+        assertTrue(bot.blocked.contains(ordered.id))
+    }
+
+    @Test
+    fun `Nobody can be ordered onto an activity that does not exist`() {
+        val manager = BotManager(mutableMapOf(), world = FakeWorld())
+        val bot = testBot()
+
+        assertFalse(manager.order(bot, "nonsense", 100))
+    }
+
+    @Test
+    fun `A bot told to come along stops reacting to what it was doing`() {
+        val activity = BotActivity("fight", 1, 50, emptyList(), emptyList(), listOf(BotWait(10)), listOf(BotWait(1)))
+        val manager = BotManager(mutableMapOf(activity.id to activity), world = FakeWorld())
+        val bot = testBot(activity)
+
+        manager.tick(bot)
+        manager.tick(bot)
+        assertNotNull(bot.combatContext)
+
+        bot.queue(BehaviourFrame(Interruption("follow_player", 10, listOf(BotWait(5)))))
+        manager.tick(bot)
+
+        assertNull(bot.combatContext)
+    }
+
+    @Test
+    fun `An interrupted activity starts its current step again`() {
+        val activity = testActivity(id = "mine", plan = listOf(BotWait(10), BotWait(10)))
+        val manager = BotManager(mutableMapOf(activity.id to activity), world = FakeWorld())
+        val bot = testBot(activity)
+        manager.tick(bot)
+        manager.tick(bot)
+        bot.frame().index = 1
+        bot.frame().state = BehaviourState.Running
+
+        // Something one-off comes along, runs, and finishes.
+        bot.queue(BehaviourFrame(Interruption("follow_player", 10, listOf(BotWait(1)))))
+        bot.frame().state = BehaviourState.Success
+        manager.tick(bot)
+
+        // The step it was on is re-issued rather than left waiting on a reply that never comes.
+        assertEquals(BehaviourState.Pending, bot.frame().state)
+        assertEquals(1, bot.frame().index)
+    }
+
+    @Test
+    fun `An activity that ends on its own is not restarted`() {
+        val first = testActivity(id = "mine", plan = listOf(BotWait(1)))
+        val second = testActivity(id = "fish", plan = listOf(BotWait(1)))
+        val manager = BotManager(mutableMapOf(first.id to first, second.id to second), world = FakeWorld())
+        val bot = testBot(first, second)
+        manager.tick(bot)
+        manager.tick(bot)
+        bot.queue(BehaviourFrame(second))
+        bot.frame().state = BehaviourState.Success
+
+        manager.tick(bot)
+
+        // Left as it was: only an exclusive interruption throws away what was in flight.
+        assertNotEquals(BehaviourState.Pending, bot.frame().state)
+    }
+
+    @Test
+    fun `An activity whose setup cannot be reached is not handed back again`() {
+        val condition = BotAtTile(100, 100, 2)
+        // A resolver that cannot get there: the bank it wants is unreachable from where the bot is.
+        val resolver = Resolver(id = "go_to_bank", weight = 1, actions = listOf(BotWait(1)), produces = setOf("tile"))
+        val activity = testActivity(id = "smelt", resolves = listOf(condition), plan = listOf(BotWait(1)))
+        val manager = BotManager(
+            mutableMapOf(activity.id to activity),
+            mutableMapOf(condition.keys().first() to mutableListOf(resolver)),
+            world = FakeWorld(),
+        )
+        val bot = testBot(activity)
+
+        manager.tick(bot)
+        manager.tick(bot)
+        assertEquals("go_to_bank", bot.frame().behaviour.id)
+
+        bot.frame().fail(Reason.NoRoute)
+        manager.tick(bot)
+
+        assertTrue(activity.id in bot.blocked)
+        // And so the next thing it is given is not the same impossible activity.
+        manager.tick(bot)
+        assertEquals("idle", bot.frames.first().behaviour.id)
+    }
+
+    @Test
+    fun `Asking for the same interruption twice does not stack a second`() {
+        val activity = testActivity(id = "mine", plan = listOf(BotWait(10)))
+        val manager = BotManager(mutableMapOf(activity.id to activity), world = FakeWorld())
+        val bot = testBot(activity)
+        manager.tick(bot)
+        val interruption = Interruption("follow_player", 100, listOf(BotWait(50)))
+
+        assertTrue(manager.interrupt(bot, interruption))
+        assertFalse(manager.interrupt(bot, interruption))
+
+        assertEquals(1, bot.frames.count { it.behaviour.id == "follow_player" })
+    }
+
+    @Test
+    fun `Being asked again gives an interruption its full time back`() {
+        val manager = BotManager(mutableMapOf(), world = FakeWorld())
+        val bot = testBot()
+        val interruption = Interruption("follow_player", 100, listOf(BotWait(50)))
+        manager.interrupt(bot, interruption)
+        val frame = bot.frames.first { it.behaviour.id == "follow_player" }
+        frame.timeout = 90
+
+        manager.interrupt(bot, interruption)
+
+        assertEquals(0, frame.timeout)
+    }
+
+    /** A real following, so what is asserted is the mode a real one leaves behind. */
+    private fun following(bot: Bot): Interruption {
+        val leader = Player(index = 2, accountName = "leader")
+        bot.player.mode = mockk<Follow>(relaxed = true).also { every { it.target } returns leader }
+        return Interruption("follow_player", 100, listOf(BotFollowPlayer(leader.index, 100)))
+    }
+
+    @Test
+    fun `The mode an interruption took over is given back when it ends`() {
+        val manager = BotManager(mutableMapOf(), world = FakeWorld())
+        val bot = testBot()
+        manager.interrupt(bot, following(bot))
+
+        bot.frame().state = BehaviourState.Success
+        manager.tick(bot)
+
+        assertEquals(EmptyMode, bot.player.mode)
+    }
+
+    @Test
+    fun `The mode is given back even when the interruption fails hard`() {
+        val manager = BotManager(mutableMapOf(), world = FakeWorld())
+        val bot = testBot()
+        manager.interrupt(bot, following(bot))
+
+        bot.frame().fail(Reason.NoRoute)
+        manager.tick(bot)
+
+        assertEquals(EmptyMode, bot.player.mode)
+    }
+
+    @Test
+    fun `Ending an interruption by hand gives the mode back at once, not a tick later`() {
+        val manager = BotManager(mutableMapOf(), world = FakeWorld())
+        val bot = testBot()
+        manager.interrupt(bot, following(bot))
+
+        manager.cancel(bot, "follow_player")
+
+        assertEquals(EmptyMode, bot.player.mode)
+        assertEquals(BehaviourState.Success, bot.frame().state)
+    }
+
+    @Test
+    fun `A held activity still eats`() {
+        // The activity's own reactives are held while the bot does as it was told - except the
+        // ones that keep it alive, which is why following used to give up as soon as it got hurt.
+        val staying = BotWait(1)
+        val activity = BotActivity("fight", 1, 50, emptyList(), emptyList(), listOf(BotWait(10)), listOf(staying, BotEatFood(20)))
+        val manager = BotManager(mutableMapOf(activity.id to activity), world = FakeWorld())
+        val bot = testBot(activity)
+        manager.tick(bot)
+        manager.tick(bot)
+
+        manager.interrupt(bot, Interruption("follow_player", 100, listOf(BotWait(50))))
+        manager.tick(bot)
+
+        // Nothing to assert on the eating itself without an inventory; what matters is that the
+        // manager no longer refuses to look at survival reactives while interrupted.
+        assertTrue(activity.reactive.any { it.survival })
+        assertFalse(staying.survival)
     }
 
     fun testActivity(

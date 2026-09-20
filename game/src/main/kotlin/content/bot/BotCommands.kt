@@ -53,6 +53,7 @@ import world.gregs.voidps.engine.timer.*
 import world.gregs.voidps.network.client.DummyClient
 import world.gregs.voidps.network.login.protocol.visual.update.player.BodyColour
 import world.gregs.voidps.network.login.protocol.visual.update.player.BodyPart
+import world.gregs.voidps.type.Tile
 import world.gregs.voidps.type.random
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -181,13 +182,39 @@ class BotCommands(
             loadSettings()
         }
 
-        adminCommand("bots", intArg("count", optional = true), desc = "Spawn (count) number of bots", handler = ::spawn)
+        adminCommand("bots", intArg("count", optional = true), desc = "Spawn (count) number of bots where you are standing", handler = ::spawn)
         adminCommand("clear_bots", intArg("count", optional = true), desc = "Clear all or some amount of bots", handler = ::clear)
         adminCommand("bot", stringArg("task", optional = true, autofill = manager.activityNames), desc = "Toggle yourself on/off as a bot player", handler = ::toggle)
         adminCommand("bot_info", stringArg("name", optional = true, desc = "Filter by bot name", autofill = accountDefinitions.displayNames.keys), desc = "Print bot info", handler = ::info)
         adminCommand("combatbots", stringArg("arena", autofill = { contexts.flatMap { it.arenaKeys() }.toSet() }), intArg("count", optional = true), desc = "Spawn combat bots for a named arena", handler = ::combatBots)
         adminCommand("bot_stress", intArg("ticks", optional = true), intArg("warmup", optional = true), desc = "Measure BotManager perf for N ticks (default 500); optional warmup ticks delay measurement.", handler = ::botStress)
         adminCommand("bot_ai", stringArg("mode", optional = true, autofill = setOf("on", "off", "echo", "quiet")), desc = "Show recent bot activity model decisions, or toggle logging with on/off/echo/quiet.", handler = ::botAi)
+        adminCommand(
+            "bot_order",
+            stringArg("name", desc = "Bot name, or 'all' for every bot", autofill = accountDefinitions.displayNames.keys),
+            stringArg("activity", autofill = manager.activityNames),
+            intArg("seconds", optional = true),
+            desc = "Tell a bot (or all of them) to drop what it's doing and do an activity for a while.",
+            handler = ::botOrder,
+        )
+    }
+
+    /** The same path a spoken order takes, with no model in the way. */
+    fun botOrder(player: Player, args: List<String>) {
+        val name = args.getOrNull(0) ?: return
+        val activity = args.getOrNull(1) ?: return
+        val ticks = TimeUnit.SECONDS.toTicks(args.getOrNull(2)?.toIntOrNull() ?: 300)
+        if (!manager.activityNames.contains(activity)) {
+            player.message("bot_order: no activity called '$activity'.", ChatType.Console)
+            return
+        }
+        val bots = if (name.equals("all", ignoreCase = true)) manager.bots.toList() else manager.bots.filter { it.player.name.equals(name, ignoreCase = true) }
+        if (bots.isEmpty()) {
+            player.message("bot_order: no bot called '$name'.", ChatType.Console)
+            return
+        }
+        val ordered = bots.count { manager.order(it, activity, ticks) }
+        player.message("bot_order: $ordered of ${bots.size} bots now doing '$activity' for $ticks ticks.", ChatType.Console)
     }
 
     @Suppress("UNUSED_PARAMETER")
@@ -292,6 +319,9 @@ class BotCommands(
     @Suppress("UNUSED_PARAMETER")
     fun spawn(player: Player, args: List<String>) {
         val count = args[0].toIntOrNull() ?: 1
+        // Where the person asking is standing, rather than one of the usual city spots: bots
+        // summoned by hand are wanted here, to be talked to or followed about.
+        val tile = player.tile
         GlobalScope.launch {
             repeat(count) {
                 if (it % Settings["network.maxLoginsPerTick", 25] == 0) {
@@ -301,7 +331,7 @@ class BotCommands(
                         }
                     }
                 }
-                spawn()
+                spawn(tile)
             }
         }
     }
@@ -368,7 +398,8 @@ class BotCommands(
         }
     }
 
-    fun spawn() {
+    /** @param tile where to put them, or null to scatter them around the usual city spots. */
+    fun spawn(tile: Tile? = null) {
         GlobalScope.launch(Contexts.Game) {
             counter++
             val name = if (Settings["bots.numberedNames", false]) {
@@ -386,7 +417,7 @@ class BotCommands(
                 "${prefix}$selected"
             }
             val areas = setOf("lumbridge_teleport", "varrock_teleport", "draynor_bank")
-            val player = Player(tile = Areas[areas.random()].random(), accountName = name)
+            val player = Player(tile = tile ?: Areas[areas.random()].random(), accountName = name)
             val bot = player.initBot()
             loader.connect(player, DummyClient(), viewport = Settings["development.bots.live", false])
             setAppearance(player)

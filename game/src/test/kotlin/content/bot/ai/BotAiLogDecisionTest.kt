@@ -7,6 +7,33 @@ import org.junit.jupiter.api.Test
 
 class BotAiLogDecisionTest {
 
+    /**
+     * The in-game command reads this ring. It used to be fed only by the model selector, so when
+     * the weighted one became the default `::bot_ai` reported nothing at all while the file
+     * underneath filled up normally.
+     */
+    @Test
+    fun `A weighted choice reaches the in-game command`() {
+        BotAiLog.enabled = true
+        try {
+            BotAiLog.selection(
+                bot = "BrightDim",
+                archetype = "skiller",
+                previous = "varrock_copper_mining",
+                chosen = "lumbridge_net_fishing",
+                considered = listOf("lumbridge_net_fishing" to 0.6, "varrock_copper_mining" to 0.4),
+                stickTicks = 300,
+                candidates = 9,
+            )
+
+            val last = BotAiLog.recent().last()
+            assertEquals("lumbridge_net_fishing", last.chosen)
+            assertEquals("skiller", last.archetype)
+        } finally {
+            BotAiLog.enabled = false
+        }
+    }
+
     private fun decision(
         chosen: String,
         alternatives: List<Pair<String, Double>>,
