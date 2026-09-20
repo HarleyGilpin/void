@@ -29,6 +29,7 @@ class JevSettings(
     /** Look beyond the curated pool, by choosing a menu category and then a phrase within it. */
     val chatCascade: Boolean = Settings["bots.ai.chat.cascade", true],
     val chatCategories: String = Settings["bots.ai.chat.categories", "./data/bot/ai/chat_categories.toml"],
+    val chatItemAliases: String = Settings["bots.ai.chat.itemAliases", "./data/bot/ai/item_aliases.toml"],
     /** all, relevant (the current activity's skill) or combat. */
     val chatLevels: String = Settings["bots.ai.chat.levels", "all"],
     /** Act on being told to go and do something else, rather than only saying yes to it. */

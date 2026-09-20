@@ -338,7 +338,7 @@ id = 7936
 price = 129
 limit = 25000
 weight = 0.002
-aka = ["pure_ess", "pure_esse", "p_ess", "p_esse", "p_essence", "rune_essence", "rune_ess", "essence"]
+aka = ["pure_ess", "pure_esse", "p_ess", "p_esse", "p_essence"]
 examine = "An uncharged Rune Stone of extra capability. Used in Runecrafting for training and production."
 
 [pure_essence_noted]

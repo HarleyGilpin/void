@@ -129,8 +129,9 @@ object ActivitySelectors {
         }
         pool.load(Settings["bots.ai.chat.replies", "./data/bot/ai/chat_replies.toml"])
         val categories = if (settings.chatCascade) ChatCategories().load(settings.chatCategories) else ChatCategories()
+        val aliases = ItemAliases().load(settings.chatItemAliases)
         logger.info { "bots.ai.chat: enabled, ${pool.ids.size} reply phrases, ${categories.labels.size} categories, ${orders.activities.size} orderable activities." }
-        return BotChatReplies(client(key, settings), pool, categories, descriptions, settings, orders).phrases { id -> phrases.getOrNull(id) }
+        return BotChatReplies(client(key, settings), pool, categories, descriptions, settings, orders, aliases = aliases).phrases { id -> phrases.getOrNull(id) }
     }
 }
 

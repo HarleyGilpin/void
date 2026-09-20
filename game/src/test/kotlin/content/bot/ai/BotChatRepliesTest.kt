@@ -154,6 +154,7 @@ class BotChatRepliesTest {
         settings: JevSettings = JevSettings(chatEnabled = true, chatMaxCandidates = 45),
         botOrders: BotOrders = orders(settings),
         descriptions: ActivityDescriptions = descriptions(),
+        aliases: ItemAliases = ItemAliases(),
     ): BotChatReplies {
         lastOrders = botOrders
         val replyPool = TestChatReplyPool(pool.texts)
@@ -168,6 +169,7 @@ class BotChatRepliesTest {
             find = { name -> players[name] },
             // Run the next voice where it is handed over, so tests stay a straight line.
             queue = { _, block -> block() },
+            aliases = aliases,
         )
             // Categories hold ids, so a lookup is needed to turn them back into phrases.
             .phrases { id -> pool.texts[id]?.let { QuickChatPhraseDefinition(id = id, stringParts = arrayOf(it)) } }
@@ -1538,6 +1540,19 @@ class BotChatRepliesTest {
         replies(instant).heard(speaker, "can i buy your rune essence?", listOf(bot))
 
         assertEquals("pure essence, also called pure ess, rune essence", client.requests.single().state["you_have_to_sell"])
+    }
+
+    @Test
+    fun `What players ask for when they mean it is told to the model too`() {
+        // Rune essence and pure essence are different items; a player asking a bot for the one
+        // means the other on this world.
+        stocked(bot, "pure_essence")
+        val file = File(directory, "aliases.toml")
+        file.writeText("[pure_essence]\nnames = [\"rune essence\"]")
+
+        replies(instant, aliases = ItemAliases().load(file.absolutePath)).heard(speaker, "can i buy your rune essence?", listOf(bot))
+
+        assertEquals("pure essence, also called rune essence", client.requests.single().state["you_have_to_sell"])
     }
 
     @Test

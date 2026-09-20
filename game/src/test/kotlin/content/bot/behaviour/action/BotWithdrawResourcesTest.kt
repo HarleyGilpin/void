@@ -89,6 +89,23 @@ class BotWithdrawResourcesTest {
     private fun clicked(): InteractInterface = sent.single() as InteractInterface
 
     @Test
+    fun `Notes are switched off again once everything is out`() {
+        // Left on, the pickaxe resolver took out a noted pickaxe, deposited it, took it out again.
+        player["bank_notes"] = true
+
+        val state = update()
+
+        assertEquals(NOTE_MODE, clicked().componentId)
+        assertTrue(state is BehaviourState.Wait)
+    }
+
+    @Test
+    fun `With nothing to take out and notes off, nothing is clicked`() {
+        assertEquals(BehaviourState.Success, update())
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
     fun `Notes are switched on before anything is withdrawn`() {
         player.bank.add("copper_ore", 20)
 
@@ -127,7 +144,7 @@ class BotWithdrawResourcesTest {
     fun `A full inventory is done, however much is left in the bank`() {
         // A seeded bank held forty kinds; the twenty-ninth Withdraw-All hit a full inventory every
         // tick for the rest of the session.
-        player["bank_notes"] = true
+        player["bank_notes"] = false
         player.bank.add("copper_ore", 20)
         repeat(28) { player.inventory.add("bronze_pickaxe", 1) }
 
@@ -138,7 +155,7 @@ class BotWithdrawResourcesTest {
     @Test
     fun `Something that cannot be noted and does not stack is left in the bank`() {
         // It would come out as up to twenty-eight slots, which is not one stack of each.
-        player["bank_notes"] = true
+        player["bank_notes"] = false
         player.bank.add("raw_shrimp", 20)
 
         assertEquals(BehaviourState.Success, update())
@@ -148,7 +165,7 @@ class BotWithdrawResourcesTest {
     @Test
     fun `Something this sort of bot does not sell stays in the bank`() {
         BotResources.sells(listOf(Archetype("skiller", "gathers", 1, listOf("raw_shrimp"))))
-        player["bank_notes"] = true
+        player["bank_notes"] = false
         player.bank.add("copper_ore", 20)
 
         assertEquals(BehaviourState.Success, update())
@@ -157,7 +174,7 @@ class BotWithdrawResourcesTest {
 
     @Test
     fun `A bank with nothing gathered left in it is done`() {
-        player["bank_notes"] = true
+        player["bank_notes"] = false
         player.bank.add("bronze_pickaxe", 1)
 
         assertEquals(BehaviourState.Success, update())

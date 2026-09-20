@@ -38,14 +38,19 @@ data class BotWithdrawResources(val item: String? = null) : BotAction {
         if (player.menu != BANK) {
             return BehaviourState.Failed(Reason.Invalid("The bank is not open."))
         }
-        if (player.inventory.isFull()) {
+        val next = if (player.inventory.isFull()) null else player.bank.items.firstOrNull { !it.isEmpty() && wanted(bot, it) && fitsAsOne(player, it) }
+        if (next == null) {
+            // Done - and the bank left as it was found. Note mode stays with the account, and a
+            // bot that left it on came back from a sale to find the pickaxe resolver taking out a
+            // noted pickaxe, depositing it, taking it out again, for the rest of the session.
+            if (player[NOTES, false]) {
+                return click(bot, world, frame, BotInterfaceOption(TOGGLE_NOTES, "bank:note_mode"))
+            }
             return BehaviourState.Success
         }
         if (!player[NOTES, false]) {
             return click(bot, world, frame, BotInterfaceOption(TOGGLE_NOTES, "bank:note_mode"))
         }
-        val next = player.bank.items.firstOrNull { !it.isEmpty() && wanted(bot, it) && fitsAsOne(player, it) }
-            ?: return BehaviourState.Success
         return click(bot, world, frame, BotInterfaceOption(WITHDRAW_ALL, "bank:inventory:${next.id}"))
     }
 

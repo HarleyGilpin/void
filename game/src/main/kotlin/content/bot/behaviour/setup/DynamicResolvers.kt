@@ -14,6 +14,7 @@ import content.bot.behaviour.condition.BotInArea
 import content.bot.behaviour.condition.BotInterfaceOpen
 import content.bot.behaviour.condition.BotInventorySetup
 import content.bot.behaviour.condition.BotItem
+import content.bot.behaviour.condition.BotVariable
 import content.bot.behaviour.condition.Condition
 import content.entity.npc.shop.stock.Price
 import content.entity.player.bank.bank
@@ -163,6 +164,8 @@ object DynamicResolvers {
         actions.add(BotGoToNearest("bank"))
         actions.add(BotInteractObject("Use-quickly", "bank_booth*", success = BotInterfaceOpen("bank")))
         actions.add(BotInterfaceOption("Deposit carried items", "bank:carried", success = BotInventorySetup(listOf(BotItem(setOf("empty"), min = 28)))))
+        // Items, not notes: whatever the last visit left the toggle at.
+        actions.add(BotInterfaceOption("Toggle item/note withdrawl", "bank:note_mode", condition = BotVariable("bank_notes", true, false)))
         var found = false
         for (entry in items) {
             val item = player.bank.items.firstOrNull { item -> valid(player, item, entry) }

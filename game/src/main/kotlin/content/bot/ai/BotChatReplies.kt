@@ -49,6 +49,8 @@ class BotChatReplies(
     private val find: (String) -> Player? = { Players.findByAccount(it) },
     /** Handing work back to the game loop, where live player state may be read again. */
     private val queue: (String, () -> Unit) -> Unit = { name, block -> World.queue(name, 0, block) },
+    /** What players call the things bots sell, beside the item table's own names. */
+    private val aliases: ItemAliases = ItemAliases(),
 ) {
     private val logger = InlineLogger("BotChatReplies")
 
@@ -275,13 +277,15 @@ class BotChatReplies(
      *
      * "Can I buy your rune essence?" to a bot holding pure essence read as none of these - the
      * model matched the words and the words did not match. The item table's `aka` list is what
-     * players actually call a thing, so it goes in beside the name.
+     * players call the same thing, and [ItemAliases] what they ask for when they mean it; both
+     * go in beside the name.
      */
     private fun named(id: String): String {
         val definition = ItemDefinitions.getOrNull(id) ?: return id.replace('_', ' ')
         val name = definition.name.lowercase()
-        val aka = definition.getOrNull<List<String>>(AKA)?.map { it.replace('_', ' ').lowercase() }?.filter { it != name }.orEmpty()
-        return if (aka.isEmpty()) name else "$name, also called ${aka.joinToString(", ")}"
+        val aka = definition.getOrNull<List<String>>(AKA)?.map { it.replace('_', ' ').lowercase() }.orEmpty()
+        val others = (aka + aliases.names(id)).map { it.lowercase() }.filter { it != name }.distinct()
+        return if (others.isEmpty()) name else "$name, also called ${others.joinToString(", ")}"
     }
 
     /**

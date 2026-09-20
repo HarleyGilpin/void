@@ -1,0 +1,10 @@
+# What a player calls a thing when they mean something a bot has to sell.
+#
+# Not nicknames for the same item - the item table's `aka` covers those and is read as well.
+# These are different items a player asks for that a bot answers with the one it sells. Words,
+# not ids: they go to the model beside the item's own name.
+
+# On a members world the rocks give pure essence to anyone past Mining 30, so that is what a
+# player asking for rune essence gets.
+[pure_essence]
+names = ["rune essence", "essence"]

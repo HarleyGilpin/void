@@ -33,7 +33,9 @@ naming another skill are not offered to it. Numbers never reach the model - it c
 count - so the bot's stock reaches it as names - and, only when a message names an item, what the bot
 wears, carries and banks, as names too, and the last `bots.ai.chat.history` lines said near it
 within `historySeconds` as `recent_conversation` - and prices/quantities are settled by `BotHoldings`,
-`BotPrices` and `BotTradePolicy`. An order is read in two steps - which *kind* (a skill, or a
+`BotPrices` and `BotTradePolicy`. Stock is named to the model with the item table's `aka` names and
+`data/bot/ai/item_aliases.toml` (what players ask for when they mean it: "rune essence" for pure
+essence). An order is read in two steps - which *kind* (a skill, or a
 skill-less task like the exchange trip) against "none of these", then which activity of that kind -
 because over sixty look-alike activities the way out won by default. An order is acknowledged on being heard and worked out after; a
 *purchase* is not - nothing is said until the second question settles which thing was meant, then
