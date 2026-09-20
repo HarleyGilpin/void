@@ -26,6 +26,15 @@ interface ActivitySelector {
     /** Called once per [content.bot.BotManager.run], before any bot ticks. Game thread. */
     fun tick() {}
 
+    /**
+     * The activity table has finished loading, with every id in it.
+     *
+     * Where a selector reads a table of its own, this is the point at which the two can be held up
+     * against each other: a skill nothing mentions, or an activity nothing describes, is a typo
+     * that would otherwise only show as a bot quietly preferring the wrong things.
+     */
+    fun loaded(activities: Set<String>) {}
+
     fun added(bot: Bot) {}
 
     fun removed(bot: Bot) {}
@@ -114,7 +123,7 @@ object ActivitySelectors {
             Settings["bots.ai.descriptions", "./data/bot/ai/activity_descriptions.toml"],
             Settings["bots.ai.archetypes", "./data/bot/ai/archetypes.toml"],
         )
-        val weights = ActivityWeights().load(Settings["bots.weights", "./data/bot/ai/activity_weights.toml"])
+        val weights = ActivityWeights().load(Settings["bots.ai.weights", "./data/bot/ai/activity_weights.toml"])
         if (weights.isEmpty) {
             RandomActivitySelector()
         } else {

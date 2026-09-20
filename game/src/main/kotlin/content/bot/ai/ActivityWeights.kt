@@ -11,7 +11,9 @@ import java.util.concurrent.TimeUnit
  * How much one sort of player likes each skill, and how long they stay with one thing.
  *
  * Weights are percentages so the file needs no decimals: 300 means three times as likely as a skill
- * the table does not mention, matching the way the model settings already read fractions.
+ * the table does not mention, matching the way the model settings already read fractions. Zero
+ * means never, and `other_skills = 0` therefore means an archetype that will only ever do the
+ * skills it names - a bot with nothing else left idles rather than falling back to anything.
  */
 class ArchetypeWeights(
     val id: String,

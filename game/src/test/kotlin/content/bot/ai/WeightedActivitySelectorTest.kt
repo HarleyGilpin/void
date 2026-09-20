@@ -204,6 +204,22 @@ class WeightedActivitySelectorTest {
     }
 
     @Test
+    fun `An archetype that wants none of this picks none of it`() {
+        // `other_skills = 0` is the one way of saying "not this sort of player". Falling through
+        // to a uniform draw over everything when it ruled everything out was the opposite of it.
+        val fussy = """
+            [hermit]
+            other_skills = 0
+            stick_minutes = [5, 25]
+        """.trimIndent()
+        val selector = selector(archetype = "hermit", contents = fussy)
+        val bot = bot()
+        selector.added(bot)
+
+        assertNull(selector.select(bot, candidates("mine_copper", "chop_trees"), null))
+    }
+
+    @Test
     fun `A bot never added is still given something`() {
         val selector = selector()
 

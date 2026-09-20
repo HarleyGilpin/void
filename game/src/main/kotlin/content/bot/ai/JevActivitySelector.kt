@@ -31,6 +31,11 @@ class JevActivitySelector(
     private val arrivals = ConcurrentLinkedQueue<Pair<String, BotPlan>>()
     private val weights = ArrayList<Pair<BotActivity, Double>>(64)
 
+    /** Generated text reads like an identifier, which is what a zero-shot model reads worst. */
+    override fun loaded(activities: Set<String>) {
+        descriptions.warnUncovered(activities)
+    }
+
     override fun tick() {
         while (true) {
             val (name, plan) = arrivals.poll() ?: return

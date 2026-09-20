@@ -1,5 +1,6 @@
 package content.bot.ai
 
+import com.github.michaelbull.logging.InlineLogger
 import content.bot.Bot
 import content.bot.behaviour.activity.BotActivity
 import content.entity.death.weightedSample
@@ -25,7 +26,25 @@ class WeightedActivitySelector(
     private val now: () -> Int = { GameLoop.tick },
 ) : ActivitySelector {
 
+    private val logger = InlineLogger("WeightedActivitySelector")
+
     private val bots = HashMap<String, BotPreferences>()
+
+    /**
+     * Held up against the table, once, while somebody is still reading the log.
+     *
+     * A misspelled skill in the weight table is silent otherwise: it weighs nothing, the activity
+     * it was meant for falls to `other_skills`, and the archetype quietly stops preferring the one
+     * thing it was written to prefer.
+     */
+    override fun loaded(activities: Set<String>) {
+        descriptions.warnUncovered(activities)
+        val skills = activities.mapTo(mutableSetOf()) { descriptions.skill(it) }
+        val uncovered = weights.uncovered(skills)
+        if (uncovered.isNotEmpty()) {
+            logger.warn { "No bot archetype mentions ${uncovered.sorted()}; activities training them are as likely as anything else." }
+        }
+    }
 
     private class BotPreferences(val archetype: Archetype) {
         var started = 0
@@ -65,7 +84,11 @@ class WeightedActivitySelector(
         if (previous != null && previous.id == preferences.current && current - preferences.started < preferences.stickTicks) {
             return previous
         }
-        val chosen = choose(bot.player.accountName, preferences, candidates, previous) ?: previous ?: candidates.randomOrNull(random) ?: return null
+        // No fall through to a uniform draw. `other_skills = 0` is the one way of saying "not
+        // this sort of player", and picking uniformly over everything when it ruled everything out
+        // was the exact opposite of what the table said. The bot keeps what it had, or the manager
+        // falls back for it.
+        val chosen = choose(bot.player.accountName, preferences, candidates, previous) ?: previous ?: return null
         if (chosen.id != preferences.current) {
             if (preferences.current.isNotEmpty()) {
                 preferences.remember(preferences.current)
