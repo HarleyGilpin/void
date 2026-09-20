@@ -52,8 +52,11 @@ banked run `sell_resources_at_grand_exchange`: notes out of the bank, `teleport`
 take-off restrictions kept), the walk to the clerks, real offers at `bots.trade.markupPercent`
 over guide. `BotSellResources` and `GrandExchange.offerSell/collect` are the shared path with the
 interface. Player trades go through the real trade screen (`BotTradePlayer`), one click a tick, and a buyer
-is offered only what the bot's sort sells; a gift the other way (a better tool) is not bounded. The
-bot sends the trade request itself in both directions, again every 15 ticks until answered.
+is offered only what the bot's sort sells; a gift the other way is not bounded but must be a better
+tool, or gear the bot can wear that beats what it owns (`BotGear.worth`: attack bonuses for a weapon,
+defence for the rest); gear is put on when the trade closes. Combat setups list a weapon tier with
+`or_better = true` so a gifted upgrade is kept on. The bot sends the trade request itself in both
+directions, again every 15 ticks until answered.
 
 ## Testing gotchas
 

@@ -6,6 +6,8 @@ import content.bot.behaviour.BehaviourState
 import content.bot.behaviour.BotWorld
 import content.bot.behaviour.Reason
 import content.bot.behaviour.Takeover
+import content.bot.behaviour.condition.BotItem
+import content.bot.trade.BotGear
 import content.bot.trade.BotHoldings
 import content.bot.trade.BotPrices
 import content.bot.trade.BotTradePolicy
@@ -22,10 +24,13 @@ import world.gregs.voidps.engine.client.ui.menu
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.Players
 import world.gregs.voidps.engine.entity.character.player.req.hasRequest
+import world.gregs.voidps.engine.entity.item.Item
+import world.gregs.voidps.engine.entity.item.slot
 import world.gregs.voidps.engine.event.AuditLog
 import world.gregs.voidps.engine.get
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.network.client.instruction.InteractPlayer
+import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 
 /**
  * Trade with the player who asked, through the real trade screen.
@@ -33,7 +38,8 @@ import world.gregs.voidps.network.client.instruction.InteractPlayer
  * Both directions of a trade a player can propose in chat. Selling: the bot puts in everything it
  * carries of [selling], waits for the coins, and takes the deal at guide price - or trims its
  * stack to what was paid for. Receiving: the bot looks at what is offered and takes it only if it
- * is a tool it can use that beats what it has. Either way the bot is the one to ask for the
+ * is a tool it can use, or gear it can wear, that beats what it has - and puts the gear on once
+ * the trade is done, since a sword left in the inventory is no upgrade. Either way the bot is the one to ask for the
  * trade, and keeps asking: a gift used to wait on the player's request, and a player who has
  * just been told "no problem" types "trade me" at a bot that is standing there waiting for them.
  *
@@ -72,6 +78,14 @@ class BotTradePlayer(
 
     private var lastRequest = NEVER
 
+    /** What the other side had put in when Accept was clicked, so a gift can be put on after. */
+    private var taken: List<Item> = emptyList()
+
+    /** Putting on the gear that was taken, once the screen has closed on a done deal. */
+    private var wearing: BotSwitchSetup? = null
+
+    private var wearTries = 0
+
     override fun extend() {
         remaining = ticks
     }
@@ -87,6 +101,9 @@ class BotTradePlayer(
         remaining = ticks
         confirmed = false
         accepted = false
+        taken = emptyList()
+        wearing = null
+        wearTries = 0
         if (target() == null) {
             return BehaviourState.Failed(Reason.NoTarget)
         }
@@ -114,7 +131,7 @@ class BotTradePlayer(
         return when (player.menu) {
             CONFIRM -> confirm(bot, world, frame)
             MAIN -> negotiate(bot, world, frame)
-            else -> outside(bot, world, target)
+            else -> outside(bot, world, frame, target)
         }
     }
 
@@ -156,6 +173,7 @@ class BotTradePlayer(
                     return BehaviourState.Running
                 }
                 accepted = true
+                taken = theirs.items.filter { !it.isEmpty() }
                 AuditLog.event(player, "bot_trade", "accept", leader, selling ?: "")
                 click(bot, world, frame, ACCEPT, "trade_main:accept")
             }
@@ -179,11 +197,10 @@ class BotTradePlayer(
     }
 
     /** No screen open: the deal is done, or it has not started, or the player is being waited on. */
-    private fun outside(bot: Bot, world: BotWorld, target: Player): BehaviourState {
+    private fun outside(bot: Bot, world: BotWorld, frame: BehaviourFrame, target: Player): BehaviourState {
         val player = bot.player
         if (confirmed) {
-            AuditLog.event(player, "bot_trade", "completed", leader, selling ?: "")
-            return BehaviourState.Success
+            return wear(bot, world, frame)
         }
         // Their request is answered by making the same one back; the engine matches the pair.
         val asked = target.hasRequest(player, TRADE)
@@ -200,6 +217,36 @@ class BotTradePlayer(
             return BehaviourState.Wait(1, BehaviourState.Running)
         }
         return BehaviourState.Running
+    }
+
+    /**
+     * The deal is done; put on whatever gear it brought, then finish.
+     *
+     * Tools stay in the inventory, where mining and woodcutting look for them. A wield that does
+     * not take - the option missing, the engine refusing - is given up on after a few tries rather
+     * than holding the interruption until its clock runs out.
+     */
+    private fun wear(bot: Bot, world: BotWorld, frame: BehaviourFrame): BehaviourState {
+        val player = bot.player
+        val setup = wearing ?: run {
+            val gear = taken.filter { it.slot != EquipSlot.None && BotGear.worth(it.def) > 0 && player.inventory.contains(it.id) }
+            if (gear.isEmpty()) {
+                return done(player)
+            }
+            BotSwitchSetup(gear.associate { it.slot to BotItem(setOf(it.id)) }).also { wearing = it }
+        }
+        if (++wearTries > WEAR_TRIES) {
+            return done(player)
+        }
+        return when (setup.update(bot, world, frame)) {
+            is BehaviourState.Wait -> BehaviourState.Wait(1, BehaviourState.Running)
+            else -> done(player)
+        }
+    }
+
+    private fun done(player: Player): BehaviourState {
+        AuditLog.event(player, "bot_trade", "completed", leader, selling ?: "")
+        return BehaviourState.Success
     }
 
     private fun click(bot: Bot, world: BotWorld, frame: BehaviourFrame, option: String, component: String): BehaviourState? {
@@ -232,5 +279,8 @@ class BotTradePlayer(
 
         /** No request sent yet; never used in tick arithmetic. */
         const val NEVER = Int.MIN_VALUE
+
+        /** How many ticks to spend trying to put a gift on before giving up on it. */
+        const val WEAR_TRIES = 4
     }
 }

@@ -7,6 +7,7 @@ import content.bot.behaviour.BotWorld
 import content.bot.behaviour.Reason
 import content.bot.behaviour.condition.BotItem
 import content.bot.behaviour.condition.Condition
+import content.bot.trade.BotGear
 import world.gregs.voidps.engine.client.instruction.InterfaceHandler
 import world.gregs.voidps.engine.data.definition.InterfaceDefinitions
 import world.gregs.voidps.engine.entity.character.player.Player
@@ -50,6 +51,8 @@ data class BotSwitchSetup(
         for ((slot, entry) in equipment) {
             val worn = player.equipped(slot)
             if (entry.ids.contains(worn.id)) continue
+            // Given something better than the setup lists, the bot keeps it on.
+            if (entry.orBetter && !worn.isEmpty() && BotGear.atLeast(worn.def, entry.ids)) continue
             val inv = player.inventory
             var invSlot = -1
             var invItemId = -1

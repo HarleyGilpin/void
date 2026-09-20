@@ -4,10 +4,13 @@ import content.entity.player.bank.bank
 import content.skill.mining.Pickaxe
 import content.skill.woodcutting.Hatchet
 import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasRequirements
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasRequirementsToUse
 import world.gregs.voidps.engine.entity.item.Item
+import world.gregs.voidps.engine.entity.item.slot
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
+import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 
 /**
  * Whether a bot takes a trade, decided from what is on the table and nothing else.
@@ -56,20 +59,33 @@ object BotTradePolicy {
     /**
      * Being given [offered], with nothing asked in return.
      *
-     * Only a tool the bot can use and that is better than the best it already has, so a player can
-     * upgrade a bot's pickaxe but not fill its inventory with junk. Anything else declines the whole
-     * trade: a bot is not a bin.
+     * Only a tool the bot can use, or gear it has the levels to wear, and that is better than the
+     * best it already has - so a player can upgrade a bot's pickaxe or hand it an iron sword, but
+     * not fill its inventory with junk. Anything else declines the whole trade: a bot is not a bin.
      */
     fun gift(player: Player, offered: List<Item>): Verdict {
         if (offered.isEmpty()) {
             return Verdict.Wait
         }
         for (item in offered) {
-            val tool = Tool.of(item.id) ?: return Verdict.Decline("${item.id} is not a tool")
-            if (!player.hasRequirementsToUse(item)) {
-                return Verdict.Decline("cannot use ${item.id} yet")
+            val tool = Tool.of(item.id)
+            if (tool != null) {
+                if (!player.hasRequirementsToUse(item)) {
+                    return Verdict.Decline("cannot use ${item.id} yet")
+                }
+                if (tool.rank(item.id) >= best(player, tool)) {
+                    return Verdict.Decline("already has as good as ${item.id}")
+                }
+                continue
             }
-            if (tool.rank(item.id) >= best(player, tool)) {
+            val slot = item.slot
+            if (slot == EquipSlot.None) {
+                return Verdict.Decline("${item.id} is not a tool or gear")
+            }
+            if (!player.hasRequirements(item)) {
+                return Verdict.Decline("cannot wear ${item.id} yet")
+            }
+            if (BotGear.worth(item.def) <= BotGear.best(player, slot)) {
                 return Verdict.Decline("already has as good as ${item.id}")
             }
         }

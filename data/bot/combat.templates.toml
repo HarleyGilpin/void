@@ -3,7 +3,7 @@ requires = [
     { skill = { id = "$skill", min = 1, max = 5 } },
 ]
 setup = [
-    { equipment = { weapon = { id = "bronze_sword,bronze_dagger,bronze_scimitar" } } },
+    { equipment = { weapon = { id = "bronze_sword,bronze_dagger,bronze_scimitar", or_better = true } } },
     { area = { id = "$location" } },
     { inventory = { id = "empty", min = 27 } },
 ]
@@ -25,7 +25,7 @@ requires = [
     { skill = { id = "$skill", min = 1, max = 5 } },
 ]
 setup = [
-    { equipment = { weapon = { id = "bronze_sword,bronze_dagger,bronze_scimitar" } } },
+    { equipment = { weapon = { id = "bronze_sword,bronze_dagger,bronze_scimitar", or_better = true } } },
     { area = { id = "$location" } },
     { inventory = { id = "empty", min = 27 } },
 ]
@@ -45,7 +45,7 @@ requires = [
     { skill = { id = "$skill", min = 1, max = 5 } },
 ]
 setup = [
-    { equipment = { weapon = { id = "bronze_sword,bronze_dagger,bronze_scimitar" } } },
+    { equipment = { weapon = { id = "bronze_sword,bronze_dagger,bronze_scimitar", or_better = true } } },
     { area = { id = "$location" } },
     { inventory = { id = "empty", min = 27 } },
 ]
@@ -69,7 +69,7 @@ requires = [
     { skill = { id = "$skill", min = 5, max = 10 } },
 ]
 setup = [
-    { equipment = { weapon = { id = "iron_sword,iron_dagger,iron_scimitar" } } },
+    { equipment = { weapon = { id = "iron_sword,iron_dagger,iron_scimitar", or_better = true } } },
     { area = { id = "$location" } },
     { inventory = { id = "empty", min = 27 } },
 ]

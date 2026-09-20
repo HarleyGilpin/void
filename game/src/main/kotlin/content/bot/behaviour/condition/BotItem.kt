@@ -6,4 +6,6 @@ data class BotItem(
     val max: Int? = null,
     val usable: Boolean = false,
     val equippable: Boolean = false,
+    /** For equipment: anything in the slot at least as good as the best of [ids] will do. */
+    val orBetter: Boolean = false,
 )

@@ -1,5 +1,6 @@
 package content.bot.behaviour.condition
 
+import content.bot.trade.BotGear
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.equip.equipped
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasRequirementsToUse
@@ -18,7 +19,7 @@ data class BotEquipmentSetup(val items: Map<EquipSlot, BotItem>) : Condition(90)
                 }
                 return false
             }
-            if (!entry.ids.contains(item.id)) {
+            if (!entry.ids.contains(item.id) && !(entry.orBetter && BotGear.atLeast(item.def, entry.ids))) {
                 return false
             }
             if (!inRange(item.amount, entry.min, entry.max)) {

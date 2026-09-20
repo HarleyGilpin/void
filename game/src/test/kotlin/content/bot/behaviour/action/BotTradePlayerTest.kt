@@ -16,7 +16,9 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import set
 import world.gregs.voidps.cache.config.data.InventoryDefinition
+import world.gregs.voidps.cache.definition.Params
 import world.gregs.voidps.cache.definition.data.InterfaceComponentDefinition
 import world.gregs.voidps.cache.definition.data.InterfaceDefinition
 import world.gregs.voidps.cache.definition.data.ItemDefinition
@@ -29,12 +31,14 @@ import world.gregs.voidps.engine.entity.character.player.Players
 import world.gregs.voidps.engine.entity.character.player.req.request
 import world.gregs.voidps.engine.entity.character.player.skill.level.PlayerLevels
 import world.gregs.voidps.engine.inv.add
+import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.restrict.ValidItemRestriction
 import world.gregs.voidps.engine.inv.stack.ItemDependentStack
 import world.gregs.voidps.network.client.Instruction
 import world.gregs.voidps.network.client.instruction.InteractInterface
 import world.gregs.voidps.network.client.instruction.InteractPlayer
+import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 
 class BotTradePlayerTest {
 
@@ -74,17 +78,19 @@ class BotTradePlayerTest {
                 ItemDefinition(id = 2, stringId = "coins", stackable = 1),
                 ItemDefinition(id = 3, stringId = "mithril_pickaxe"),
                 ItemDefinition(id = 4, stringId = "lobster"),
+                ItemDefinition(id = 5, stringId = "iron_sword", params = mapOf(Params.SLOT to EquipSlot.Weapon, Params.SLASH_ATTACK to 8)),
             ),
-            mapOf("copper_ore" to 0, "copper_ore_noted" to 1, "coins" to 2, "mithril_pickaxe" to 3, "lobster" to 4),
+            mapOf("copper_ore" to 0, "copper_ore_noted" to 1, "coins" to 2, "mithril_pickaxe" to 3, "lobster" to 4, "iron_sword" to 5),
         )
         InventoryDefinitions.set(arrayOf(InventoryDefinition(id = 90, stringId = "trade_offer", length = 28)), mapOf("trade_offer" to 0))
         InterfaceDefinitions.set(
             arrayOf(
                 InterfaceDefinition(id = 335, components = mutableMapOf(ACCEPT to InterfaceComponentDefinition(id = ACCEPT, options = arrayOf("Accept")), DECLINE to InterfaceComponentDefinition(id = DECLINE, options = arrayOf("Decline")))),
                 InterfaceDefinition(id = 334, components = mutableMapOf(ACCEPT to InterfaceComponentDefinition(id = ACCEPT, options = arrayOf("Accept")))),
+                InterfaceDefinition(id = 149, components = mutableMapOf(INVENTORY to InterfaceComponentDefinition(id = INVENTORY, options = arrayOf("Wield")))),
             ),
-            mapOf("trade_main" to 0, "trade_confirm" to 1),
-            mapOf("trade_main:accept" to ACCEPT, "trade_main:decline" to DECLINE, "trade_confirm:accept" to ACCEPT),
+            mapOf("trade_main" to 0, "trade_confirm" to 1, "inventory" to 2),
+            mapOf("trade_main:accept" to ACCEPT, "trade_main:decline" to DECLINE, "trade_confirm:accept" to ACCEPT, "inventory:inventory" to INVENTORY),
         )
         Players.clear()
         player = player(1, "bot")
@@ -240,6 +246,51 @@ class BotTradePlayerTest {
     }
 
     @Test
+    fun `A sword taken as a gift is wielded once the trade is done`() {
+        val action = trade(selling = null)
+        action.start(bot, world, frame())
+        menu = "trade_main"
+        player.otherOffer.add("iron_sword", 1)
+        action.update(bot, world, frame())
+        menu = "trade_confirm"
+        action.update(bot, world, frame())
+        // The engine moves the goods over and closes the screen.
+        menu = null
+        player.inventory.add("iron_sword", 1)
+
+        val wielding = action.update(bot, world, frame())
+
+        assertTrue(wielding is BehaviourState.Wait, wielding.toString())
+        val wield = sent.last() as InteractInterface
+        assertEquals(INVENTORY, wield.componentId)
+        assertEquals(5, wield.itemId)
+        player.equipment.set(EquipSlot.Weapon.index, "iron_sword")
+        assertEquals(BehaviourState.Success, action.update(bot, world, frame()))
+    }
+
+    @Test
+    fun `A wield that never takes is given up on`() {
+        val action = trade(selling = null)
+        action.start(bot, world, frame())
+        menu = "trade_main"
+        player.otherOffer.add("iron_sword", 1)
+        action.update(bot, world, frame())
+        menu = "trade_confirm"
+        action.update(bot, world, frame())
+        menu = null
+        player.inventory.add("iron_sword", 1)
+
+        var state: BehaviourState? = null
+        repeat(10) {
+            if (state != BehaviourState.Success) {
+                state = action.update(bot, world, frame())
+            }
+        }
+
+        assertEquals(BehaviourState.Success, state)
+    }
+
+    @Test
     fun `Waiting runs out`() {
         player.inventory.add("copper_ore_noted", 10)
         val action = trade(ticks = 2)
@@ -254,5 +305,6 @@ class BotTradePlayerTest {
     private companion object {
         const val ACCEPT = 16
         const val DECLINE = 18
+        const val INVENTORY = 0
     }
 }

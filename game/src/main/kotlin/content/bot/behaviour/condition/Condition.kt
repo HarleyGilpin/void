@@ -195,6 +195,7 @@ sealed class Condition(val priority: Int) {
                         ids = toIds(id),
                         min = min,
                         max = max,
+                        orBetter = value["or_better"] as? Boolean ?: false,
                     )
                 }
             }
