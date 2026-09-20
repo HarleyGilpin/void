@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import world.gregs.voidps.cache.config.data.InventoryDefinition
+import world.gregs.voidps.cache.definition.Params
 import world.gregs.voidps.cache.definition.data.ItemDefinition
 import world.gregs.voidps.cache.definition.data.QuickChatPhraseDefinition
 import world.gregs.voidps.engine.data.definition.ItemDefinitions
@@ -1523,6 +1524,20 @@ class BotChatRepliesTest {
 
         assertEquals(listOf(bot.accountName), recorded.received)
         assertEquals(QuickChatPublic(0, 153, byteArrayOf()), sent(), "Yes.")
+    }
+
+    @Test
+    fun `An item's other names go to the model beside its own`() {
+        // "can i buy your rune essence?" to a bot holding pure essence read as none of these.
+        stocked(bot, "pure_essence")
+        ItemDefinitions.set(
+            arrayOf(ItemDefinition(id = 0, stringId = "pure_essence", name = "Pure essence", params = mapOf(Params.id("aka") to listOf("pure_ess", "rune_essence")))),
+            mapOf("pure_essence" to 0),
+        )
+
+        replies(instant).heard(speaker, "can i buy your rune essence?", listOf(bot))
+
+        assertEquals("pure essence, also called pure ess, rune essence", client.requests.single().state["you_have_to_sell"])
     }
 
     @Test

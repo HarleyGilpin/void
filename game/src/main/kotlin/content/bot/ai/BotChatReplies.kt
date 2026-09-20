@@ -264,10 +264,24 @@ class BotChatReplies(
         val stock = LinkedHashMap<String, String>()
         for (id in BotResources.sellable(bot.bot)) {
             if (BotHoldings.count(bot, id) > 0) {
-                stock[id] = ItemDefinitions.getOrNull(id)?.name?.lowercase() ?: id.replace('_', ' ')
+                stock[id] = named(id)
             }
         }
         return stock
+    }
+
+    /**
+     * An item as the model should know it: its name, and the other names players use for it.
+     *
+     * "Can I buy your rune essence?" to a bot holding pure essence read as none of these - the
+     * model matched the words and the words did not match. The item table's `aka` list is what
+     * players actually call a thing, so it goes in beside the name.
+     */
+    private fun named(id: String): String {
+        val definition = ItemDefinitions.getOrNull(id) ?: return id.replace('_', ' ')
+        val name = definition.name.lowercase()
+        val aka = definition.getOrNull<List<String>>(AKA)?.map { it.replace('_', ' ').lowercase() }?.filter { it != name }.orEmpty()
+        return if (aka.isEmpty()) name else "$name, also called ${aka.joinToString(", ")}"
     }
 
     /**
@@ -1430,6 +1444,9 @@ class BotChatReplies(
 
         /** The pool group holding the "I'm training <skill>" phrases, one skill each. */
         const val TRAINING = "training"
+
+        /** The item table's list of other names for an item. */
+        const val AKA = "aka"
     }
 }
 
