@@ -1,9 +1,11 @@
 # Mining essence, through Aubury's teleport from Varrock.
 #
 # Members world: anyone with Mining 30 gets pure essence from these rocks, so that is what this
-# produces. The rocks never deplete and the teleport lands on a random tile of the ring, so the
-# rock is found by a wider search than usual rather than walked to. Banking is the usual full
-# inventory resolver, which routes out through the exit portal (rune_essence_mine.nav-edges.toml).
+# produces. The rocks never deplete. There are only four of them, one great blob in each corner,
+# each registered on its origin tile, and the teleport lands anywhere in the mine: a bot put down
+# in the middle is twenty tiles from the nearest origin, so the search for a rock reaches the
+# whole mine rather than the usual ten. Banking is the usual full inventory resolver, which
+# routes out through the exit portals (rune_essence_mine.nav-edges.toml).
 
 [varrock_essence_mining]
 capacity = 10
@@ -16,7 +18,7 @@ setup = [
     { area = { id = "rune_essence_mine" } },
 ]
 actions = [
-    { object = { option = "Mine", id = "rune_essence_rocks*", delay = 10, radius = 15, success = { inventory = { id = "empty", max = 0 } } } },
+    { object = { option = "Mine", id = "rune_essence_rocks*", delay = 10, radius = 26, success = { inventory = { id = "empty", max = 0 } } } },
 ]
 produces = [
     { item = "pure_essence" },
