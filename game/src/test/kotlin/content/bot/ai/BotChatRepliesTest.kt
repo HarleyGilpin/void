@@ -41,7 +41,7 @@ class BotChatRepliesTest {
 
     /** Curated pool stands in for the cache-loaded one; only the rendered text matters here. */
     private val pool = object {
-        val texts = mapOf(147 to "Hello!", 153 to "Yes.", 154 to "No.", 157 to "I don't know.", 860 to "It's not for sale.")
+        val texts = mapOf(147 to "Hello!", 153 to "Yes.", 154 to "No.", 157 to "I don't know.", 860 to "It's not for sale.", 661 to "Okay.", 155 to "No problem.")
     }
 
     // Player equality is by index, so distinct indices are required or every player is "the speaker".
@@ -376,8 +376,19 @@ class BotChatRepliesTest {
         replies(instant).heard(speaker, "follow me", listOf(follower))
         client.respond(answers("157", comeAlong = 0.9))
 
-        assertEquals(QuickChatPublic(0, 153, byteArrayOf()), follower.instructions.tryReceive().getOrNull())
+        assertEquals(QuickChatPublic(0, 661, byteArrayOf()), follower.instructions.tryReceive().getOrNull(), "Okay.")
         assertTrue(agreed(follower))
+    }
+
+    @Test
+    fun `An instruction is agreed to with whatever the model itself picked, when that was already a yes`() {
+        val follower = player("Follower3", x = 2).also { it["bot"] = Bot(it) }
+        follower.instructions.tryReceive()
+
+        replies(instant).heard(speaker, "follow me", listOf(follower))
+        client.respond(answers("155", comeAlong = 0.9))
+
+        assertEquals(QuickChatPublic(0, 155, byteArrayOf()), follower.instructions.tryReceive().getOrNull(), "No problem.")
     }
 
     @Test
@@ -392,7 +403,7 @@ class BotChatRepliesTest {
         replies.heard(speaker, "stop following me", listOf(follower))
         client.respond(answers("160", stopFollowing = 0.9))
 
-        assertEquals(QuickChatPublic(0, 153, byteArrayOf()), follower.instructions.tryReceive().getOrNull())
+        assertEquals(QuickChatPublic(0, 661, byteArrayOf()), follower.instructions.tryReceive().getOrNull(), "Okay.")
         assertTrue(stopped(follower))
     }
 
@@ -403,7 +414,7 @@ class BotChatRepliesTest {
         replies(instant).heard(speaker, "follow me", listOf(follower))
         client.respond(answers("say_nothing", comeAlong = 0.9))
 
-        assertEquals(QuickChatPublic(0, 153, byteArrayOf()), follower.instructions.tryReceive().getOrNull())
+        assertEquals(QuickChatPublic(0, 661, byteArrayOf()), follower.instructions.tryReceive().getOrNull(), "Okay.")
         assertTrue(agreed(follower))
     }
 
@@ -625,7 +636,7 @@ class BotChatRepliesTest {
         replies().heard(speaker, "hi there", listOf(bot))
 
         val criteria = (client.requests.single().questions["reply"] as Question.Choice).criteria
-        assertEquals(setOf("say_nothing", "147", "153", "154", "157", "860"), criteria.keys)
+        assertEquals(setOf("say_nothing", "147", "153", "154", "157", "860", "661", "155"), criteria.keys)
         assertEquals("Hello!", criteria["147"])
     }
 
@@ -832,7 +843,7 @@ class BotChatRepliesTest {
         replies(instant).heard(speaker, "go mine some copper", listOf(bot))
         client.respond(answers("157", order = 0.9))
 
-        assertEquals(QuickChatPublic(0, 153, byteArrayOf()), sent())
+        assertEquals(QuickChatPublic(0, 661, byteArrayOf()), sent(), "Okay.")
     }
 
     @Test
@@ -1427,7 +1438,19 @@ class BotChatRepliesTest {
         client.respond(answers("157", give = 0.9))
 
         assertEquals(listOf(bot.accountName), recorded.received)
-        assertEquals(QuickChatPublic(0, 153, byteArrayOf()), sent())
+        assertEquals(QuickChatPublic(0, 661, byteArrayOf()), sent(), "Okay.")
+    }
+
+    @Test
+    fun `A question is agreed to with a yes, not an okay`() {
+        // "Would you like an iron sword?" got "No problem." from a rotation that never read it.
+        val recorded = recording()
+
+        replies(instant, recorded).heard(speaker, "Would you like an iron sword?", listOf(bot))
+        client.respond(answers("157", give = 0.9))
+
+        assertEquals(listOf(bot.accountName), recorded.received)
+        assertEquals(QuickChatPublic(0, 153, byteArrayOf()), sent(), "Yes.")
     }
 
     @Test

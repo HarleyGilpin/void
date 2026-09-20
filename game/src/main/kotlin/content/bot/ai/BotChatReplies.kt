@@ -796,7 +796,7 @@ class BotChatReplies(
         // A bot doing as it was told says so, and one that will not says no, whatever the open
         // choice picked out of everything it could have said.
         val option = when (acted) {
-            Action.Acknowledge -> agreement() ?: chosen
+            Action.Acknowledge -> agreement(heard, chosen) ?: chosen
             Action.Refuse -> refusal() ?: chosen
             Action.NotForSale -> notForSale() ?: chosen
             else -> chosen
@@ -1055,7 +1055,7 @@ class BotChatReplies(
         if (!ask.speak) {
             return
         }
-        val option = if (selling) agreement() else notForSale()
+        val option = if (selling) agreement(ask.heard, null) else notForSale()
         if (option == null) {
             done(ask)
             return
@@ -1089,7 +1089,33 @@ class BotChatReplies(
      * Strength." — "Ok." is not in the top three of any of them. Which reply fits is not in doubt
      * once the message has been read as an instruction, so it is not asked.
      */
-    private fun agreement(): ReplyOption? = phrase(AGREE)
+    /**
+     * Saying yes to what was asked.
+     *
+     * The pool's agree phrases were rotated through blind, so "Would you like an iron sword?" got
+     * "No problem." A pick the model made itself, with the message in front of it, is kept when
+     * it is already one of them; otherwise a question is answered "Yes." and an instruction or
+     * a statement with whatever "no problem" or "okay" the rotation is on.
+     */
+    private fun agreement(heard: String, chosen: ReplyOption?): ReplyOption? {
+        if (chosen != null && (chosen.id in pool.group(AGREE) || chosen.id in pool.group(YES))) {
+            return chosen
+        }
+        if (question(heard)) {
+            return phrase(YES) ?: phrase(AGREE)
+        }
+        return phrase(AGREE) ?: phrase(YES)
+    }
+
+    /** Whether [heard] asks something, by its mark or by how it starts. */
+    private fun question(heard: String): Boolean {
+        val trimmed = heard.trim()
+        if (trimmed.endsWith('?')) {
+            return true
+        }
+        val first = trimmed.split(*SEPARATORS).firstOrNull { it.isNotEmpty() }?.lowercase() ?: return false
+        return first in QUESTION_WORDS
+    }
 
     /** Saying no to what was asked, for the same reason [agreement] is picked from the pool. */
     private fun refusal(): ReplyOption? = phrase(REFUSE)
@@ -1303,6 +1329,9 @@ class BotChatReplies(
 
         /** The fewest letters of a shortened name that count as naming a bot. */
         private const val NAME_PREFIX = 4
+
+        /** Openings that make a message a question without a question mark. */
+        private val QUESTION_WORDS = setOf("can", "could", "would", "will", "do", "does", "did", "are", "is", "may", "shall", "want", "wanna")
         const val SILENCE = "say_nothing"
         const val NONE = "none_of_these"
 
@@ -1343,6 +1372,9 @@ class BotChatReplies(
 
         /** The pool group holding the phrases that mean yes. */
         const val AGREE = "agree"
+
+        /** The pool group holding "Yes.", the agreement a question gets. */
+        const val YES = "yes"
 
         /** The pool group holding the phrases that mean no. */
         const val REFUSE = "refuse"

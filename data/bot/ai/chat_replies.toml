@@ -15,8 +15,12 @@ ids = [147, 148, 644, 646, 150]
 [farewell]
 ids = [161, 162, 672, 674, 815]
 
+# "Yes." answers a question; the rest answer an instruction.
+[yes]
+ids = [153]
+
 [agree]
-ids = [153, 661, 155]
+ids = [661, 155]
 
 [refuse]
 ids = [154, 666, 665]
