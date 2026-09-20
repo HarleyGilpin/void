@@ -1187,12 +1187,14 @@ class BotChatRepliesTest {
     }
 
     @Test
-    fun `Asked to buy, the bot works out which of its things was meant and fetches it`() {
+    fun `Asked to buy, the bot works out which of its things was meant, then says yes and fetches it`() {
         val recorded = recording()
         stocked(bot, "copper_ore", "raw_shrimp")
 
         replies(instant, recorded).heard(speaker, "can i buy your ore", listOf(bot))
         client.respond(answers("153", buy = 0.9))
+        // Nothing yet: a sale is not agreed to before it is understood.
+        assertNull(sent())
         // The second request: which of what it has.
         val which = client.requests.last()
         assertEquals(setOf("none_of_these", "copper_ore", "raw_shrimp"), (which.questions["item"] as Question.Choice).criteria.keys)
@@ -1227,15 +1229,36 @@ class BotChatRepliesTest {
     }
 
     @Test
-    fun `Asked to buy something not on the list, the bot fetches nothing`() {
+    fun `Asked to buy something not on the list, the bot says no and fetches nothing`() {
+        // The reported bug: "can i buy a dragon chainbody" got "Yes." from a bot selling ore,
+        // because the yes went out before the second question had found nothing to sell.
         val recorded = recording()
         stocked(bot, "copper_ore")
 
-        replies(instant, recorded).heard(speaker, "can i buy your bow", listOf(bot))
+        replies(instant, recorded).heard(speaker, "can i buy a dragon chainbody", listOf(bot))
         client.respond(answers("153", buy = 0.9))
+        assertNull(sent())
         client.respond(JevAnswers(mapOf("item" to JevAnswer(choice = "none_of_these", probabilities = mapOf("none_of_these" to 0.8)))))
 
         assertTrue(recorded.sold.isEmpty())
+        assertEquals(QuickChatPublic(0, 154, byteArrayOf()), sent())
+    }
+
+    @Test
+    fun `A purchase the model never answers frees the bot to talk again`() {
+        val recorded = recording()
+        stocked(bot, "copper_ore")
+        val replies = replies(instant, recorded)
+
+        replies.heard(speaker, "can i buy your ore", listOf(bot))
+        client.respond(answers("153", buy = 0.9))
+        client.fail()
+
+        // Past the speaker's own flood guard, so what is being tested is the bot's busy mark.
+        now += 50
+        replies.heard(speaker, "hi", listOf(bot))
+
+        assertEquals(3, client.requests.size, "the bot was left busy by the dropped question")
     }
 
     @Test

@@ -598,6 +598,11 @@ class BotChatReplies(
             escalated -> ask.decided.get()
             else -> act(ask, answers).also { ask.decided.set(it) }
         }
+        if (acted == Action.Pending) {
+            // The busy mark is kept: the answer comes back with the second question, in [bought].
+            BotAiLog.chatSkipped(bot.accountName, heard, "awaiting_item")
+            return
+        }
         // A bot doing as it was told says so, whatever the open choice picked out of everything it
         // could have said.
         val option = if (acted == Action.Acknowledge) agreement() ?: chosen else chosen
@@ -638,9 +643,19 @@ class BotChatReplies(
             // already part way through answering somebody else and would be talking over itself.
             return
         }
-        // Data is empty for most phrases, so generateData fills their slots from the bot's own
-        // stats on the game thread and a level in a reply is the real one when it is said. Phrases
-        // naming what the bot is gathering carry their value, since generateData cannot fill those.
+        say(ask, option, delay)
+        chorus(ask, answers, option.id, acted)
+    }
+
+    /**
+     * Say [option] after [delay] milliseconds, and hand the bot back once it is said.
+     *
+     * Data is empty for most phrases, so generateData fills their slots from the bot's own stats
+     * on the game thread and a level in a reply is the real one when it is said. Phrases naming
+     * what the bot is gathering carry their value, since generateData cannot fill those.
+     */
+    private fun say(ask: Ask, option: ReplyOption, delay: Int) {
+        val bot = ask.bot
         val send = Runnable {
             try {
                 if (!bot.instructions.trySend(QuickChatPublic(0, option.id, option.data)).isSuccess) {
@@ -655,7 +670,6 @@ class BotChatReplies(
         } else {
             sender.schedule(send, delay.toLong(), TimeUnit.MILLISECONDS)
         }
-        chorus(ask, answers, option.id, acted)
     }
 
     /**
@@ -791,8 +805,11 @@ class BotChatReplies(
             if (ask.stock.isEmpty()) {
                 return Action.None
             }
+            // Unlike an order, a sale is not agreed to before it is understood: "yes" to "can I
+            // buy a dragon chainbody" from a bot selling ore is a lie, and it was being told.
+            // Nothing is said until the second question settles which thing was meant, if any.
             which(ask)
-            return Action.Acknowledge
+            return Action.Pending
         }
         return if (order(ask, answers)) Action.Acknowledge else Action.None
     }
@@ -817,23 +834,41 @@ class BotChatReplies(
         client.request(
             request,
             { response -> bought(ask, response) },
-            { BotAiLog.chatSkipped(ask.bot.accountName, ask.heard, "buy_dropped") },
+            { dropped(ask) },
         )
     }
 
+    /**
+     * The answer to a purchase, once it is known which thing was meant.
+     *
+     * Yes and the errand when it is something the bot sells; no when it is not, said out loud
+     * rather than left as a silence the buyer has to read.
+     */
     private fun bought(ask: Ask, response: JevResponse) {
         val choice = response.answers["item"]?.choice
         BotAiLog.chatStage(ask.bot.accountName, ask.heard, "buy", choice ?: "", ask.stock.size, response)
-        if (choice == null || choice == NONE || !ask.stock.containsKey(choice)) {
+        val selling = choice != null && choice != NONE && ask.stock.containsKey(choice)
+        if (selling) {
+            orders.sell(ask.bot.accountName, ask.target, ask.leader, choice!!, ask.heard)
+        }
+        if (!ask.speak) {
             return
         }
-        orders.sell(ask.bot.accountName, ask.target, ask.leader, choice, ask.heard)
+        val option = if (selling) agreement() else refusal()
+        if (option == null) {
+            done(ask)
+            return
+        }
+        say(ask, option, delay(option.text, response.latencyMs))
     }
 
     /** What a message turned out to be, where that changes what the bot should say. */
     private enum class Action {
         /** The bot did as it was told and should say so. */
         Acknowledge,
+
+        /** Whether the bot will do it is not known yet; a second question decides, and answers. */
+        Pending,
         None,
     }
 
@@ -847,8 +882,13 @@ class BotChatReplies(
      * Strength." — "Ok." is not in the top three of any of them. Which reply fits is not in doubt
      * once the message has been read as an instruction, so it is not asked.
      */
-    private fun agreement(): ReplyOption? {
-        val ids = pool.group(AGREE)
+    private fun agreement(): ReplyOption? = phrase(AGREE)
+
+    /** Saying no to what was asked, for the same reason [agreement] is picked from the pool. */
+    private fun refusal(): ReplyOption? = phrase(REFUSE)
+
+    private fun phrase(group: String): ReplyOption? {
+        val ids = pool.group(group)
         if (ids.isEmpty()) {
             return null
         }
@@ -1084,6 +1124,9 @@ class BotChatReplies(
 
         /** The pool group holding the phrases that mean yes. */
         const val AGREE = "agree"
+
+        /** The pool group holding the phrases that mean no. */
+        const val REFUSE = "refuse"
     }
 }
 
