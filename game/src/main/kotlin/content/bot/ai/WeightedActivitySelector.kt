@@ -71,9 +71,13 @@ class WeightedActivitySelector(
                 preferences.remember(preferences.current)
             }
             preferences.current = chosen.id
-            preferences.started = current
-            preferences.stickTicks = nextStick(preferences.archetype)
         }
+        // Wound again on every fresh choice, including one that lands on the same activity.
+        // Only winding it when the activity changed left a bot that re-picked what it was already
+        // doing with an expired clock, and it then re-drew every time its stack emptied - seconds
+        // apart - until an unlucky draw took it somewhere else.
+        preferences.started = current
+        preferences.stickTicks = nextStick(preferences.archetype)
         return chosen
     }
 

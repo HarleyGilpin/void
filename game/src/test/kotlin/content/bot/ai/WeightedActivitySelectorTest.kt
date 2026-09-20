@@ -83,6 +83,10 @@ class WeightedActivitySelectorTest {
         strength = 20
         stick_minutes = [5, 25]
 
+        [grinder]
+        mining = 100
+        stick_minutes = [30, 90]
+
         [factors]
         same_area = 100
         chain = 400
@@ -159,6 +163,25 @@ class WeightedActivitySelectorTest {
         now = 100_000
         val choices = (1..40).map { selector.select(bot, all, first)!!.id }
         assertTrue(choices.any { it != first.id }, "never reconsidered: $choices")
+    }
+
+    @Test
+    fun `Landing on the same activity again winds the clock back up`() {
+        // The common case for a grinder: the window expires, it reconsiders, and it picks the very
+        // thing it was already doing. Leaving the clock expired then re-drew every call.
+        val selector = selector("grinder", contents = table)
+        val bot = bot()
+        selector.added(bot)
+        val only = candidates("mine_copper")
+        val first = selector.select(bot, only, null)!!
+
+        now = 100_000
+        assertEquals(first, selector.select(bot, only, first))
+
+        // One tick later it should be holding on again, not reconsidering.
+        now += 1
+        val all = candidates("mine_copper", "chop_trees", "catch_shrimp", "kill_rats", "kill_cows")
+        repeat(40) { assertEquals(first, selector.select(bot, all, first)) }
     }
 
     @Test
