@@ -4,10 +4,14 @@ import content.bot.Bot
 import content.bot.BotManager
 import content.bot.FakeWorld
 import content.bot.behaviour.BehaviourState
+import content.bot.behaviour.action.BotGoToNearest
+import content.bot.behaviour.action.BotTradePlayer
 import content.bot.behaviour.action.BotWait
 import content.bot.behaviour.activity.BotActivity
 import content.bot.behaviour.condition.BotSkillLevel
 import content.bot.bot
+import content.bot.trade.BotResources
+import content.entity.player.bank.bank
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.AfterEach
@@ -17,13 +21,20 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import world.gregs.voidps.cache.config.data.InventoryDefinition
+import world.gregs.voidps.cache.definition.data.ItemDefinition
 import world.gregs.voidps.engine.GameLoop
+import world.gregs.voidps.engine.data.definition.ItemDefinitions
 import world.gregs.voidps.engine.entity.World
 import world.gregs.voidps.engine.entity.character.mode.EmptyMode
 import world.gregs.voidps.engine.entity.character.mode.Follow
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.PlayerLevels
+import world.gregs.voidps.engine.inv.add
+import world.gregs.voidps.engine.inv.inventory
+import world.gregs.voidps.engine.inv.restrict.ValidItemRestriction
+import world.gregs.voidps.engine.inv.stack.ItemDependentStack
 import world.gregs.voidps.type.Tile
 import java.io.File
 
@@ -179,6 +190,72 @@ class BotOrdersTest {
         drain()
 
         assertTrue(bot.bot.frames.any { it.behaviour.id == "follow_player" })
+    }
+
+    private fun stocked(bot: Player, item: String, carried: Int, banked: Int) {
+        BotResources.load(listOf(BotActivity("gather", 1, 50, emptyList(), emptyList(), listOf(BotWait(1)), produces = setOf("item:$item"))))
+        ItemDefinitions.set(arrayOf(ItemDefinition(id = 0, stringId = item)), mapOf(item to 0))
+        bot.inventories.validItemRule = ValidItemRestriction()
+        bot.inventories.player = bot
+        bot.inventories.normalStack = ItemDependentStack
+        bot.inventories.inventory(InventoryDefinition(stringId = "inventory", length = 28))
+        bot.inventories.inventory(InventoryDefinition(stringId = "bank", length = 100))
+        if (carried > 0) {
+            bot.inventory.add(item, carried)
+        }
+        if (banked > 0) {
+            bot.bank.add(item, banked)
+        }
+    }
+
+    @Test
+    fun `Selling what is in the bank starts with the walk to it`() {
+        val bot = bot("Miner")
+        stocked(bot, "copper_ore", carried = 0, banked = 20)
+        manager.tick(bot.bot)
+
+        orders.sell(bot.accountName, leader.index, LEADER, "copper_ore", "buy your ore")
+        drain()
+
+        val trade = bot.bot.frames.peek().behaviour
+        assertEquals("trade_player", trade.id)
+        assertTrue(trade.actions.first() is BotGoToNearest, trade.actions.toString())
+        assertTrue(trade.actions.last() is BotTradePlayer, trade.actions.toString())
+    }
+
+    @Test
+    fun `Selling what is already carried trades where the bot stands`() {
+        val bot = bot("Miner")
+        stocked(bot, "copper_ore", carried = 5, banked = 0)
+        manager.tick(bot.bot)
+
+        orders.sell(bot.accountName, leader.index, LEADER, "copper_ore", "buy your ore")
+        drain()
+
+        assertEquals(listOf(BotTradePlayer::class), bot.bot.frames.peek().behaviour.actions.map { it::class })
+    }
+
+    @Test
+    fun `Nothing left of what was asked for is nothing to sell`() {
+        val bot = bot("Miner")
+        stocked(bot, "copper_ore", carried = 0, banked = 0)
+        manager.tick(bot.bot)
+
+        orders.sell(bot.accountName, leader.index, LEADER, "copper_ore", "buy your ore")
+        drain()
+
+        assertEquals(fish.id, bot.bot.frames.peek().behaviour.id)
+    }
+
+    @Test
+    fun `Being offered something waits on the trade where the bot stands`() {
+        val bot = bot("Miner")
+        manager.tick(bot.bot)
+
+        orders.receive(bot.accountName, leader.index, LEADER, "have this")
+        drain()
+
+        assertEquals("trade_player", bot.bot.frames.peek().behaviour.id)
     }
 
     @Test

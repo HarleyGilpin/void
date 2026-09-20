@@ -52,6 +52,18 @@ enum class ChatIntent(val key: String, val question: String) {
         "Is this player telling you to go and do a particular task or train a particular skill?",
     ),
 
+    /** Wanting something the bot has, for coins. Which thing is asked separately, of what it has. */
+    WantsToBuy(
+        "buy",
+        "Is this player asking to buy something from you, or offering you money for something you have?",
+    ),
+
+    /** Handing the bot something for nothing. What it is comes from the trade screen, not the words. */
+    WantsToGive(
+        "give",
+        "Is this player offering to give you something of theirs, for nothing in return?",
+    ),
+
     /** Who the message was for. Only the first bot to answer is asked. */
     Everyone(
         "everyone",
@@ -66,6 +78,8 @@ enum class ChatIntent(val key: String, val question: String) {
         // asked from either end, and a bot should be as ready to believe one as the other.
         ComeAlong, StopFollowing -> settings.chatComeAlong
         Order -> settings.chatOrder
+        WantsToBuy -> settings.chatBuy
+        WantsToGive -> settings.chatGive
         Everyone -> settings.chatEveryone
     }
 

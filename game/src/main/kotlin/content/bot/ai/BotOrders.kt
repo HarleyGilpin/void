@@ -2,9 +2,16 @@ package content.bot.ai
 
 import content.bot.BotManager
 import content.bot.behaviour.Interruption
+import content.bot.behaviour.action.BotCloseInterface
 import content.bot.behaviour.action.BotFollowPlayer
+import content.bot.behaviour.action.BotGoToNearest
+import content.bot.behaviour.action.BotInteractObject
+import content.bot.behaviour.action.BotTradePlayer
+import content.bot.behaviour.action.BotWithdrawResources
+import content.bot.behaviour.condition.BotInterfaceOpen
 import content.bot.bot
 import content.bot.isBot
+import content.bot.trade.BotHoldings
 import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.client.update.view.Viewport.Companion.VIEW_RADIUS
 import world.gregs.voidps.engine.entity.World
@@ -46,6 +53,15 @@ interface BotOrders {
      * Every one of them, or only [only] when the answer speaks for one bot rather than the room.
      */
     fun stopFollowing(target: Int, leader: String, heard: String, only: String? = null)
+
+    /**
+     * Have [bot] sell [item] to [leader], the player at index [target]: fetch it from the bank if
+     * that is where it is, then open a trade and take the deal at guide price.
+     */
+    fun sell(bot: String, target: Int, leader: String, item: String, heard: String)
+
+    /** Have [bot] take what [leader], at index [target], wants to give it - if it is worth having. */
+    fun receive(bot: String, target: Int, leader: String, heard: String)
 
     /**
      * Bots that took up with [leader] and still answer to them.
@@ -167,6 +183,51 @@ class GameBotOrders(
         }
     }
 
+    override fun sell(bot: String, target: Int, leader: String, item: String, heard: String) {
+        World.queue(command(bot)) {
+            val player = find(bot)
+            if (player == null || !player.isBot || !canFollow(player)) {
+                BotAiLog.trade(bot, heard, item, "pinned")
+                return@queue
+            }
+            if (BotHoldings.count(player, item) <= 0) {
+                BotAiLog.trade(bot, heard, item, "none_left")
+                return@queue
+            }
+            val trade = BotTradePlayer(target, leader, item, settings.chatTradeTicks)
+            // Only the walk to the bank when what was asked for is in it; a bot carrying the ore
+            // it was just mining trades where it stands.
+            val actions = if (BotHoldings.banked(player, item) > 0) {
+                listOf(
+                    BotGoToNearest("bank"),
+                    BotInteractObject("Use-quickly", "bank_booth*", success = BotInterfaceOpen("bank")),
+                    BotWithdrawResources(item),
+                    BotCloseInterface,
+                    trade,
+                )
+            } else {
+                listOf(trade)
+            }
+            BotAiLog.trade(bot, heard, item, null)
+            // The frame's timeout is a hard failure. The trade holds it at zero while it runs, but
+            // the walk to the bank before it does not, so the whole is given room for that.
+            manager.interrupt(player.bot, Interruption(TRADING, settings.chatTradeTicks * TRIP_ALLOWANCE, actions))
+        }
+    }
+
+    override fun receive(bot: String, target: Int, leader: String, heard: String) {
+        World.queue(command(bot)) {
+            val player = find(bot)
+            if (player == null || !player.isBot || !canFollow(player)) {
+                BotAiLog.trade(bot, heard, "", "pinned")
+                return@queue
+            }
+            BotAiLog.trade(bot, heard, "", null)
+            val trade = BotTradePlayer(target, leader, null, settings.chatTradeTicks)
+            manager.interrupt(player.bot, Interruption(TRADING, settings.chatTradeTicks * TRIP_ALLOWANCE, listOf(trade)))
+        }
+    }
+
     /**
      * A bot holding a fixed role stays in it. Being in a fight is no longer a reason to refuse:
      * [Interruption] is exclusive, so the bot breaks off, comes along, and goes back to it after.
@@ -207,6 +268,10 @@ class GameBotOrders(
 
     private companion object {
         const val FOLLOWING = "follow_player"
+        const val TRADING = "trade_player"
+
+        /** How many times the trade's own clock the whole errand may take, bank trip included. */
+        const val TRIP_ALLOWANCE = 3
 
         /**
          * One key for everything aimed at one bot, so a tick's worth of instructions is the last

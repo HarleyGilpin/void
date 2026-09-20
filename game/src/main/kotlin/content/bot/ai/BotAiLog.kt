@@ -333,6 +333,27 @@ object BotAiLog {
         )
     }
 
+    /** A trade a player asked for reached the game thread; [skipped] says why it went no further. */
+    fun trade(bot: String, heard: String, item: String, skipped: String?) {
+        if (!enabled) {
+            return
+        }
+        if (echo) {
+            logger.info { "$bot trade '$heard' ${item.ifEmpty { "(gift)" }} ${skipped ?: "started"}" }
+        }
+        write(
+            linkedMapOf(
+                "tick" to GameLoop.tick,
+                "time" to System.currentTimeMillis(),
+                "event" to "trade",
+                "bot" to bot,
+                "heard" to heard,
+                "item" to item,
+                "skipped" to (skipped ?: ""),
+            ),
+        )
+    }
+
     private fun percent(value: Double): String = "${(value * 100).toInt()}%"
 
     private fun remember(decision: Decision) {

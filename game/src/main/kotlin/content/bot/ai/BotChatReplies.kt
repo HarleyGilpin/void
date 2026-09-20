@@ -3,9 +3,12 @@ package content.bot.ai
 import com.github.michaelbull.logging.InlineLogger
 import content.bot.bot
 import content.bot.isBot
+import content.bot.trade.BotHoldings
+import content.bot.trade.BotResources
 import world.gregs.voidps.cache.definition.data.QuickChatPhraseDefinition
 import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.client.update.view.Viewport.Companion.VIEW_RADIUS
+import world.gregs.voidps.engine.data.definition.ItemDefinitions
 import world.gregs.voidps.engine.entity.World
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.Players
@@ -129,7 +132,7 @@ class BotChatReplies(
         val ask = Ask(
             bot = bot,
             heard = text,
-            state = state(speaker.name, bot, text, responses != null),
+            state = state(speaker.name, bot, text, responses != null, stock(bot)),
             addressed = addressed(bot, nearby, speaker),
             leader = speaker.accountName,
             speakerName = speaker.name,
@@ -139,6 +142,7 @@ class BotChatReplies(
             quickChat = responses != null,
             responses = responses,
             heardBy = setOf(bot.accountName),
+            stock = stock(bot),
         )
         // Marked with this message's own id, so only this message's answer gives the bot back.
         if (speak) {
@@ -170,6 +174,14 @@ class BotChatReplies(
         val quickChat: Boolean,
         /** Phrase ids the cache says may follow, for a quick chat message. */
         val responses: IntArray?,
+        /**
+         * What this bot has to sell, id to what a player would call it.
+         *
+         * Counted on the game thread and carried as names, so the model is told what the bot
+         * has - never how much, since it cannot count - and the thing a buyer meant is chosen
+         * from a list the bot can actually deliver on.
+         */
+        val stock: Map<String, String> = emptyMap(),
         /** Which answer to this message this is: the first, or somebody chiming in after. */
         val voice: Int = 1,
         /** What has already been said about this message, so nobody repeats it. */
@@ -208,6 +220,17 @@ class BotChatReplies(
         private companion object {
             val ids = AtomicInteger()
         }
+    }
+
+    /** Everything gathered that [bot] has, carried or banked, id to what a player would call it. */
+    private fun stock(bot: Player): Map<String, String> {
+        val stock = LinkedHashMap<String, String>()
+        for (id in BotResources.ids) {
+            if (BotHoldings.count(bot, id) > 0) {
+                stock[id] = ItemDefinitions.getOrNull(id)?.name?.lowercase() ?: id.replace('_', ' ')
+            }
+        }
+        return stock
     }
 
     /**
@@ -456,7 +479,7 @@ class BotChatReplies(
      * from them. The model can only answer with a phrase id that was offered, so the worst an
      * awkwardly worded message can achieve is an odd canned reply.
      */
-    private fun state(speakerName: String, bot: Player, heard: String, quickChat: Boolean): Map<String, Any> {
+    private fun state(speakerName: String, bot: Player, heard: String, quickChat: Boolean, stock: Map<String, String> = emptyMap()): Map<String, Any> {
         val activity = activity(bot)
         val fields = LinkedHashMap<String, Any>()
         // Second person throughout. Describing the bot as a third party made the model judge
@@ -473,6 +496,11 @@ class BotChatReplies(
         val levels = levels(bot, activity)
         if (levels.isNotEmpty()) {
             fields["your_levels"] = levels
+        }
+        // Names only, and only a few: enough that "can I buy some ore" reads as a real request
+        // and the reply fits, never a count the model would have to reason about.
+        if (stock.isNotEmpty()) {
+            fields["you_have_to_sell"] = stock.values.take(STOCK_NAMED).joinToString(", ")
         }
         return fields
     }
@@ -703,6 +731,7 @@ class BotChatReplies(
                 heardBy = heardBy,
                 crowd = true,
                 acted = acted,
+                stock = stock(bot),
             )
             // Marked before the request, and after [available] has been read: marking first would
             // make the bot look busy to itself and the cleanup would then skip it.
@@ -745,7 +774,54 @@ class BotChatReplies(
             orders.follow(asked(ask, answers), ask.target, ask.leader, ask.heard)
             return Action.Acknowledge
         }
+        if (settings.chatTrades && ChatIntent.WantsToGive.fired(answers, settings)) {
+            // Trades are between two people; the room is not offered somebody's pickaxe.
+            orders.receive(ask.bot.accountName, ask.target, ask.leader, ask.heard)
+            return Action.Acknowledge
+        }
+        if (settings.chatTrades && ChatIntent.WantsToBuy.fired(answers, settings)) {
+            // With nothing to sell there is nothing to work out; the open reply says so as well
+            // as anything, since "I don't have any" is a phrase it can pick.
+            if (ask.stock.isEmpty()) {
+                return Action.None
+            }
+            which(ask)
+            return Action.Acknowledge
+        }
         return if (order(ask, answers)) Action.Acknowledge else Action.None
+    }
+
+    /**
+     * Which of what the bot has a buyer meant.
+     *
+     * Asked separately, of the bot's own stock, for the same reason an order's activity is: a
+     * choice over a list is what the model answers well, and this list is one the bot can deliver
+     * on. Said yes on being asked rather than on working out what for, as an order is.
+     */
+    private fun which(ask: Ask) {
+        val criteria = LinkedHashMap<String, String>(ask.stock.size + 1)
+        criteria[NONE] = "they are asking for something that is not in this list"
+        criteria.putAll(ask.stock)
+        val request = JevRequest(
+            ask.bot.accountName,
+            settings.model,
+            orderState(ask),
+            linkedMapOf("item" to Question.Choice(WHICH, criteria)),
+        )
+        client.request(
+            request,
+            { response -> bought(ask, response) },
+            { BotAiLog.chatSkipped(ask.bot.accountName, ask.heard, "buy_dropped") },
+        )
+    }
+
+    private fun bought(ask: Ask, response: JevResponse) {
+        val choice = response.answers["item"]?.choice
+        BotAiLog.chatStage(ask.bot.accountName, ask.heard, "buy", choice ?: "", ask.stock.size, response)
+        if (choice == null || choice == NONE || !ask.stock.containsKey(choice)) {
+            return
+        }
+        orders.sell(ask.bot.accountName, ask.target, ask.leader, choice, ask.heard)
     }
 
     /** What a message turned out to be, where that changes what the bot should say. */
@@ -971,6 +1047,9 @@ class BotChatReplies(
         const val SILENCE = "say_nothing"
         const val NONE = "none_of_these"
 
+        /** How many of the things a bot has to sell the model is told the names of. */
+        const val STOCK_NAMED = 6
+        const val WHICH = "This player wants to buy something from you. Pick the thing they are asking for."
         const val ORDER_SITUATION = "You are playing RuneScape. Another player standing next to you said this to you."
         const val TASK = "This player is telling you to go and do something. Pick the thing they are asking for."
         const val HOW_LONG = "How long does this player mean for you to keep doing what they asked?"

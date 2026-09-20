@@ -55,4 +55,17 @@ class JevSettings(
     val chatAssistRetreat: Double = Settings["bots.ai.chat.assistRetreat", 50] / 100.0,
     /** How long a bot that came along keeps taking that player's instructions. */
     val chatLeaderTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.leaderSeconds", 600]),
+    /** Trade with players who ask, rather than only saying yes. */
+    val chatTrades: Boolean = Settings["bots.ai.chat.trades", true],
+    /** How sure the message has to be a request to buy something before the bot fetches it. */
+    val chatBuy: Double = Settings["bots.ai.chat.buy", 60] / 100.0,
+    /**
+     * How sure the message has to be an offer of something before the bot waits on a trade.
+     *
+     * Lower than the rest, from the recording: offers are often put as questions - "want a better
+     * axe? i have a spare" reads 0.56 - while nothing that is not an offer reads above 0.13.
+     */
+    val chatGive: Double = Settings["bots.ai.chat.give", 40] / 100.0,
+    /** How long a bot gives a trade, the walk to the bank and the wait on the player included. */
+    val chatTradeTicks: Int = TimeUnit.SECONDS.toTicks(Settings["bots.ai.chat.tradeSeconds", 180]),
 )

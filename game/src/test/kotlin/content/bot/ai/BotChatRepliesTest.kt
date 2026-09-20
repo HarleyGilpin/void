@@ -3,7 +3,9 @@ package content.bot.ai
 import content.bot.Bot
 import content.bot.BotManager
 import content.bot.FakeWorld
+import content.bot.behaviour.action.BotWait
 import content.bot.behaviour.activity.BotActivity
+import content.bot.trade.BotResources
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -11,10 +13,17 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import world.gregs.voidps.cache.config.data.InventoryDefinition
+import world.gregs.voidps.cache.definition.data.ItemDefinition
 import world.gregs.voidps.cache.definition.data.QuickChatPhraseDefinition
+import world.gregs.voidps.engine.data.definition.ItemDefinitions
 import world.gregs.voidps.engine.entity.World
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.skill.level.PlayerLevels
+import world.gregs.voidps.engine.inv.add
+import world.gregs.voidps.engine.inv.inventory
+import world.gregs.voidps.engine.inv.restrict.ValidItemRestriction
+import world.gregs.voidps.engine.inv.stack.ItemDependentStack
 import world.gregs.voidps.network.client.Instruction
 import world.gregs.voidps.network.client.instruction.QuickChatPublic
 import world.gregs.voidps.type.Tile
@@ -88,6 +97,17 @@ class BotChatRepliesTest {
             followed.add(bots)
         }
 
+        val sold = mutableListOf<Pair<String, String>>()
+        val received = mutableListOf<String>()
+
+        override fun sell(bot: String, target: Int, leader: String, item: String, heard: String) {
+            sold.add(bot to item)
+        }
+
+        override fun receive(bot: String, target: Int, leader: String, heard: String) {
+            received.add(bot)
+        }
+
         val stoppedOnly = mutableListOf<String?>()
 
         override fun stopFollowing(target: Int, leader: String, heard: String, only: String?) {
@@ -133,6 +153,8 @@ class BotChatRepliesTest {
         stopFollowing: Double = 0.0,
         order: Double = 0.0,
         everyone: Double = 0.0,
+        buy: Double = 0.0,
+        give: Double = 0.0,
     ) = JevAnswers(
         mapOf(
             "reply" to JevAnswer(choice = choice, probabilities = mapOf(choice to probability), confidence = probability),
@@ -141,6 +163,8 @@ class BotChatRepliesTest {
             "stop_following" to JevAnswer(noul = stopFollowing),
             "order" to JevAnswer(noul = order),
             "everyone" to JevAnswer(noul = everyone),
+            "buy" to JevAnswer(noul = buy),
+            "give" to JevAnswer(noul = give),
         ),
     )
 
@@ -164,6 +188,9 @@ class BotChatRepliesTest {
         World.clearQueue("bot_command_Botty")
         categories = ChatCategories()
         BotAiLog.enabled = false
+        // What a bot has to sell is counted on every message, over inventories these bare players
+        // do not carry; only a test that stocks a bot sets them up. The table is global.
+        BotResources.load(emptyList())
         client = FakeJevClient()
         speaker = player("Human")
         bot = player("Botty", x = 2)
@@ -1137,6 +1164,84 @@ class BotChatRepliesTest {
         // for itself tore down the frames that order had just started.
         assertEquals(1, recorded.ordered.size)
         assertEquals(listOf(listOf("Crowd1", "Crowd2")), recorded.targets)
+    }
+
+    /** What the bot has to sell, as the game thread would count it. */
+    private fun stocked(bot: Player, vararg items: String) {
+        BotResources.load(items.map { BotActivity(it, 1, 50, emptyList(), emptyList(), listOf(BotWait(1)), produces = setOf("item:$it")) })
+        ItemDefinitions.set(
+            items.mapIndexed { index, id -> ItemDefinition(id = index, stringId = id, name = id.replace('_', ' ')) }.toTypedArray(),
+            items.withIndex().associate { (index, id) -> id to index },
+        )
+        bot.inventories.validItemRule = ValidItemRestriction()
+        bot.inventories.player = bot
+        bot.inventories.normalStack = ItemDependentStack
+        bot.inventories.inventory(InventoryDefinition(stringId = "inventory", length = 28))
+        bot.inventories.inventory(InventoryDefinition(stringId = "bank", length = 100))
+        for (item in items) {
+            bot.inventory.add(item, 1)
+        }
+    }
+
+    @Test
+    fun `Asked to buy, the bot works out which of its things was meant and fetches it`() {
+        val recorded = recording()
+        stocked(bot, "copper_ore", "raw_shrimp")
+
+        replies(instant, recorded).heard(speaker, "can i buy your ore", listOf(bot))
+        client.respond(answers("153", buy = 0.9))
+        // The second request: which of what it has.
+        val which = client.requests.last()
+        assertEquals(setOf("none_of_these", "copper_ore", "raw_shrimp"), (which.questions["item"] as Question.Choice).criteria.keys)
+        client.respond(JevAnswers(mapOf("item" to JevAnswer(choice = "copper_ore", probabilities = mapOf("copper_ore" to 0.9)))))
+
+        assertEquals(listOf(bot.accountName to "copper_ore"), recorded.sold)
+        assertEquals(QuickChatPublic(0, 153, byteArrayOf()), sent())
+    }
+
+    @Test
+    fun `Asked to buy something it has none of, nothing is worked out and nothing fetched`() {
+        val recorded = recording()
+
+        replies(instant, recorded).heard(speaker, "can i buy your ore", listOf(bot))
+        client.respond(answers("157", buy = 0.9))
+
+        assertEquals(1, client.requests.size)
+        assertTrue(recorded.sold.isEmpty())
+    }
+
+    @Test
+    fun `Asked to buy something not on the list, the bot fetches nothing`() {
+        val recorded = recording()
+        stocked(bot, "copper_ore")
+
+        replies(instant, recorded).heard(speaker, "can i buy your bow", listOf(bot))
+        client.respond(answers("153", buy = 0.9))
+        client.respond(JevAnswers(mapOf("item" to JevAnswer(choice = "none_of_these", probabilities = mapOf("none_of_these" to 0.8)))))
+
+        assertTrue(recorded.sold.isEmpty())
+    }
+
+    @Test
+    fun `Offered something, the bot says yes and waits on the trade`() {
+        val recorded = recording()
+
+        replies(instant, recorded).heard(speaker, "here, have this pickaxe", listOf(bot))
+        client.respond(answers("157", give = 0.9))
+
+        assertEquals(listOf(bot.accountName), recorded.received)
+        assertEquals(QuickChatPublic(0, 153, byteArrayOf()), sent())
+    }
+
+    @Test
+    fun `What the bot has to sell is named to the model, and only named`() {
+        stocked(bot, "copper_ore", "raw_shrimp")
+
+        replies(instant).heard(speaker, "what have you got", listOf(bot))
+
+        val state = client.requests.single().state
+        assertEquals("copper ore, raw shrimp", state["you_have_to_sell"])
+        assertFalse(state.values.any { it.toString().contains("1") }, state.toString())
     }
 
     private companion object {
