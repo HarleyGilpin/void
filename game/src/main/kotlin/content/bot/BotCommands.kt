@@ -72,6 +72,9 @@ private const val ESSENCE_MINER = "essence_miner"
 /** Mining level an essence bot spawns with: enough for a rune pickaxe (41) with room to spare. */
 private const val ESSENCE_MINING = 50
 
+/** Where essence bots appear: inside Varrock east bank, by the booths. */
+private val ESSENCE_SPAWN = Tile(3253, 3421, 0)
+
 class BotCommands(
     val loader: PlayerAccountLoader,
     val manager: BotManager,
@@ -487,7 +490,7 @@ class BotCommands(
      * Aubury will teleport it, and the essence miner's sort so that it chooses nothing else.
      * Experience as well as level, or the level would drain back like a boost.
      */
-    fun spawnEssence() = spawn(Areas["varrock_east_bank"].random()) { player, bot ->
+    fun spawnEssence() = spawn(ESSENCE_SPAWN) { player, bot ->
         player.experience.set(Skill.Mining, Level.experience(Skill.Mining, ESSENCE_MINING))
         player.levels.set(Skill.Mining, ESSENCE_MINING)
         player.inventory.add("rune_pickaxe", 1)
