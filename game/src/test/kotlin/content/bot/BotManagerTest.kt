@@ -13,6 +13,7 @@ import content.bot.behaviour.action.BotWait
 import content.bot.behaviour.activity.BotActivity
 import content.bot.behaviour.condition.BotAtTile
 import content.bot.behaviour.condition.BotSkillLevel
+import content.bot.behaviour.condition.BotVariable
 import content.bot.behaviour.condition.Condition
 import content.bot.behaviour.setup.Resolver
 import io.mockk.every
@@ -561,9 +562,43 @@ class BotManagerTest {
         bot.frame().state = BehaviourState.Success
         manager.tick(bot)
 
-        // The step it was on is re-issued rather than left waiting on a reply that never comes.
-        assertEquals(BehaviourState.Pending, bot.frame().state)
+        // The step it was on is re-issued rather than left waiting on a reply that never comes:
+        // the wait starts over, and the activity is still on the same step.
+        assertEquals(BehaviourState.Wait(10, BehaviourState.Success), bot.frame().state)
         assertEquals(1, bot.frame().index)
+    }
+
+    @Test
+    fun `An interruption does not cost an activity whose requirement it has been spending`() {
+        // bury_bones wants 28 bones and exists to bury them. Re-checking `requires` when the
+        // following ends is a hard failure, which retires the activity for the session. A
+        // variable stands in for the bones: what it needs is what doing it uses up.
+        val condition = BotVariable("has_bones", equals = true, default = false)
+        val activity = testActivity(id = "bury_bones", requires = listOf(condition), plan = listOf(BotWait(10), BotWait(10)))
+        val manager = BotManager(mutableMapOf(activity.id to activity), world = FakeWorld())
+        val bot = testBot(activity)
+        bot.player["has_bones"] = true
+        manager.tick(bot)
+        manager.tick(bot)
+        bot.frame().index = 1
+        bot.frame().state = BehaviourState.Running
+
+        // What it needed has been spent by doing it.
+        bot.player["has_bones"] = false
+        manager.interrupt(bot, Interruption("follow_player", 10, listOf(BotWait(1))))
+        bot.frame().state = BehaviourState.Success
+        manager.tick(bot)
+        // Two more: re-checking the requirement would happen the tick after the interruption pops,
+        // and the hard failure it raises is handled the tick after that - which is where the
+        // activity used to be torn down and retired for the session.
+        manager.tick(bot)
+        // Two more: the requirement would be re-checked the tick after the interruption pops, and
+        // the hard failure it raises tears the stack down the tick after that.
+        manager.tick(bot)
+        manager.tick(bot)
+
+        assertEquals(activity.id, bot.frames.firstOrNull()?.behaviour?.id, "the activity was thrown away by being followed")
+        assertEquals(1, bot.frames.first().index)
     }
 
     @Test

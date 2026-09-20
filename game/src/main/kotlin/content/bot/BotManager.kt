@@ -577,9 +577,15 @@ class BotManager(
             return
         }
         val frame = bot.frame()
-        if (frame.state is BehaviourState.Running || frame.state is BehaviourState.Wait) {
-            frame.state = BehaviourState.Pending
+        if (frame.state !is BehaviourState.Running && frame.state !is BehaviourState.Wait) {
+            return
         }
+        // The step again, not the behaviour again. Going back through [start] would re-check
+        // `requires`, and a failed requirement is a hard failure that retires the activity for the
+        // session - which for the several activities whose requirement is the thing they consume
+        // (bury_bones wants 28 bones and buries them) means being followed once costs a bot that
+        // activity for good.
+        frame.start(bot, world)
     }
 
     /**
