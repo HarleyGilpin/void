@@ -1,9 +1,12 @@
 package world.gregs.voidps.engine.map
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DynamicTest.dynamicTest
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import world.gregs.voidps.type.Delta
+import world.gregs.voidps.type.Tile
 
 internal class SpiralTest {
 
@@ -32,6 +35,21 @@ internal class SpiralTest {
             // Then
             assertMap(expected, spiral)
         }
+    }
+
+    /**
+     * The table only goes as far as the view; a search wider than that - a bot looking for one of
+     * four rocks in a whole mine - used to index past it and throw on every tick.
+     */
+    @Test
+    fun `A spiral wider than the view is worked out on demand`() {
+        val radius = 26
+        val tiles = Spiral.spiral(Tile(2911, 4832), radius).asSequence().toList()
+
+        assertEquals((1 + radius * 2) * (1 + radius * 2), tiles.size)
+        assertEquals(Tile(2911, 4832), tiles.first())
+        assertTrue(tiles.all { kotlin.math.abs(it.x - 2911) <= radius && kotlin.math.abs(it.y - 4832) <= radius })
+        assertEquals(tiles.size, tiles.toSet().size, "every tile once")
     }
 
     private fun assertMap(expected: Array<IntArray>, actual: Array<Delta>) {

@@ -9,11 +9,16 @@ object Spiral {
 
     private val STEPS: Array<Array<Delta>>
 
+    /** Spirals wider than the view, worked out the first time they are asked for. Game thread only. */
+    private val wider = HashMap<Int, Array<Delta>>()
+
     init {
         STEPS = (0..VIEW_RADIUS).map(::outwards).toTypedArray()
     }
 
-    fun spiral(tile: Tile, radius: Int): Iterator<Tile> = TileIterator(tile, STEPS[radius])
+    private fun steps(radius: Int): Array<Delta> = if (radius <= VIEW_RADIUS) STEPS[radius] else wider.getOrPut(radius) { outwards(radius) }
+
+    fun spiral(tile: Tile, radius: Int): Iterator<Tile> = TileIterator(tile, steps(radius))
 
     internal class TileIterator(
         private val tile: Tile,
@@ -26,7 +31,7 @@ object Spiral {
         override fun next(): Tile = tile.add(steps[index++])
     }
 
-    fun spiral(zone: Zone, radius: Int): Iterator<Zone> = ZoneIterator(zone, STEPS[radius])
+    fun spiral(zone: Zone, radius: Int): Iterator<Zone> = ZoneIterator(zone, steps(radius))
 
     internal class ZoneIterator(
         private val zone: Zone,
