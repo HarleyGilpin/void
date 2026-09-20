@@ -8,8 +8,6 @@
 # parameter slots are fine - QuickChat.generateData fills them from the bot's own stats at send
 # time - but they render to the model with a placeholder, so only include ones that still read
 # clearly without their value.
-#
-# Local only: this file is gitignored.
 
 [greeting]
 ids = [147, 148, 644, 646, 150]
@@ -22,6 +20,10 @@ ids = [153, 661, 155]
 
 [refuse]
 ids = [154, 666, 665]
+
+# The answer to a buyer when the bot has nothing sellable, or not the thing they asked for.
+[not_for_sale]
+ids = [860]
 
 [uncertain]
 ids = [156, 157, 754]

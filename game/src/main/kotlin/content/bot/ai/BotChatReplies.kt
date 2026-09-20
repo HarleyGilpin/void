@@ -753,6 +753,7 @@ class BotChatReplies(
         val option = when (acted) {
             Action.Acknowledge -> agreement() ?: chosen
             Action.Refuse -> refusal() ?: chosen
+            Action.NotForSale -> notForSale() ?: chosen
             else -> chosen
         }
         val spoke = if (option == null) silent ?: "no_phrase" else null
@@ -953,12 +954,12 @@ class BotChatReplies(
             return Action.Acknowledge
         }
         if (settings.chatTrades && ChatIntent.WantsToBuy.fired(answers, settings)) {
-            // With nothing to sell the answer is no, said as no. Leaving it to the open reply
-            // was tried, on the theory that "I don't have any" is a phrase it can pick; what it
-            // picked, asked for shrimps by a bot with none, was "Yes." at forty-six percent.
+            // With nothing to sell the answer is "It's not for sale." Leaving it to the open
+            // reply was tried, on the theory that "I don't have any" is a phrase it can pick; what
+            // it picked, asked for shrimps by a bot with none, was "Yes." at forty-six percent.
             if (ask.stock.isEmpty()) {
                 BotAiLog.chatSkipped(ask.bot.accountName, ask.heard, "nothing_to_sell")
-                return Action.Refuse
+                return Action.NotForSale
             }
             // Unlike an order, a sale is not agreed to before it is understood: "yes" to "can I
             // buy a dragon chainbody" from a bot selling ore is a lie, and it was being told.
@@ -1009,7 +1010,7 @@ class BotChatReplies(
         if (!ask.speak) {
             return
         }
-        val option = if (selling) agreement() else refusal()
+        val option = if (selling) agreement() else notForSale()
         if (option == null) {
             done(ask)
             return
@@ -1027,6 +1028,9 @@ class BotChatReplies(
 
         /** The bot will not, and should say so rather than whatever the open choice picked. */
         Refuse,
+
+        /** Asked to sell something it does not sell, or has none of. */
+        NotForSale,
         None,
     }
 
@@ -1044,6 +1048,9 @@ class BotChatReplies(
 
     /** Saying no to what was asked, for the same reason [agreement] is picked from the pool. */
     private fun refusal(): ReplyOption? = phrase(REFUSE)
+
+    /** "It's not for sale." - the answer to a buyer, falling back to a plain no if the pool lacks it. */
+    private fun notForSale(): ReplyOption? = phrase(NOT_FOR_SALE) ?: refusal()
 
     private fun phrase(group: String): ReplyOption? {
         val ids = pool.group(group)
@@ -1291,6 +1298,9 @@ class BotChatReplies(
 
         /** The pool group holding the phrases that mean no. */
         const val REFUSE = "refuse"
+
+        /** The pool group holding "It's not for sale." */
+        const val NOT_FOR_SALE = "not_for_sale"
     }
 }
 

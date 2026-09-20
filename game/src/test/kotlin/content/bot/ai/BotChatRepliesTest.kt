@@ -41,7 +41,7 @@ class BotChatRepliesTest {
 
     /** Curated pool stands in for the cache-loaded one; only the rendered text matters here. */
     private val pool = object {
-        val texts = mapOf(147 to "Hello!", 153 to "Yes.", 154 to "No.", 157 to "I don't know.")
+        val texts = mapOf(147 to "Hello!", 153 to "Yes.", 154 to "No.", 157 to "I don't know.", 860 to "It's not for sale.")
     }
 
     // Player equality is by index, so distinct indices are required or every player is "the speaker".
@@ -566,7 +566,7 @@ class BotChatRepliesTest {
         replies().heard(speaker, "hi there", listOf(bot))
 
         val criteria = (client.requests.single().questions["reply"] as Question.Choice).criteria
-        assertEquals(setOf("say_nothing", "147", "153", "154", "157"), criteria.keys)
+        assertEquals(setOf("say_nothing", "147", "153", "154", "157", "860"), criteria.keys)
         assertEquals("Hello!", criteria["147"])
     }
 
@@ -1314,7 +1314,7 @@ class BotChatRepliesTest {
 
         assertEquals(1, client.requests.size)
         assertTrue(recorded.sold.isEmpty())
-        assertEquals(QuickChatPublic(0, 154, byteArrayOf()), sent())
+        assertEquals(QuickChatPublic(0, 860, byteArrayOf()), sent(), "It's not for sale.")
     }
 
     @Test
@@ -1340,7 +1340,7 @@ class BotChatRepliesTest {
         client.respond(JevAnswers(mapOf("item" to JevAnswer(choice = "none_of_these", probabilities = mapOf("none_of_these" to 0.8)))))
 
         assertTrue(recorded.sold.isEmpty())
-        assertEquals(QuickChatPublic(0, 154, byteArrayOf()), sent())
+        assertEquals(QuickChatPublic(0, 860, byteArrayOf()), sent(), "It's not for sale.")
     }
 
     @Test
