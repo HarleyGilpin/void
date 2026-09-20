@@ -1190,6 +1190,64 @@ class BotChatRepliesTest {
     }
 
     @Test
+    fun `What was said nearby before is sent, oldest first, and this message is not in it`() {
+        val replies = replies(instant)
+        replies.heard(speaker, "hello there", listOf(bot))
+        client.respond(answers("153"))
+        now += 50
+        replies.heard(other("Bob"), "anyone selling iron", listOf(bot))
+        client.respond(answers("say_nothing"))
+        now += 50
+
+        replies.heard(speaker, "the same again", listOf(bot))
+
+        val state = client.requests.last().state
+        assertEquals(listOf("Human: hello there", "You: Yes.", "Bob: anyone selling iron"), state["recent_conversation"])
+    }
+
+    @Test
+    fun `A bot hears what is said nearby even when it does not answer`() {
+        val replies = replies(instant)
+        val busy = player("Busy2", x = 3).also { it["bot"] = Bot(it) }
+        // Botty answers; Busy2 only overhears.
+        replies.heard(speaker, "hello there", listOf(bot, busy))
+        client.respond(answers("153"))
+        now += 50
+
+        replies.heard(speaker, "busy2 come here", listOf(bot, busy))
+
+        assertEquals(listOf("Human: hello there"), client.requests.last().state["recent_conversation"])
+    }
+
+    @Test
+    fun `Old lines drop out of what is happening`() {
+        val settings = JevSettings(chatEnabled = true, chatMaxCandidates = 45, chatDelayBaseMs = 0, chatDelayPerCharMs = 0, chatDelayMaxMs = 0, chatHistoryTicks = 100)
+        val replies = replies(settings)
+        replies.heard(speaker, "hello there", listOf(bot))
+        client.respond(answers("say_nothing"))
+        now += 101
+
+        replies.heard(speaker, "still there?", listOf(bot))
+
+        assertFalse(client.requests.last().state.containsKey("recent_conversation"))
+    }
+
+    @Test
+    fun `Only the last so many lines are kept`() {
+        val settings = JevSettings(chatEnabled = true, chatMaxCandidates = 45, chatDelayBaseMs = 0, chatDelayPerCharMs = 0, chatDelayMaxMs = 0, chatHistory = 3)
+        val replies = replies(settings)
+        for (i in 1..5) {
+            replies.heard(speaker, "message $i", listOf(bot))
+            client.respond(answers("say_nothing"))
+            now += 50
+        }
+
+        replies.heard(speaker, "and now", listOf(bot))
+
+        assertEquals(listOf("Human: message 3", "Human: message 4", "Human: message 5"), client.requests.last().state["recent_conversation"])
+    }
+
+    @Test
     fun `Asked about an item, the model is told what the bot wears, carries and banks`() {
         stocked(bot, "copper_ore", "bronze_pickaxe", "dragon_chainbody", sells = listOf("copper_ore"))
         bot.inventory.remove("dragon_chainbody", 1)

@@ -29,7 +29,8 @@ only, quick-chat phrase replies only) what a message *means*: `ChatIntent` holds
 its threshold. What a bot then *does* is decided in code on the game thread (`BotOrders`): follow,
 stop, do an activity, sell something, take a gift. Numbers never reach the model - it cannot
 count - so the bot's stock reaches it as names - and, only when a message names an item, what the bot
-wears, carries and banks, as names too - and prices/quantities are settled by `BotHoldings`,
+wears, carries and banks, as names too, and the last `bots.ai.chat.history` lines said near it
+within `historySeconds` as `recent_conversation` - and prices/quantities are settled by `BotHoldings`,
 `BotPrices` and `BotTradePolicy`. An order is acknowledged on being heard and worked out after; a
 *purchase* is not - nothing is said until the second question settles which thing was meant, then
 yes or no, because "yes" to something the bot does not sell is a lie.

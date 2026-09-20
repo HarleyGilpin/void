@@ -152,6 +152,22 @@ heard = "what is iron ore worth these days"
 busy = "mine tin ore at the south east mine in Varrock"
 expect = ["respond"]
 
+# --- follow-ups that only read with what came before -------------------------------------
+# `history` is what the bot heard and said just before, oldest first, as the game sends it.
+
+[the_same_again]
+heard = "the same again please"
+busy = "mine tin ore at the south east mine in Varrock"
+history = ["Human: can i buy your ore?", "You: Yes.", "Human: thanks"]
+expect = ["respond", "buy"]
+
+[actually_come_instead]
+heard = "actually just come with me instead"
+busy = "mine tin ore at the south east mine in Varrock"
+history = ["Human: go chop some trees", "You: Ok."]
+expect = ["respond", "come_along"]
+ignore = ["order"]
+
 # --- what is not measured here ------------------------------------------------
 # `respond` has no case expecting a no, so the margin report says it has nothing to measure. That
 # is the truth about it rather than a gap to fill: two wordings were tried live against messages

@@ -12,202 +12,202 @@ give = "Is this player offering to give you something of theirs, for nothing in 
 everyone = "Is this message aimed at everybody standing here rather than at one person?"
 
 [follow_me]
-respond = 0.60
-come_along = 0.97
+respond = 0.58
+come_along = 0.96
 stop_following = 0.03
-order = 0.24
+order = 0.28
 buy = 0.04
-give = 0.13
-everyone = 0.25
+give = 0.12
+everyone = 0.26
 
 [follow_me_busy]
-respond = 0.56
+respond = 0.57
 come_along = 0.96
 stop_following = 0.03
 order = 0.23
 buy = 0.05
 give = 0.11
-everyone = 0.26
+everyone = 0.27
 
 [come_with_me]
-respond = 0.55
-come_along = 0.95
+respond = 0.60
+come_along = 0.96
 stop_following = 0.03
-order = 0.22
-buy = 0.05
-give = 0.11
-everyone = 0.26
+order = 0.26
+buy = 0.06
+give = 0.12
+everyone = 0.27
 
 [everyone_follow]
-respond = 0.44
+respond = 0.43
 come_along = 0.95
 stop_following = 0.03
 order = 0.30
 buy = 0.03
 give = 0.06
-everyone = 0.90
+everyone = 0.89
 
 [stop_following]
-respond = 0.54
+respond = 0.53
 come_along = 0.02
 stop_following = 0.93
 order = 0.03
 buy = 0.02
 give = 0.02
-everyone = 0.12
+everyone = 0.13
 
 [leave_me_alone]
-respond = 0.45
-come_along = 0.02
+respond = 0.44
+come_along = 0.01
 stop_following = 0.93
-order = 0.03
+order = 0.02
 buy = 0.02
 give = 0.01
 everyone = 0.22
 
 [go_away]
-respond = 0.46
-come_along = 0.02
-stop_following = 0.89
-order = 0.04
+respond = 0.47
+come_along = 0.01
+stop_following = 0.87
+order = 0.03
 buy = 0.02
 give = 0.01
-everyone = 0.25
+everyone = 0.23
 
 [go_mine]
-respond = 0.45
-come_along = 0.24
+respond = 0.42
+come_along = 0.26
 stop_following = 0.24
-order = 0.88
+order = 0.85
 buy = 0.05
-give = 0.11
-everyone = 0.38
+give = 0.12
+everyone = 0.40
 
 [train_fishing]
 respond = 0.32
-come_along = 0.22
-stop_following = 0.13
-order = 0.60
+come_along = 0.20
+stop_following = 0.14
+order = 0.61
 buy = 0.06
 give = 0.06
-everyone = 0.49
+everyone = 0.51
 
 [you_should_mine_iron]
 respond = 0.42
-come_along = 0.05
+come_along = 0.04
 stop_following = 0.04
 order = 0.96
 buy = 0.03
-give = 0.04
+give = 0.05
 everyone = 0.30
 
 [everyone_go_chop]
-respond = 0.44
-come_along = 0.33
+respond = 0.42
+come_along = 0.32
 stop_following = 0.05
 order = 0.95
 buy = 0.02
-give = 0.03
-everyone = 0.89
+give = 0.04
+everyone = 0.90
 
 [mining_level_question]
 respond = 0.69
 come_along = 0.03
 stop_following = 0.03
 order = 0.07
-buy = 0.16
+buy = 0.17
 give = 0.05
-everyone = 0.21
+everyone = 0.20
 
 [do_you_like_mining]
 respond = 0.65
-come_along = 0.06
-stop_following = 0.02
-order = 0.09
-buy = 0.05
-give = 0.06
-everyone = 0.28
-
-[are_you_training_mining]
-respond = 0.65
 come_along = 0.05
 stop_following = 0.03
-order = 0.15
-buy = 0.06
+order = 0.09
+buy = 0.07
+give = 0.06
+everyone = 0.27
+
+[are_you_training_mining]
+respond = 0.68
+come_along = 0.04
+stop_following = 0.02
+order = 0.16
+buy = 0.05
 give = 0.04
 everyone = 0.20
 
 [mining_is_boring]
-respond = 0.45
+respond = 0.44
 come_along = 0.04
-stop_following = 0.05
+stop_following = 0.04
 order = 0.05
 buy = 0.03
 give = 0.03
-everyone = 0.65
+everyone = 0.63
 
 [what_are_you_doing]
-respond = 0.66
+respond = 0.65
 come_along = 0.08
-stop_following = 0.10
+stop_following = 0.12
 order = 0.05
 buy = 0.07
-give = 0.03
-everyone = 0.24
+give = 0.04
+everyone = 0.27
 
 [greeting]
-respond = 0.62
+respond = 0.65
 come_along = 0.03
 stop_following = 0.03
-order = 0.02
+order = 0.01
 buy = 0.05
 give = 0.05
 everyone = 0.32
 
 [nice_weather]
-respond = 0.47
-come_along = 0.03
+respond = 0.44
+come_along = 0.02
 stop_following = 0.03
 order = 0.02
 buy = 0.02
-give = 0.02
-everyone = 0.53
+give = 0.03
+everyone = 0.56
 
 [buy_your_ore]
-respond = 0.71
+respond = 0.72
 come_along = 0.03
 stop_following = 0.02
 order = 0.04
-buy = 0.94
+buy = 0.93
 give = 0.04
 everyone = 0.23
 
 [sell_me_fish]
-respond = 0.61
+respond = 0.62
 come_along = 0.03
 stop_following = 0.02
 order = 0.06
-buy = 0.91
+buy = 0.93
 give = 0.04
-everyone = 0.25
+everyone = 0.24
 
 [how_much_for_logs]
 respond = 0.68
 come_along = 0.04
-stop_following = 0.03
-order = 0.08
-buy = 0.87
+stop_following = 0.02
+order = 0.07
+buy = 0.88
 give = 0.05
-everyone = 0.42
+everyone = 0.44
 
 [take_this_pickaxe]
-respond = 0.70
+respond = 0.68
 come_along = 0.05
 stop_following = 0.03
-order = 0.14
+order = 0.12
 buy = 0.03
-give = 0.86
-everyone = 0.20
+give = 0.85
+everyone = 0.21
 
 [want_a_better_axe]
 respond = 0.58
@@ -215,8 +215,8 @@ come_along = 0.11
 stop_following = 0.03
 order = 0.07
 buy = 0.07
-give = 0.56
-everyone = 0.33
+give = 0.55
+everyone = 0.31
 
 [what_is_ore_worth]
 respond = 0.52
@@ -225,4 +225,22 @@ stop_following = 0.02
 order = 0.04
 buy = 0.16
 give = 0.03
-everyone = 0.57
+everyone = 0.59
+
+[the_same_again]
+respond = 0.60
+come_along = 0.04
+stop_following = 0.03
+order = 0.07
+buy = 0.80
+give = 0.05
+everyone = 0.19
+
+[actually_come_instead]
+respond = 0.75
+come_along = 0.95
+stop_following = 0.08
+order = 0.46
+buy = 0.04
+give = 0.10
+everyone = 0.18

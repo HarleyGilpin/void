@@ -74,6 +74,18 @@ class BotChatReplies(
     /** What an order was last taken to mean, so saying it again costs nothing. */
     private val orderCache = OrderCache(settings.chatOrderCacheTicks)
 
+    /**
+     * What each bot has heard and said lately, by account name.
+     *
+     * Everything said near a bot goes in whether it answered or not, otherwise it only remembers
+     * the conversations it was part of; its own replies go in as "You". Read on the game thread
+     * and written from the sender as well, hence the lock on each ring. Bounded by lines per bot
+     * and by age, so it is what is happening rather than what happened an hour ago.
+     */
+    private val history = ConcurrentHashMap<String, ArrayDeque<Line>>()
+
+    private class Line(val tick: Int, val text: String)
+
     /** Rotates through the ways of saying yes, so a group of bots does not answer in chorus. */
     private val agreements = AtomicInteger()
 
@@ -114,6 +126,13 @@ class BotChatReplies(
         }
         val named = named(text, nearby, speaker)
         val bot = named ?: nearest(speaker, nearby)
+        // What came before this message, taken before it is written down for everybody nearby.
+        val before = if (bot != null) recent(bot.accountName, now) else emptyList()
+        for (listener in nearby) {
+            if (listener.isBot && listener != speaker) {
+                remember(listener.accountName, "${speaker.name}: $text", now)
+            }
+        }
         if (bot == null) {
             val bots = nearby.count { it.isBot && it != speaker }
             BotAiLog.chatSkipped(speaker.accountName, text, if (bots == 0) "no_bot_nearby" else "all_bots_busy")
@@ -136,7 +155,7 @@ class BotChatReplies(
         val ask = Ask(
             bot = bot,
             heard = text,
-            state = state(speaker.name, bot, text, responses != null, stock(bot), belongings(bot, text)),
+            state = state(speaker.name, bot, text, responses != null, stock(bot), belongings(bot, text), before),
             addressed = addressed(bot, nearby, speaker),
             leader = speaker.accountName,
             speakerName = speaker.name,
@@ -147,6 +166,7 @@ class BotChatReplies(
             responses = responses,
             heardBy = setOf(bot.accountName),
             stock = stock(bot),
+            history = before,
         )
         // Marked with this message's own id, so only this message's answer gives the bot back.
         if (speak) {
@@ -186,6 +206,13 @@ class BotChatReplies(
          * from a list the bot can actually deliver on.
          */
         val stock: Map<String, String> = emptyMap(),
+        /**
+         * What was said nearby before this message, oldest first.
+         *
+         * Taken once, from the bot that answers first, and carried: the crowd heard the same
+         * conversation, and by the third voice this message would be in the ring as well.
+         */
+        val history: List<String> = emptyList(),
         /** Which answer to this message this is: the first, or somebody chiming in after. */
         val voice: Int = 1,
         /** What has already been said about this message, so nobody repeats it. */
@@ -496,6 +523,7 @@ class BotChatReplies(
         quickChat: Boolean,
         stock: Map<String, String> = emptyMap(),
         belongings: Map<String, String> = emptyMap(),
+        history: List<String> = emptyList(),
     ): Map<String, Any> {
         val activity = activity(bot)
         val fields = LinkedHashMap<String, Any>()
@@ -520,7 +548,37 @@ class BotChatReplies(
             fields["you_have_to_sell"] = stock.values.take(STOCK_NAMED).joinToString(", ")
         }
         fields.putAll(belongings)
+        // Before the question, so "the same again" and "actually make it 100" are read against
+        // what came before. Reading is all it changes: what the bot then does is still bounded
+        // to phrase ids, sellable items and prices worked out in code, so a player who types a
+        // line in the bot's voice puts words in its memory and nothing in the trade.
+        if (history.isNotEmpty()) {
+            fields["recent_conversation"] = history
+        }
         return fields
+    }
+
+    private fun remember(name: String, line: String, now: Int) {
+        if (settings.chatHistory <= 0) {
+            return
+        }
+        val ring = history.getOrPut(name) { ArrayDeque() }
+        synchronized(ring) {
+            ring.addLast(Line(now, line))
+            while (ring.size > settings.chatHistory) {
+                ring.removeFirst()
+            }
+        }
+        if (history.size > HISTORY_BOTS) {
+            // Bots come and go; a ring nobody has spoken near for a while is a bot that has left.
+            history.entries.removeIf { entry -> synchronized(entry.value) { entry.value.lastOrNull()?.let { now - it.tick > settings.chatHistoryTicks } ?: true } }
+        }
+    }
+
+    /** What [name] has heard and said within the window, oldest first. */
+    private fun recent(name: String, now: Int): List<String> {
+        val ring = history[name] ?: return emptyList()
+        return synchronized(ring) { ring.filter { now - it.tick <= settings.chatHistoryTicks }.map { it.text } }
     }
 
     /**
@@ -733,6 +791,8 @@ class BotChatReplies(
             try {
                 if (!bot.instructions.trySend(QuickChatPublic(0, option.id, option.data)).isSuccess) {
                     logger.debug { "Dropped a chat reply for '${bot.accountName}'; its instruction channel was unavailable." }
+                } else {
+                    remember(bot.accountName, "You: ${option.text}", tick())
                 }
             } finally {
                 free(bot.accountName, ask.id)
@@ -810,7 +870,7 @@ class BotChatReplies(
             val next = Ask(
                 bot = bot,
                 heard = ask.heard,
-                state = state(ask.speakerName, bot, ask.heard, ask.quickChat, stock(bot), belongings(bot, ask.heard)),
+                state = state(ask.speakerName, bot, ask.heard, ask.quickChat, stock(bot), belongings(bot, ask.heard), ask.history),
                 addressed = ask.addressed,
                 leader = ask.leader,
                 speakerName = ask.speakerName,
@@ -825,6 +885,7 @@ class BotChatReplies(
                 crowd = true,
                 acted = acted,
                 stock = stock(bot),
+                history = ask.history,
             )
             // Marked before the request, and after [available] has been read: marking first would
             // make the bot look busy to itself and the cleanup would then skip it.
@@ -1171,6 +1232,9 @@ class BotChatReplies(
 
         /** How many of what it wears, carries or banks the model is told, each. */
         const val BELONGINGS_NAMED = 12
+
+        /** How many bots' rings to keep before sweeping the ones nobody has spoken near. */
+        const val HISTORY_BOTS = 256
         const val WHICH = "This player wants to buy something from you. Pick the thing they are asking for."
         const val ORDER_SITUATION = "You are playing RuneScape. Another player standing next to you said this to you."
         const val TASK = "This player is telling you to go and do something. Pick the thing they are asking for."

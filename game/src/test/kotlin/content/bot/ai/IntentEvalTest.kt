@@ -50,6 +50,8 @@ class IntentEvalTest {
         val expect: Set<String>,
         /** Intents this case does not judge, because the right answer is arguable. */
         val ignore: Set<String>,
+        /** What was said nearby before, oldest first, for a follow-up that only reads with it. */
+        val history: List<String>,
     )
 
     /** What the api said, and the wording it was answering. */
@@ -122,6 +124,7 @@ class IntentEvalTest {
                 var following = false
                 val expect = mutableSetOf<String>()
                 val ignore = mutableSetOf<String>()
+                val history = mutableListOf<String>()
                 while (nextPair()) {
                     when (val key = key()) {
                         "heard" -> heard = string()
@@ -133,6 +136,9 @@ class IntentEvalTest {
                         "ignore" -> while (nextElement()) {
                             ignore.add(string())
                         }
+                        "history" -> while (nextElement()) {
+                            history.add(string())
+                        }
                         else -> throw IllegalArgumentException("Unexpected key '$key' in case '$id'.")
                     }
                 }
@@ -141,7 +147,7 @@ class IntentEvalTest {
                 val unknown = (expect + ignore) - known
                 require(unknown.isEmpty()) { "Case '$id' names unknown intents $unknown." }
                 require(id != QUESTIONS) { "'$QUESTIONS' is reserved; the recording keeps the wording under it." }
-                cases.add(Case(id, heard, busy, following, expect, ignore))
+                cases.add(Case(id, heard, busy, following, expect, ignore, history))
             }
         }
         return cases
@@ -217,6 +223,9 @@ class IntentEvalTest {
             fields["you_are_busy_with"] = "walking along with Human"
         }
         fields["your_combat_level"] = "average"
+        if (case.history.isNotEmpty()) {
+            fields["recent_conversation"] = case.history
+        }
         return fields
     }
 
