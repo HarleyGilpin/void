@@ -27,7 +27,9 @@ Actions live in `content/bot/behaviour/action/` and are parsed by `ActionParser`
 `BotChatReplies` hears nearby chat and asks a TypeSafe AI "Jev" model (yes/no + choice questions
 only, quick-chat phrase replies only) what a message *means*: `ChatIntent` holds each question and
 its threshold. What a bot then *does* is decided in code on the game thread (`BotOrders`): follow,
-stop, do an activity, sell something, take a gift. Numbers never reach the model - it cannot
+stop, do an activity, sell something, take a gift. A busy bot is told what it is doing, which
+skill that trains (`you_are_training`) and where (`where_you_are`), and the "I'm training X" phrases
+naming another skill are not offered to it. Numbers never reach the model - it cannot
 count - so the bot's stock reaches it as names - and, only when a message names an item, what the bot
 wears, carries and banks, as names too, and the last `bots.ai.chat.history` lines said near it
 within `historySeconds` as `recent_conversation` - and prices/quantities are settled by `BotHoldings`,
@@ -67,4 +69,4 @@ directions, again every 15 ticks until answered.
 - Never `Teleport.close()` or flip `Script.loading` in a unit test; take a seam parameter.
 - Item fixtures: notes need `stackable = 1` and every definition a `stringId`; the test bank stacks
   nothing. Inside `x.transaction { }` a bare `inventory` is `x`, not the player's.
-- `::bot_info <name>` prints a bot's frame stack in game; `::bot_ai` the last decisions.
+- `::bot_info <name>` prints a bot's frame stack to the in-game console (untruncated); `::bot_ai` the last decisions.

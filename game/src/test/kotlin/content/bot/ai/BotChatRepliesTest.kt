@@ -2,7 +2,10 @@ package content.bot.ai
 
 import content.bot.Bot
 import content.bot.BotManager
+import content.bot.FakeBehaviour
 import content.bot.FakeWorld
+import content.bot.behaviour.Behaviour
+import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.action.BotWait
 import content.bot.behaviour.activity.BotActivity
 import content.bot.bot
@@ -41,7 +44,7 @@ class BotChatRepliesTest {
 
     /** Curated pool stands in for the cache-loaded one; only the rendered text matters here. */
     private val pool = object {
-        val texts = mapOf(147 to "Hello!", 153 to "Yes.", 154 to "No.", 157 to "I don't know.", 860 to "It's not for sale.", 661 to "Okay.", 155 to "No problem.")
+        val texts = mapOf(147 to "Hello!", 153 to "Yes.", 154 to "No.", 157 to "I don't know.", 860 to "It's not for sale.", 661 to "Okay.", 155 to "No problem.", 9 to "I'm training Fishing.", 93 to "I'm training Mining.")
     }
 
     // Player equality is by index, so distinct indices are required or every player is "the speaker".
@@ -130,12 +133,28 @@ class BotChatRepliesTest {
     /** Whatever the replier was last built with, so following is asserted on the record it keeps. */
     private lateinit var lastOrders: BotOrders
 
+    /** The real table's shape for the test activities: what, which skill, where. */
+    private fun descriptions(): ActivityDescriptions {
+        val file = File(directory, "chat_descriptions.toml")
+        file.writeText(ACTIVITIES.joinToString("\n") { id -> "[$id]\ntext = \"${id.replace('_', ' ')}\"\nskill = \"${KINDS.entries.first { id in it.value }.key}\"\narea = \"lumbridge\"" })
+        return ActivityDescriptions().load(file.absolutePath, File(directory, "missing.toml").absolutePath)
+    }
+
+    /** Put [bot] on [activity], as the manager would. */
+    private fun busy(bot: Player, activity: String) {
+        bot.bot.frames.push(
+            BehaviourFrame(object : Behaviour by FakeBehaviour() {
+                override val id: String = activity
+            }),
+        )
+    }
+
     private fun replies(
         settings: JevSettings = JevSettings(chatEnabled = true, chatMaxCandidates = 45),
         botOrders: BotOrders = orders(settings),
+        descriptions: ActivityDescriptions = descriptions(),
     ): BotChatReplies {
         lastOrders = botOrders
-        val descriptions = ActivityDescriptions()
         val replyPool = TestChatReplyPool(pool.texts)
         return BotChatReplies(
             client,
@@ -328,6 +347,30 @@ class BotChatRepliesTest {
         assertEquals("Human", state["said_by"])
         assertTrue(state.containsKey("your_combat_level"), state.keys.toString())
         assertTrue(state.containsKey("your_levels"), state.keys.toString())
+    }
+
+    @Test
+    fun `A busy bot is told what it is training and where, not only what it is doing`() {
+        // "What are you all training?" got "I'm training Constitution" from a bot netting shrimp.
+        busy(bot, "catch_shrimp")
+
+        replies().heard(speaker, "what are you all training?", listOf(bot))
+
+        val state = client.requests.single().state
+        assertEquals("catch shrimp", state["you_are_busy_with"])
+        assertEquals("fishing", state["you_are_training"])
+        assertEquals("lumbridge", state["where_you_are"])
+    }
+
+    @Test
+    fun `A training phrase naming another skill is not offered to a busy bot`() {
+        busy(bot, "catch_shrimp")
+
+        replies().heard(speaker, "what are you all training?", listOf(bot))
+
+        val criteria = (client.requests.single().questions["reply"] as Question.Choice).criteria
+        assertTrue(criteria.containsKey("9"), "I'm training Fishing. stays")
+        assertFalse(criteria.containsKey("93"), "I'm training Mining. goes")
     }
 
     @Test
@@ -646,7 +689,7 @@ class BotChatRepliesTest {
         replies().heard(speaker, "hi there", listOf(bot))
 
         val criteria = (client.requests.single().questions["reply"] as Question.Choice).criteria
-        assertEquals(setOf("say_nothing", "147", "153", "154", "157", "860", "661", "155"), criteria.keys)
+        assertEquals(setOf("say_nothing", "147", "153", "154", "157", "860", "661", "155", "9", "93"), criteria.keys)
         assertEquals("Hello!", criteria["147"])
     }
 

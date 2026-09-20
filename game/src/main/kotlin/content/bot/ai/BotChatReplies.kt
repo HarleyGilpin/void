@@ -304,6 +304,7 @@ class BotChatReplies(
             logger.warn { "Offering only ${settings.chatMaxCandidates} of ${ids.size} replies; raise bots.ai.chat.maxCandidates." }
         }
         val produces = produces(bot)
+        val training = descriptions.skill(activity(bot))
         val candidates = LinkedHashMap<Int, ReplyOption>()
         for (id in ids.take(settings.chatMaxCandidates)) {
             // What somebody else has already said to this message is not offered again, so a room
@@ -318,9 +319,21 @@ class BotChatReplies(
             if (option == null || option.text.isBlank()) {
                 continue
             }
+            // "I'm training Constitution" from a bot netting shrimp: the training phrases name a
+            // skill each, and the one that names another skill than the bot's is not a reply it
+            // can truthfully give, so it is not offered. A bot doing nothing may say any of them.
+            if (training.isNotEmpty() && id in pool.group(TRAINING) && namesAnotherSkill(option.text, training)) {
+                continue
+            }
             candidates[id] = option
         }
         return candidates
+    }
+
+    /** Whether [text] names a skill, and it is not [training]. */
+    private fun namesAnotherSkill(text: String, training: String): Boolean {
+        val named = Skill.all.firstOrNull { text.contains(it.name, ignoreCase = true) } ?: return false
+        return !named.name.equals(training, ignoreCase = true)
     }
 
     /** What the bot's current activity yields, e.g. "item:raw_shrimp", used to fill in a phrase. */
@@ -581,6 +594,17 @@ class BotChatReplies(
         fields["how_they_said_it"] = if (quickChat) "picked it from the quick chat menu" else "typed it out"
         if (activity.isNotEmpty()) {
             fields["you_are_busy_with"] = descriptions.text(activity)
+            // Said outright as well as described. Asked "what are you all training?", a bot
+            // netting shrimp answered "I'm training Constitution" and one mining tin asked back
+            // "what are you fishing?": the description alone left the skill to be inferred.
+            val skill = descriptions.skill(activity)
+            if (skill.isNotEmpty()) {
+                fields["you_are_training"] = skill
+            }
+            val area = descriptions.area(activity)
+            if (area.isNotEmpty() && area != "any") {
+                fields["where_you_are"] = area.replace('_', ' ')
+            }
         }
         fields["your_combat_level"] = BotStateSnapshot.combat(bot.combatLevel)
         val levels = levels(bot, activity)
@@ -1403,6 +1427,9 @@ class BotChatReplies(
 
         /** The pool group holding "It's not for sale." */
         const val NOT_FOR_SALE = "not_for_sale"
+
+        /** The pool group holding the "I'm training <skill>" phrases, one skill each. */
+        const val TRAINING = "training"
     }
 }
 

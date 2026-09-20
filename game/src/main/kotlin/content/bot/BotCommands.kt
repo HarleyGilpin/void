@@ -17,7 +17,6 @@ import content.entity.player.bank.bank
 import content.entity.player.combat.special.MAX_SPECIAL_ATTACK
 import content.entity.player.combat.special.specialAttack
 import content.entity.player.combat.special.specialAttackEnergy
-import content.quest.questJournal
 import kotlinx.coroutines.*
 import world.gregs.voidps.engine.Contexts
 import world.gregs.voidps.engine.Script
@@ -63,6 +62,9 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.text.toIntOrNull
+
+/** How many bots `::bot_info` lists to the console before asking for a name. */
+private const val INFO_BOTS = 40
 
 class BotCommands(
     val loader: PlayerAccountLoader,
@@ -418,19 +420,27 @@ class BotCommands(
             }
         }
         val filter = args.getOrNull(0)
-        val info = mutableListOf<String>()
+        // The console rather than the journal: a frame line names the action and its arguments,
+        // and the journal cut those off where they were most needed.
+        var shown = 0
         for (bot in manager.bots) {
             if (filter != null && !filter.equals(bot.player.name, ignoreCase = true)) {
                 continue
             }
-            info.add(bot.player.name)
+            if (++shown > INFO_BOTS) {
+                player.message("... and ${manager.bots.size - INFO_BOTS} more; name one to see it.", ChatType.Console)
+                break
+            }
+            player.message(bot.player.name, ChatType.Console)
             for (frame in bot.frames) {
                 // Which step, not only which behaviour: a stalled frame is one action of several.
                 val action = frame.behaviour.actions.getOrNull(frame.index)?.let { " ${frame.index + 1}/${frame.behaviour.actions.size} $it" } ?: ""
-                info.add("<blue>${frame.behaviour.id} - ${frame.state}$action")
+                player.message("  ${frame.behaviour.id} - ${frame.state}$action", ChatType.Console)
             }
         }
-        player.questJournal("Bots List", info.take(300))
+        if (shown == 0) {
+            player.message(if (filter == null) "No bots." else "No bot called '$filter'.", ChatType.Console)
+        }
     }
 
     fun toggle(player: Player, args: List<String>) {
