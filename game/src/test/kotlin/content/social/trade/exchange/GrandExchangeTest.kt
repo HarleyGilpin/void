@@ -522,6 +522,25 @@ class GrandExchangeTest : WorldTest() {
     }
 
     @Test
+    fun `A player with no account definition can still cancel`() {
+        // A spawned bot has none. Looking the player up through the display-name table found
+        // nobody, and the cancellation was skipped without a word - so a bot that had filled its
+        // six slots asked to cancel the oldest every tick for the rest of the session.
+        val bot = createPlayer(Tile(3164, 3487), "botlike", registered = false)
+        bot.inventory.add("air_rune", 100)
+
+        sell(bot, "air_rune")
+        confirm(bot)
+        tick()
+
+        abort(bot, 1)
+
+        assertTrue(bot.offers[1].state.cancelled)
+        collect(bot, 1)
+        assertEquals(100, bot.inventory.count("air_rune"))
+    }
+
+    @Test
     fun `Cancel an uncompleted purchase`() {
         val buyer = createPlayer(Tile(3164, 3487), "buyer")
         buyer.inventory.add("coins", 1_000)

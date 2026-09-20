@@ -105,14 +105,20 @@ abstract class WorldTest : KoinTest {
         return player to client
     }
 
-    fun createPlayer(tile: Tile = Tile.EMPTY, name: String = "player${Players.size}", setup: (Player) -> Unit = {}): Player {
+    /**
+     * @param registered whether the player has an account definition. A spawned bot does not, so
+     * anything that looks players up through the display-name table cannot see one.
+     */
+    fun createPlayer(tile: Tile = Tile.EMPTY, name: String = "player${Players.size}", registered: Boolean = true, setup: (Player) -> Unit = {}): Player {
         if (Players.any { it.accountName == name }) {
             throw IllegalStateException("Player already exists: $name")
         }
         val player = Player(tile = tile, accountName = name, passwordHash = "")
         accounts.setup(player, null, 0, viewport = true)
         assertTrue(accounts.index(player))
-        accountDefs.add(player)
+        if (registered) {
+            accountDefs.add(player)
+        }
         tick()
         player["creation"] = -1
         player["skip_level_up"] = true

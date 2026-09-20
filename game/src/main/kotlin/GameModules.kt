@@ -37,7 +37,7 @@ fun gameModule(files: ConfigFiles) = module {
         ExchangeHistory(get<Storage>().priceHistory().toMutableMap()).also { it.calculatePrices() }
     }
     single(createdAtStart = true) {
-        GrandExchange(get(), get(), get<Storage>().claims().toMutableMap(), get(), get())
+        GrandExchange(get(), get(), get<Storage>().claims().toMutableMap(), get())
     }
     single {
         if (Settings["storage.type", "files"] == "database") {

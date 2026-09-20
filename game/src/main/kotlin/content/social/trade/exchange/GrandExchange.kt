@@ -14,7 +14,6 @@ import world.gregs.voidps.engine.client.variable.hasClock
 import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.Storage
-import world.gregs.voidps.engine.data.definition.AccountDefinitions
 import world.gregs.voidps.engine.data.definition.ItemDefinitions
 import world.gregs.voidps.engine.data.exchange.*
 import world.gregs.voidps.engine.entity.character.player.Player
@@ -59,7 +58,6 @@ class GrandExchange(
     val offers: OpenOffers,
     val history: ExchangeHistory,
     private val claims: MutableMap<Int, Claim> = mutableMapOf(),
-    private val accounts: AccountDefinitions,
     private val storage: Storage,
 ) : Runnable {
 
@@ -206,7 +204,9 @@ class GrandExchange(
 
     override fun run() {
         for ((account, index) in cancellations) {
-            val player = Players.find(accounts.getByAccount(account)?.displayName ?: "") ?: continue
+            // By account rather than through the display name table: a bot has no entry there, and
+            // looking it up that way made a bot's cancellations vanish without a trace.
+            val player = Players.findByAccount(account) ?: continue
             val offer = player.offers[index]
             if (offer.isEmpty()) {
                 continue
@@ -288,8 +288,7 @@ class GrandExchange(
                 }
             }
         }
-        val definition = accounts.getByAccount(pending.account) ?: return
-        val player = Players.find(definition.displayName) ?: return
+        val player = Players.findByAccount(pending.account) ?: return
         for (i in 0 until 6) {
             refresh(player, i)
         }
@@ -352,8 +351,7 @@ class GrandExchange(
      * Update offer and collect items if [account] is online, otherwise queue in [claims] for their next login
      */
     private fun claim(id: Int, account: String, item: String, traded: Int, price: Int, otherPrice: Int, sell: Boolean) {
-        val definition = accounts.getByAccount(account)
-        val player = Players.find(definition?.displayName ?: "")
+        val player = Players.findByAccount(account)
         val slot = player?.offers?.indexOfFirst { it.id == id } ?: -1
         val offer = player?.offers?.getOrNull(slot)
         if (offer == null) {

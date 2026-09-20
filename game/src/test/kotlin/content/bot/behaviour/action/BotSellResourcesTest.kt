@@ -26,6 +26,7 @@ import world.gregs.voidps.engine.client.ui.Interfaces
 import world.gregs.voidps.engine.data.definition.ItemDefinitions
 import world.gregs.voidps.engine.data.exchange.ExchangeOffer
 import world.gregs.voidps.engine.data.exchange.OfferState
+import world.gregs.voidps.engine.data.exchange.OpenOffers
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.item.Item
 import world.gregs.voidps.engine.inv.add
@@ -39,6 +40,7 @@ class BotSellResourcesTest : KoinMock() {
     private lateinit var bot: Bot
     private lateinit var interfaces: Interfaces
     private lateinit var exchange: GrandExchange
+    private val openOffers: OpenOffers = mockk { every { active(any()) } returns true }
 
     @BeforeEach
     fun setup() {
@@ -71,6 +73,7 @@ class BotSellResourcesTest : KoinMock() {
         bot = Bot(player)
         exchange = declareMock {
             every { history } returns ExchangeHistory()
+            every { offers } returns openOffers
             every { offerSell(any(), any(), any(), any()) } returns true
             every { cancel(any(), any()) } just runs
             every { collect(any(), any(), any(), any()) } returns 1
@@ -103,16 +106,31 @@ class BotSellResourcesTest : KoinMock() {
     }
 
     @Test
-    fun `With every slot taken, the oldest offer makes room`() {
+    fun `With every slot taken by other things, the trip is over`() {
+        // Cancelling the oldest to make room churned: the returned stack was the next thing to
+        // list and evicted the next oldest, for ever. What is left goes back to the bank instead.
         for (slot in 0 until 6) {
             player.offers[slot] = open(id = 10 - slot, item = "iron_ore")
         }
         player.inventory.add("copper_ore_noted", 30)
 
+        assertEquals(BehaviourState.Success, update())
+
+        verify(exactly = 0) { exchange.cancel(any(), any()) }
+        verify(exactly = 0) { exchange.offerSell(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `With every slot taken, an offer the exchange no longer honours makes room`() {
+        for (slot in 0 until 6) {
+            player.offers[slot] = open(id = 10 - slot, item = "iron_ore")
+        }
+        every { openOffers.active(player.offers[4]) } returns false
+        player.inventory.add("copper_ore_noted", 30)
+
         update()
 
-        // Lowest id is the oldest, which is slot 5 here.
-        verify { exchange.cancel(player, 5) }
+        verify { exchange.cancel(player, 4) }
     }
 
     @Test

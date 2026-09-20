@@ -26,12 +26,18 @@ import world.gregs.voidps.engine.inv.inventory
  * and only fills when nobody else is selling - the bots are the supply of last resort, not
  * competition for the people gathering the same thing.
  *
- * Slots are the constraint. A player has six, bot offers rarely sell out, and one that did not
- * would otherwise block the slot for a week. So, one step a tick:
+ * Slots are the constraint. A player has six and bot offers rarely sell out. So, one step a tick:
  * - anything waiting in a collection box is taken back first, which also frees a cancelled slot;
  * - an offer already up for the same item is cancelled, to be relisted with the new stack added;
- * - with no free slot, the oldest offer is cancelled instead;
- * - then the next resource is listed.
+ * - the next resource is listed in a free slot;
+ * - with every slot taken, an offer the exchange has stopped honouring (older than
+ *   grandExchange.offers.activeDays) is cancelled, which a player would have to do by hand too;
+ * - with every slot taken by live offers of other things, the trip is over, and what is still
+ *   carried goes back to the bank with the next activity's setup for the trip after.
+ * Cancelling the oldest live offer to make room was tried first and churned: the cancelled stack
+ * comes back into the inventory, is the next thing to list, and evicts the next oldest, for ever.
+ * In ordinary play a bot banks the two or three things its own activities yield, so six slots is
+ * room enough; only a bank seeded with everything runs out.
  * Coins that come back are kept and never counted; a bot's takings are not the point.
  *
  * Stateless: what is listed is no longer carried, and what is cancelled shows up in a box.
@@ -74,8 +80,9 @@ data class BotSellResources(val slots: Int = -1) : BotAction {
         }
         val free = (0 until limit).firstOrNull { player.offers[it].isEmpty() }
         if (free == null) {
-            val oldest = (0 until limit).minBy { player.offers[it].id }
-            return cancel(exchange, player, oldest)
+            val stale = (0 until limit).firstOrNull { player.offers[it].let { offer -> offer.state.open && !exchange.offers.active(offer) } }
+                ?: return BehaviourState.Success
+            return cancel(exchange, player, stale)
         }
         val amount = BotHoldings.carried(player, next.id)
         if (!exchange.offerSell(player, free, Item(next.id, amount), price)) {
