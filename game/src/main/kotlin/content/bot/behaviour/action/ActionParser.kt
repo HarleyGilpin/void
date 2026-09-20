@@ -203,7 +203,9 @@ sealed class ActionParser {
     }
 
     object WithdrawResourcesParser : ActionParser() {
-        override fun parse(map: Map<String, Any>): BotAction = BotWithdrawResources
+        override val optional = setOf("item")
+
+        override fun parse(map: Map<String, Any>): BotAction = BotWithdrawResources(map["item"] as? String)
     }
 
     object SellResourcesParser : ActionParser() {

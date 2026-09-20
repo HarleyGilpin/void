@@ -23,5 +23,8 @@ object Hatchet {
 
     fun best(player: Player): Item? = hatchets.firstOrNull { hasRequirements(player, it) && player.carriesItem(it.id) }
 
+    /** Where [id] stands among hatchets, best first from zero; -1 for anything that is not one. */
+    fun rank(id: String): Int = hatchets.indexOfFirst { it.id == id }
+
     fun hasRequirements(player: Player, hatchet: Item, message: Boolean = false): Boolean = player.hasRequirementsToUse(hatchet, message, setOf(Skill.Firemaking, Skill.Woodcutting))
 }

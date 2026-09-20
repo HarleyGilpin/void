@@ -23,6 +23,9 @@ object Pickaxe {
 
     fun best(player: Player): Item? = pickaxes.firstOrNull { pickaxe -> player.hasRequirementsToUse(pickaxe, skills = setOf(Skill.Mining, Skill.Firemaking)) && player.carriesItem(pickaxe.id) }
 
+    /** Where [id] stands among pickaxes, best first from zero; -1 for anything that is not one. */
+    fun rank(id: String): Int = pickaxes.indexOfFirst { it.id == id }
+
     fun bestRequirements(player: Player, message: Boolean = false): Item? {
         val pickaxe = best(player)
         if (pickaxe == null) {

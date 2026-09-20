@@ -18,8 +18,10 @@ import world.gregs.voidps.engine.client.ui.menu
  * how both the exchange and a buyer take them.
  *
  * Stateless: what has been withdrawn already is simply no longer in the bank.
+ *
+ * @param item one item to take out rather than everything gathered - what a buyer asked for.
  */
-object BotWithdrawResources : BotAction {
+data class BotWithdrawResources(val item: String? = null) : BotAction {
 
     override fun update(bot: Bot, world: BotWorld, frame: BehaviourFrame): BehaviourState? {
         val player = bot.player
@@ -29,7 +31,8 @@ object BotWithdrawResources : BotAction {
         if (!player[NOTES, false]) {
             return click(bot, world, frame, BotInterfaceOption(TOGGLE_NOTES, "bank:note_mode"))
         }
-        val next = player.bank.items.firstOrNull { !it.isEmpty() && it.id in BotResources } ?: return BehaviourState.Success
+        val next = player.bank.items.firstOrNull { !it.isEmpty() && if (item != null) it.id == item else it.id in BotResources }
+            ?: return BehaviourState.Success
         return click(bot, world, frame, BotInterfaceOption(WITHDRAW_ALL, "bank:inventory:${next.id}"))
     }
 
@@ -39,8 +42,10 @@ object BotWithdrawResources : BotAction {
         return if (state is BehaviourState.Failed) state else BehaviourState.Wait(1, BehaviourState.Running)
     }
 
-    private const val BANK = "bank"
-    private const val NOTES = "bank_notes"
-    private const val TOGGLE_NOTES = "Toggle item/note withdrawl"
-    private const val WITHDRAW_ALL = "Withdraw-All"
+    private companion object {
+        const val BANK = "bank"
+        const val NOTES = "bank_notes"
+        const val TOGGLE_NOTES = "Toggle item/note withdrawl"
+        const val WITHDRAW_ALL = "Withdraw-All"
+    }
 }

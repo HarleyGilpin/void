@@ -7,10 +7,7 @@ import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.data.definition.ItemDefinitions
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.chat.ChatType
-import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.restrict.ItemRestrictionRule
-import world.gregs.voidps.engine.inv.transact.operation.AddItem.add
-import world.gregs.voidps.engine.inv.transact.operation.RemoveItemLimit.removeToLimit
 
 class TradeOffer : Script {
 
@@ -53,12 +50,7 @@ class TradeOffer : Script {
         if (!isTrading(player, amount)) {
             return
         }
-        val offered = player.inventory.transaction {
-            val added = removeToLimit(id, amount)
-            val transaction = link(player.offer)
-            transaction.add(id, added)
-        }
-        if (!offered) {
+        if (!player.offerTrade(id, amount)) {
             player.message("That item is not tradeable.")
         }
     }

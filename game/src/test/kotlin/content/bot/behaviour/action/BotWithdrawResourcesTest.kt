@@ -81,7 +81,7 @@ class BotWithdrawResourcesTest {
         bot = Bot(player)
     }
 
-    private fun update() = BotWithdrawResources.update(bot, world, BehaviourFrame(FakeBehaviour()))
+    private fun update(item: String? = null) = BotWithdrawResources(item).update(bot, world, BehaviourFrame(FakeBehaviour()))
 
     private fun clicked(): InteractInterface = sent.single() as InteractInterface
 
@@ -107,6 +107,17 @@ class BotWithdrawResourcesTest {
         assertEquals(ITEMS, click.componentId)
         assertEquals(0, click.itemId, "the ore, not the pickaxe")
         assertEquals(5, click.option, "Withdraw-All")
+    }
+
+    @Test
+    fun `Asked for one item, only that item comes out`() {
+        player["bank_notes"] = true
+        player.bank.add("copper_ore", 20)
+        player.bank.add("raw_shrimp", 20)
+
+        update("raw_shrimp")
+
+        assertEquals(2, clicked().itemId, "the shrimp, not the ore")
     }
 
     @Test
