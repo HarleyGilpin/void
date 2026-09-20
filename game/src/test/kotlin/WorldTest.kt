@@ -315,6 +315,7 @@ abstract class WorldTest : KoinTest {
             properties["storage.disabled"] = true
             properties["events.randomEvents.active"] = false
             properties["bots.count"] = 0
+            properties["bots.essence.count"] = 0
             properties.remove("world.id")
             properties.remove("world.name")
             properties

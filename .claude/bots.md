@@ -62,6 +62,21 @@ defence for the rest); gear is put on when the trade closes. Combat setups list 
 `or_better = true` so a gifted upgrade is kept on. The bot sends the trade request itself in both
 directions, again every 15 ticks until answered.
 
+## Essence miners
+
+A made sort, not a rolled one: `bots.essence.count` (and `::essence_bots [n]`) spawn bots at
+Varrock east bank with Mining 50 (experience set, not just level), a rune pickaxe and
+`rune_mysteries = "completed"`, and `bot.archetype = "essence_miner"` before the manager sees them -
+`WeightedActivitySelector.added` keeps a preset sort. `archetypes.toml` gives it `weight = 0` so no
+ordinary bot rolls it. Its weights name *activities* rather than skills (`varrock_essence_mining`,
+`sell_resources_at_grand_exchange`, everything else 0): `ArchetypeWeights.weight(activity, skill)`
+lets an entry under an activity id outrank the skill entry. The activity
+(`data/area/realm/rune_essence_mine/rune_essence_mine.bots.toml`) produces `pure_essence` - this
+members world gives pure essence to anyone with Mining 30 - and the route
+(`data/bot/rune_essence_mine.nav-edges.toml`) runs bank → Aubury's `Teleport` (edge gated on the
+quest variable) → a ring of mine nodes → the exit portal → `aubury_return` → bank; banking is the
+ordinary full-inventory resolver. Not pinned, so it still follows, trades and takes the exchange trip.
+
 ## Testing gotchas
 
 - `GameLoop.tick` is global and WorldTest only ever advances it: restore it in `@AfterEach`.

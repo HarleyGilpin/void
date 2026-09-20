@@ -343,6 +343,11 @@ area = "varrock"
 skill = "mining"
 chain = "varrock_east_iron_mining"
 
+[varrock_essence_mining]
+text = "mine pure essence in the rune essence mine, teleporting there from Aubury's rune shop in Varrock"
+area = "varrock"
+skill = "mining"
+
 [varrock_clay_mining]
 text = "mine clay in the south west Varrock mine"
 area = "varrock"

@@ -77,6 +77,15 @@ defence = 60
 other_skills = 80
 stick_minutes = [45, 120]
 
+# An activity may be named instead of a skill, and then that entry is its weight: this sort does
+# exactly two things, whatever else its levels would let it do.
+[essence_miner]
+varrock_essence_mining = 100
+sell_resources_at_grand_exchange = 100
+mining = 0
+other_skills = 0
+stick_minutes = [60, 180]
+
 # Multipliers applied on top of the skill weight, as percentages of 100.
 [factors]
 # Staying in the part of the world it is already in.

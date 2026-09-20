@@ -24,6 +24,13 @@ class ArchetypeWeights(
 ) {
     fun skill(skill: String): Double = (skills[skill.lowercase()] ?: other) / 100.0
 
+    /**
+     * The weight of one activity: an entry under its own id, else the entry for its skill, else
+     * [other]. Naming activities is how a sort made for one thing is kept to it - an essence
+     * miner has the levels for coal, and must not go and mine it.
+     */
+    fun weight(activity: String, skill: String): Double = (skills[activity.lowercase()] ?: skills[skill.lowercase()] ?: other) / 100.0
+
     val mentions: Set<String>
         get() = skills.keys
 }

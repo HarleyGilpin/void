@@ -47,6 +47,18 @@ class ActivityWeightsTest {
     }
 
     @Test
+    fun `An activity named by its own id outranks its skill`() {
+        // An essence miner has the levels for coal and must not go and mine it.
+        val weights = weights("[essence_miner]\nvarrock_essence_mining = 100\nmining = 0\nother_skills = 0\nstick_minutes = [5, 25]")
+
+        assertEquals(1.0, weights.of("essence_miner").weight("varrock_essence_mining", "mining"))
+        assertEquals(0.0, weights.of("essence_miner").weight("varrock_iron_mining", "mining"))
+        assertEquals(0.0, weights.of("essence_miner").weight("lumbridge_crayfish", "fishing"))
+        // With nothing named, the skill still decides.
+        assertEquals(3.0, weights("[fighter]\nattack = 300\nstick_minutes = [5, 25]").of("fighter").weight("kill_rats", "attack"))
+    }
+
+    @Test
     fun `An archetype missing from the table plays without preference`() {
         val weights = weights("[fighter]\nattack = 300\nstick_minutes = [5, 25]")
 

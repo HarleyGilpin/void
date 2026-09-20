@@ -63,7 +63,9 @@ class WeightedActivitySelector(
     }
 
     override fun added(bot: Bot) {
-        val preferences = BotPreferences(archetype())
+        // A sort the spawn chose is kept: the essence miners are made, not rolled.
+        val preset = descriptions.archetypes.firstOrNull { it.id == bot.archetype }
+        val preferences = BotPreferences(preset ?: archetype())
         bots[bot.player.accountName] = preferences
         bot.archetype = preferences.archetype.id
     }
@@ -149,7 +151,7 @@ class WeightedActivitySelector(
      */
     private fun weight(preferences: BotPreferences, candidate: BotActivity, here: String, next: String, previous: BotActivity?): Double {
         val archetype = weights.of(preferences.archetype.id)
-        var weight = archetype.skill(descriptions.skill(candidate.id))
+        var weight = archetype.weight(candidate.id, descriptions.skill(candidate.id))
         val area = descriptions.area(candidate.id)
         if (here.isNotEmpty() && area != "any" && area == here) {
             weight *= weights.sameArea

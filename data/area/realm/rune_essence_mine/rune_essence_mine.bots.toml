@@ -1,0 +1,24 @@
+# Mining essence, through Aubury's teleport from Varrock.
+#
+# Members world: anyone with Mining 30 gets pure essence from these rocks, so that is what this
+# produces. The rocks never deplete and the teleport lands on a random tile of the ring, so the
+# rock is found by a wider search than usual rather than walked to. Banking is the usual full
+# inventory resolver, which routes out through the exit portal (rune_essence_mine.nav-edges.toml).
+
+[varrock_essence_mining]
+capacity = 10
+requires = [
+    { skill = { id = "mining", min = 30 } },
+    { variable = { id = "rune_mysteries", equals = "completed", default = "unstarted" } },
+]
+setup = [
+    { inventory = [{ id = "rune_pickaxe,adamant_pickaxe,mithril_pickaxe", usable = true }, { id = "empty", min = 27 }] },
+    { area = { id = "rune_essence_mine" } },
+]
+actions = [
+    { object = { option = "Mine", id = "rune_essence_rocks*", delay = 10, radius = 15, success = { inventory = { id = "empty", max = 0 } } } },
+]
+produces = [
+    { item = "pure_essence" },
+    { skill = "mining" },
+]

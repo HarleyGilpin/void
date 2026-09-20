@@ -220,6 +220,44 @@ class WeightedActivitySelectorTest {
     }
 
     @Test
+    fun `A sort given at spawn is kept, and a sort weighted nothing is never rolled`() {
+        val file = File(directory, "descriptions.toml")
+        file.writeText("[mine_copper]\ntext = \"mine copper\"\nskill = \"mining\"")
+        val archetypes = File(directory, "archetypes.toml")
+        archetypes.writeText("[grinder]\ntext = \"plays\"\nweight = 1\n\n[essence_miner]\ntext = \"mines essence\"\nweight = 0")
+        val selector = WeightedActivitySelector(ActivityDescriptions().load(file.absolutePath, archetypes.absolutePath), weights(table)) { now }
+        val made = bot("made").also { it.archetype = "essence_miner" }
+
+        selector.added(made)
+
+        assertEquals("essence_miner", made.archetype)
+        repeat(50) { index ->
+            val rolled = bot("rolled$index")
+            selector.added(rolled)
+            assertEquals("grinder", rolled.archetype)
+            selector.removed(rolled)
+        }
+    }
+
+    @Test
+    fun `A sort that names activities rather than skills does only those`() {
+        val only = """
+            [essence_miner]
+            mine_copper = 100
+            mining = 0
+            other_skills = 0
+            stick_minutes = [5, 25]
+        """.trimIndent()
+        val selector = selector(archetype = "essence_miner", contents = only)
+        val bot = bot()
+        selector.added(bot)
+
+        repeat(30) {
+            assertEquals("mine_copper", selector.select(bot, candidates("mine_copper", "mine_tin", "chop_trees"), null)!!.id)
+        }
+    }
+
+    @Test
     fun `A bot is told which sort it is`() {
         val selector = selector("grinder")
         val bot = bot()

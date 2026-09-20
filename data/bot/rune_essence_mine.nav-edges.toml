@@ -1,0 +1,27 @@
+# Varrock east bank to the rune essence mine and back.
+#
+# In: down the street from the bank to Aubury's rune shop and his Teleport option, which needs
+# Rune Mysteries done. The teleport lands on a random tile of the mine's ring, so the mine has a
+# node every fifteen tiles or so around it and one in the middle, all joined, so that wherever a
+# bot lands a node is within reach. Out: the portal in the middle, which lands beside Aubury.
+# An edge with actions is one way, so in and out are separate entries.
+edges = [
+    { from = { x = 3254, y = 3422 }, to = { x = 3253, y = 3412 } }, # varrock_east_bank_to_rune_shop_street
+    { from = { x = 3253, y = 3412 }, to = { x = 3253, y = 3406 } }, # varrock_rune_shop_street_to_door
+    { from = { x = 3253, y = 3406 }, to = { x = 3253, y = 3404 } }, # varrock_rune_shop_door_to_counter
+    { from = { x = 3253, y = 3404 }, to = { x = 3253, y = 3402 } }, # varrock_rune_shop_counter_to_aubury_return
+    { from = { x = 3253, y = 3404 }, to = { x = 2911, y = 4832 }, cost = 3, requires = [{ variable = { id = "rune_mysteries", equals = "completed", default = "unstarted" } }], actions = [{ npc = { option = "Teleport", id = "aubury", success = { area = { id = "rune_essence_mine" } } } }] }, # varrock_aubury_to_essence_mine
+    { from = { x = 2911, y = 4832 }, to = { x = 3253, y = 3402 }, cost = 3, actions = [{ object = { option = "Enter", id = "rune_essence_exit_portal", success = { area = { id = "aubury_return" } } } }] }, # essence_mine_portal_to_aubury
+    { from = { x = 2911, y = 4832 }, to = { x = 2911, y = 4812 } }, # essence_mine_centre_to_north
+    { from = { x = 2911, y = 4832 }, to = { x = 2911, y = 4852 } }, # essence_mine_centre_to_south
+    { from = { x = 2911, y = 4832 }, to = { x = 2890, y = 4832 } }, # essence_mine_centre_to_west
+    { from = { x = 2911, y = 4832 }, to = { x = 2932, y = 4832 } }, # essence_mine_centre_to_east
+    { from = { x = 2911, y = 4812 }, to = { x = 2896, y = 4818 } }, # essence_mine_north_to_north_west
+    { from = { x = 2911, y = 4812 }, to = { x = 2926, y = 4818 } }, # essence_mine_north_to_north_east
+    { from = { x = 2911, y = 4852 }, to = { x = 2896, y = 4846 } }, # essence_mine_south_to_south_west
+    { from = { x = 2911, y = 4852 }, to = { x = 2926, y = 4846 } }, # essence_mine_south_to_south_east
+    { from = { x = 2890, y = 4832 }, to = { x = 2896, y = 4818 } }, # essence_mine_west_to_north_west
+    { from = { x = 2890, y = 4832 }, to = { x = 2896, y = 4846 } }, # essence_mine_west_to_south_west
+    { from = { x = 2932, y = 4832 }, to = { x = 2926, y = 4818 } }, # essence_mine_east_to_north_east
+    { from = { x = 2932, y = 4832 }, to = { x = 2926, y = 4846 } }, # essence_mine_east_to_south_east
+]

@@ -36,3 +36,10 @@ sells = ["bones", "cowhide", "raw_beef", "raw_chicken", "feather", "raw_rat_meat
 text = "picks slow, low attention activities and leaves them running for a long time"
 weight = 5
 sells = ["logs", "raw_shrimp", "copper_ore", "tin_ore", "clay", "raw_anchovies"]
+
+# Made rather than rolled: weight 0 means no ordinary bot is ever this sort. Spawned by
+# bots.essence.count and ::essence_bots with the levels, pickaxe and quest the mine needs.
+[essence_miner]
+text = "mines essence all day through Aubury's teleport and sells it at the Grand Exchange"
+weight = 0
+sells = ["pure_essence"]

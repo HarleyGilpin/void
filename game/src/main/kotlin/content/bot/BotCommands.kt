@@ -66,6 +66,12 @@ import kotlin.text.toIntOrNull
 /** How many bots `::bot_info` lists to the console before asking for a name. */
 private const val INFO_BOTS = 40
 
+/** The sort in archetypes.toml that essence bots are made as. */
+private const val ESSENCE_MINER = "essence_miner"
+
+/** Mining level an essence bot spawns with: enough for a rune pickaxe (41) with room to spare. */
+private const val ESSENCE_MINING = 50
+
 class BotCommands(
     val loader: PlayerAccountLoader,
     val manager: BotManager,
@@ -94,6 +100,16 @@ class BotCommands(
                 return@worldTimerTick Timer.CANCEL
             }
             spawn()
+            return@worldTimerTick Timer.CONTINUE
+        }
+
+        worldTimerStart("essence_bot_spawn") { TimeUnit.SECONDS.toTicks(Settings["bots.spawnSeconds", 60]) }
+
+        worldTimerTick("essence_bot_spawn") {
+            if (manager.bots.count { it.archetype == ESSENCE_MINER } >= Settings["bots.essence.count", 0]) {
+                return@worldTimerTick Timer.CANCEL
+            }
+            spawnEssence()
             return@worldTimerTick Timer.CONTINUE
         }
 
@@ -189,6 +205,7 @@ class BotCommands(
         }
 
         adminCommand("bots", intArg("count", optional = true), desc = "Spawn (count) number of bots where you are standing", handler = ::spawn)
+        adminCommand("essence_bots", intArg("count", optional = true), desc = "Spawn (count, default 1) essence mining bots at Varrock east bank", handler = ::essenceBots)
         adminCommand("clear_bots", intArg("count", optional = true), desc = "Clear all or some amount of bots", handler = ::clear)
         adminCommand("bot", stringArg("task", optional = true, autofill = manager.activityNames), desc = "Toggle yourself on/off as a bot player", handler = ::toggle)
         adminCommand("bot_info", stringArg("name", optional = true, desc = "Filter by bot name", autofill = accountDefinitions.displayNames.keys), desc = "Print bot info", handler = ::info)
@@ -346,6 +363,9 @@ class BotCommands(
         if (Settings["bots.count", 0] > 0) {
             World.timers.start("bot_spawn")
         }
+        if (Settings["bots.essence.count", 0] > 0) {
+            World.timers.start("essence_bot_spawn")
+        }
         if (!Settings["bots.numberedNames", false]) {
             names.clear()
             names.addAll(File(Settings["bots.names"]).readLines())
@@ -462,8 +482,32 @@ class BotCommands(
         }
     }
 
-    /** @param tile where to put them, or null to scatter them around the usual city spots. */
-    fun spawn(tile: Tile? = null) {
+    /**
+     * A bot made for the essence mine: Mining 50 with a rune pickaxe, Rune Mysteries done so that
+     * Aubury will teleport it, and the essence miner's sort so that it chooses nothing else.
+     * Experience as well as level, or the level would drain back like a boost.
+     */
+    fun spawnEssence() = spawn(Areas["varrock_east_bank"].random()) { player, bot ->
+        player.experience.set(Skill.Mining, Level.experience(Skill.Mining, ESSENCE_MINING))
+        player.levels.set(Skill.Mining, ESSENCE_MINING)
+        player.inventory.add("rune_pickaxe", 1)
+        player["rune_mysteries"] = "completed"
+        bot.archetype = ESSENCE_MINER
+    }
+
+    fun essenceBots(player: Player, args: List<String>) {
+        val count = args.getOrNull(0)?.toIntOrNull() ?: 1
+        repeat(count) {
+            spawnEssence()
+        }
+        player.message("Spawning $count essence mining bot${if (count == 1) "" else "s"} at Varrock east bank.", ChatType.Console)
+    }
+
+    /**
+     * @param tile where to put them, or null to scatter them around the usual city spots.
+     * @param prepare what to give the bot before it is handed to the manager: levels, kit, a sort.
+     */
+    fun spawn(tile: Tile? = null, prepare: (Player, Bot) -> Unit = { _, _ -> }) {
         GlobalScope.launch(Contexts.Game) {
             counter++
             val name = if (Settings["bots.numberedNames", false]) {
@@ -486,6 +530,7 @@ class BotCommands(
             loader.connect(player, DummyClient(), viewport = Settings["development.bots.live", false])
             setAppearance(player)
             player.inventory.add("coins", 10000)
+            prepare(player, bot)
             player.viewport?.loaded = true
             delay(3)
             manager.add(bot)
