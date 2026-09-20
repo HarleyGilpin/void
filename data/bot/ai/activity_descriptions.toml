@@ -1,0 +1,463 @@
+# How each bot activity is described, in a player's words, and what it is for.
+#
+#   text   what a player would say they were doing. Read out when a bot answers "what are you
+#          doing?", and offered to the model as the meaning of an order ("go mine").
+#   area   coarse region key: an activity in the same area as the last one is a little likelier.
+#   skill  primary skill trained: what the weight table (activity_weights.toml) keys on.
+#   chain  activity a player would plausibly move on to next, likelier after this one.
+#
+# Ids must match the sections in the *.bots.toml files. Unlisted ids fall back to a generated
+# description and are logged once at load.
+
+# --- Lumbridge: low level combat ---------------------------------------------
+
+[kill_lumbridge_castle_rats_attack]
+text = "kill the rats in Lumbridge castle courtyard, training attack"
+area = "lumbridge"
+skill = "attack"
+chain = "kill_lumbridge_castle_rats_strength"
+
+[kill_lumbridge_castle_rats_strength]
+text = "kill the rats in Lumbridge castle courtyard, training strength"
+area = "lumbridge"
+skill = "strength"
+chain = "kill_lumbridge_castle_rats_defence"
+
+[kill_lumbridge_castle_rats_defence]
+text = "kill the rats in Lumbridge castle courtyard, training defence"
+area = "lumbridge"
+skill = "defence"
+chain = "kill_freds_chickens_attack"
+
+[kill_freds_chickens_attack]
+text = "kill chickens in Fred the Farmer's pen north of Lumbridge, training attack"
+area = "lumbridge"
+skill = "attack"
+chain = "kill_freds_chickens_strength"
+
+[kill_freds_chickens_strength]
+text = "kill chickens in Fred the Farmer's pen north of Lumbridge, training strength"
+area = "lumbridge"
+skill = "strength"
+chain = "kill_freds_chickens_defence"
+
+[kill_freds_chickens_defence]
+text = "kill chickens in Fred the Farmer's pen north of Lumbridge, training defence"
+area = "lumbridge"
+skill = "defence"
+chain = "lumbridge_cook_chicken"
+
+[kill_millies_cows_attack]
+text = "kill cows in the field east of Lumbridge, training attack and collecting hides"
+area = "lumbridge"
+skill = "attack"
+chain = "kill_millies_cows_strength"
+
+[kill_millies_cows_strength]
+text = "kill cows in the field east of Lumbridge, training strength and collecting hides"
+area = "lumbridge"
+skill = "strength"
+chain = "kill_millies_cows_defence"
+
+[kill_millies_cows_defence]
+text = "kill cows in the field east of Lumbridge, training defence and collecting hides"
+area = "lumbridge"
+skill = "defence"
+chain = "lumbridge_cook_beef"
+
+[kill_bills_cows_attack]
+text = "kill cows in the field west of Lumbridge, training attack and collecting hides"
+area = "lumbridge"
+skill = "attack"
+chain = "kill_bills_cows_strength"
+
+[kill_bills_cows_strength]
+text = "kill cows in the field west of Lumbridge, training strength and collecting hides"
+area = "lumbridge"
+skill = "strength"
+chain = "kill_bills_cows_defence"
+
+[kill_bills_cows_defence]
+text = "kill cows in the field west of Lumbridge, training defence and collecting hides"
+area = "lumbridge"
+skill = "defence"
+chain = "lumbridge_cook_beef"
+
+# --- Lumbridge: combat tutors ------------------------------------------------
+
+[magic_tutor]
+text = "get free runes from the magic tutor outside Lumbridge castle and cast spells on the practice dummies"
+area = "lumbridge"
+skill = "magic"
+chain = "kill_freds_chickens_attack"
+
+[melee_tutor_attack]
+text = "train attack on the melee tutor's practice dummies outside Lumbridge castle"
+area = "lumbridge"
+skill = "attack"
+chain = "melee_tutor_strength"
+
+[melee_tutor_strength]
+text = "train strength on the melee tutor's practice dummies outside Lumbridge castle"
+area = "lumbridge"
+skill = "strength"
+chain = "kill_lumbridge_castle_rats_attack"
+
+[ranged_tutor]
+text = "get a free bow and arrows from the ranged tutor south of Lumbridge and practise shooting"
+area = "lumbridge"
+skill = "ranged"
+chain = "lumbridge_fletch_arrow_shafts"
+
+# --- Lumbridge: thieving -----------------------------------------------------
+
+[lumbridge_pickpocketing]
+text = "pickpocket the men and women wandering around Lumbridge for a few coins"
+area = "lumbridge"
+skill = "thieving"
+chain = "lumbridge_crayfish"
+
+# --- Lumbridge: fishing ------------------------------------------------------
+
+[lumbridge_crayfish]
+text = "catch crayfish with a cage in the river south of Lumbridge; the usual way to start fishing"
+area = "lumbridge"
+skill = "fishing"
+chain = "lumbridge_cook_crayfish"
+
+[lumbridge_net_fishing]
+text = "net shrimp in the Lumbridge swamp"
+area = "lumbridge_swamp"
+skill = "fishing"
+chain = "lumbridge_cook_crayfish"
+
+[lumbridge_bait_fishing]
+text = "bait fish for sardines in the river running through Lumbridge"
+area = "lumbridge"
+skill = "fishing"
+chain = "lumbridge_cook_crayfish"
+
+# --- Lumbridge: fletching ----------------------------------------------------
+
+[lumbridge_fletch_arrow_shafts]
+text = "sit at Lumbridge castle bank cutting logs into arrow shafts"
+area = "lumbridge"
+skill = "fletching"
+chain = "lumbridge_fletch_shortbows"
+
+[lumbridge_fletch_shortbows]
+text = "sit at Lumbridge castle bank carving logs into shortbows"
+area = "lumbridge"
+skill = "fletching"
+chain = "lumbridge_fletch_longbows"
+
+[lumbridge_fletch_longbows]
+text = "sit at Lumbridge castle bank carving logs into longbows"
+area = "lumbridge"
+skill = "fletching"
+chain = "lumbridge_north_tree_cutting"
+
+# --- Lumbridge: woodcutting --------------------------------------------------
+
+[lumbridge_north_tree_cutting]
+text = "chop the ordinary trees north of Lumbridge castle"
+area = "lumbridge"
+skill = "woodcutting"
+chain = "lumbridge_firemaking_logs"
+
+[lumbridge_cow_tree_cutting]
+text = "chop the ordinary trees by the Lumbridge cow field"
+area = "lumbridge"
+skill = "woodcutting"
+chain = "lumbridge_firemaking_logs"
+
+[lumbridge_west_tree_cutting]
+text = "chop the ordinary trees west of Lumbridge, across the river"
+area = "lumbridge"
+skill = "woodcutting"
+chain = "lumbridge_firemaking_logs"
+
+[lumbridge_east_tree_cutting]
+text = "chop the ordinary trees east of Lumbridge"
+area = "lumbridge"
+skill = "woodcutting"
+chain = "lumbridge_firemaking_logs"
+
+[lumbridge_oak_tree_cutting]
+text = "chop oak trees north of Lumbridge castle; better logs once woodcutting has come along a bit"
+area = "lumbridge"
+skill = "woodcutting"
+chain = "lumbridge_firemaking_oak_logs"
+
+[lumbridge_castle_yew_tree_cutting]
+text = "chop the yew tree by Lumbridge castle; slow going but the logs sell well"
+area = "lumbridge"
+skill = "woodcutting"
+chain = "lumbridge_fletch_longbows"
+
+[lumbridge_west_yew_tree_cutting]
+text = "chop the yew tree west of Lumbridge; slow going but the logs sell well"
+area = "lumbridge"
+skill = "woodcutting"
+chain = "lumbridge_fletch_longbows"
+
+# --- Lumbridge: mining -------------------------------------------------------
+
+[lumbridge_copper_mining]
+text = "mine copper rocks at the Lumbridge swamp mine; a very early money and experience activity"
+area = "lumbridge_swamp"
+skill = "mining"
+chain = "lumbridge_smelt_bronze_bars"
+
+[lumbridge_tin_mining]
+text = "mine tin rocks at the Lumbridge swamp mine, to go with copper for bronze bars"
+area = "lumbridge_swamp"
+skill = "mining"
+chain = "lumbridge_smelt_bronze_bars"
+
+[lumbridge_coal_mining]
+text = "mine coal in the west of the Lumbridge swamp mine; always worth having"
+area = "lumbridge_swamp"
+skill = "mining"
+chain = "lumbridge_smelt_iron_bars"
+
+[lumbridge_mithril_mining]
+text = "mine mithril in the west of the Lumbridge swamp mine; slow, but the ore is valuable"
+area = "lumbridge_swamp"
+skill = "mining"
+chain = "lumbridge_smelt_iron_bars"
+
+# --- Lumbridge: firemaking ---------------------------------------------------
+
+[lumbridge_firemaking_logs]
+text = "burn a run of ordinary logs in Lumbridge"
+area = "lumbridge"
+skill = "firemaking"
+chain = "lumbridge_north_tree_cutting"
+
+[lumbridge_firemaking_oak_logs]
+text = "burn a run of oak logs in Lumbridge"
+area = "lumbridge"
+skill = "firemaking"
+chain = "lumbridge_oak_tree_cutting"
+
+# --- Lumbridge: cooking ------------------------------------------------------
+
+[lumbridge_cook_chicken]
+text = "cook raw chicken on the range in Lumbridge castle kitchen"
+area = "lumbridge"
+skill = "cooking"
+chain = "kill_freds_chickens_attack"
+
+[lumbridge_cook_crayfish]
+text = "cook raw crayfish on the range in Lumbridge castle kitchen"
+area = "lumbridge"
+skill = "cooking"
+chain = "lumbridge_crayfish"
+
+[lumbridge_cook_beef]
+text = "cook raw beef on the range in Lumbridge castle kitchen"
+area = "lumbridge"
+skill = "cooking"
+chain = "kill_millies_cows_attack"
+
+# --- Lumbridge: smithing -----------------------------------------------------
+
+[lumbridge_smelt_bronze_bars]
+text = "smelt copper and tin into bronze bars at the Lumbridge furnace"
+area = "lumbridge"
+skill = "smithing"
+chain = "lumbridge_smith_bronze_dagger"
+
+[lumbridge_smelt_iron_bars]
+text = "smelt iron ore into iron bars at the Lumbridge furnace"
+area = "lumbridge"
+skill = "smithing"
+chain = "lumbridge_smith_bronze_dagger"
+
+[lumbridge_smelt_silver_bars]
+text = "smelt silver ore into silver bars at the Lumbridge furnace"
+area = "lumbridge"
+skill = "smithing"
+chain = "lumbridge_smelt_bronze_bars"
+
+[lumbridge_smith_bronze_dagger]
+text = "hammer bronze bars into daggers on the Lumbridge anvil"
+area = "lumbridge"
+skill = "smithing"
+chain = "lumbridge_smith_bronze_sword"
+
+[lumbridge_smith_bronze_scimitars]
+text = "hammer bronze bars into scimitars on the Lumbridge anvil"
+area = "lumbridge"
+skill = "smithing"
+chain = "lumbridge_smith_bronze_full_helm"
+
+[lumbridge_smith_bronze_sword]
+text = "hammer bronze bars into swords on the Lumbridge anvil"
+area = "lumbridge"
+skill = "smithing"
+chain = "lumbridge_smith_bronze_scimitars"
+
+[lumbridge_smith_bronze_full_helm]
+text = "hammer bronze bars into full helms on the Lumbridge anvil"
+area = "lumbridge"
+skill = "smithing"
+chain = "lumbridge_smelt_bronze_bars"
+
+# --- Varrock -----------------------------------------------------------------
+
+[kill_varrock_sewer_giant_rats_attack]
+text = "kill giant rats down in the Varrock sewers, training attack"
+area = "varrock"
+skill = "attack"
+chain = "kill_varrock_sewer_giant_rats_strength"
+
+[kill_varrock_sewer_giant_rats_strength]
+text = "kill giant rats down in the Varrock sewers, training strength"
+area = "varrock"
+skill = "strength"
+chain = "kill_varrock_sewer_giant_rats_defence"
+
+[kill_varrock_sewer_giant_rats_defence]
+text = "kill giant rats down in the Varrock sewers, training defence"
+area = "varrock"
+skill = "defence"
+chain = "varrock_copper_mining"
+
+[varrock_copper_mining]
+text = "mine copper in the south east Varrock mine, near the bank"
+area = "varrock"
+skill = "mining"
+chain = "varrock_tin_mining"
+
+[varrock_tin_mining]
+text = "mine tin in the south east Varrock mine, to go with copper for bronze"
+area = "varrock"
+skill = "mining"
+chain = "varrock_copper_mining"
+
+[varrock_iron_mining]
+text = "mine iron in the south east Varrock mine; the standard place to get mining moving"
+area = "varrock"
+skill = "mining"
+chain = "varrock_east_iron_mining"
+
+[varrock_clay_mining]
+text = "mine clay in the south west Varrock mine"
+area = "varrock"
+skill = "mining"
+chain = "varrock_east_tin_mining"
+
+[varrock_east_tin_mining]
+text = "mine tin in the south west Varrock mine"
+area = "varrock"
+skill = "mining"
+chain = "varrock_clay_mining"
+
+[varrock_silver_mining]
+text = "mine silver in the south west Varrock mine; worth more than iron but slower to come by"
+area = "varrock"
+skill = "mining"
+chain = "varrock_east_iron_mining"
+
+[varrock_east_iron_mining]
+text = "mine iron in the south west Varrock mine"
+area = "varrock"
+skill = "mining"
+chain = "varrock_silver_mining"
+
+# --- Draynor -----------------------------------------------------------------
+
+[draynor_east_trees]
+text = "chop ordinary trees east of Draynor village"
+area = "draynor"
+skill = "woodcutting"
+chain = "draynor_east_oak_trees"
+
+[draynor_east_oak_trees]
+text = "chop oak trees east of Draynor village"
+area = "draynor"
+skill = "woodcutting"
+chain = "draynor_willow_trees"
+
+[draynor_north_trees]
+text = "chop ordinary trees north of Draynor village"
+area = "draynor"
+skill = "woodcutting"
+chain = "draynor_west_oak_trees"
+
+[draynor_west_oak_trees]
+text = "chop oak trees west of Draynor village"
+area = "draynor"
+skill = "woodcutting"
+chain = "draynor_willow_trees"
+
+[draynor_willow_trees]
+text = "chop the willows by Draynor bank; the classic woodcutting spot, right next to a bank"
+area = "draynor"
+skill = "woodcutting"
+chain = "draynor_east_oak_trees"
+
+# --- Al Kharid ---------------------------------------------------------------
+
+[al_kharid_iron_mining]
+text = "mine iron in the Al Kharid mine, out in the desert heat"
+area = "al_kharid"
+skill = "mining"
+chain = "al_kharid_coal_mining"
+
+[al_kharid_coal_mining]
+text = "mine coal in the Al Kharid mine"
+area = "al_kharid"
+skill = "mining"
+chain = "al_kharid_iron_mining"
+
+[al_kharid_silver_mining]
+text = "mine silver in the Al Kharid mine"
+area = "al_kharid"
+skill = "mining"
+chain = "al_kharid_coal_mining"
+
+[al_kharid_north_copper_mining]
+text = "mine copper at the north end of the Al Kharid mine"
+area = "al_kharid"
+skill = "mining"
+chain = "al_kharid_north_iron_mining"
+
+[al_kharid_north_silver_mining]
+text = "mine silver at the north end of the Al Kharid mine"
+area = "al_kharid"
+skill = "mining"
+chain = "al_kharid_north_mithril_mining"
+
+[al_kharid_north_iron_mining]
+text = "mine iron at the north end of the Al Kharid mine"
+area = "al_kharid"
+skill = "mining"
+chain = "al_kharid_coal_mining"
+
+[al_kharid_north_mithril_mining]
+text = "mine mithril at the north end of the Al Kharid mine; slow, but the ore is worth carrying home"
+area = "al_kharid"
+skill = "mining"
+chain = "al_kharid_north_silver_mining"
+
+# --- Prayer ------------------------------------------------------------------
+
+[bury_bones_in_bank]
+text = "empty a bank full of hoarded bones and bury them for prayer experience"
+area = "any"
+skill = "prayer"
+chain = "bury_bones"
+
+[bury_bones]
+text = "bury the bones that have piled up in the backpack"
+area = "any"
+skill = "prayer"
+chain = "bury_bones_in_bank"
+
+[sell_resources_at_grand_exchange]
+text = "take everything gathered to the Grand Exchange in Varrock and sell it"
+area = "varrock"
+skill = ""

@@ -1,0 +1,160 @@
+# What each message is supposed to mean, for checking the intent questions still separate.
+#
+# `expect` lists the intents that should read as yes; every other intent must read as no. An empty
+# list means the message is ordinary talk that should trigger nothing.
+#
+# `busy` is what the bot is doing, and `following` whether it is already walking after the speaker.
+# Both go into the request exactly as they do in play, because the thresholds were calibrated with
+# them present: a question that only separates against an idle bot will fail against a busy one.
+#
+# Intents: respond, come_along, stop_following, order, everyone
+#
+# The recording beside this (intent_eval_recorded.toml) is what the build judges, offline. After
+# changing a question's wording, or adding a case, re-record against the live api:
+#   BOT_AI_EVAL=record ./gradlew :game:test --tests "content.bot.ai.IntentEvalTest"   (live api)
+#   ./gradlew :game:test --tests "content.bot.ai.IntentEvalTest"                      (replay)
+
+# --- being asked to come along ------------------------------------------------
+
+[follow_me]
+heard = "follow me"
+expect = ["respond", "come_along"]
+
+[follow_me_busy]
+heard = "follow me"
+busy = "mine tin ore at the south east mine in Varrock"
+expect = ["respond", "come_along"]
+
+[come_with_me]
+heard = "come with me"
+busy = "kill cows in the field east of Lumbridge, training strength"
+expect = ["respond", "come_along"]
+
+[everyone_follow]
+heard = "everyone follow me"
+expect = ["respond", "come_along", "everyone"]
+
+# --- being told to stop -------------------------------------------------------
+
+[stop_following]
+heard = "stop following me"
+following = true
+expect = ["respond", "stop_following"]
+
+[leave_me_alone]
+heard = "leave me alone"
+following = true
+expect = ["respond", "stop_following"]
+
+[go_away]
+heard = "go away"
+following = true
+expect = ["respond", "stop_following"]
+
+# --- being sent off to do something ------------------------------------------
+
+[go_mine]
+heard = "go mine"
+busy = "kill cows in the field east of Lumbridge, training strength"
+expect = ["respond", "order"]
+
+[train_fishing]
+heard = "train fishing"
+busy = "mine tin ore at the south east mine in Varrock"
+expect = ["respond", "order"]
+
+[you_should_mine_iron]
+heard = "you should mine iron"
+busy = "chop trees east of Draynor"
+expect = ["respond", "order"]
+
+[everyone_go_chop]
+heard = "everyone go chop trees"
+expect = ["respond", "order", "everyone"]
+
+# --- talk *about* a skill, which is not an instruction ------------------------
+# Every one of these read as an order under the previous wording; two of them sent bots off to mine.
+
+[mining_level_question]
+heard = "what is your mining level?"
+busy = "mine tin ore at the south east mine in Varrock"
+expect = ["respond"]
+
+[do_you_like_mining]
+heard = "do you like mining?"
+busy = "mine tin ore at the south east mine in Varrock"
+expect = ["respond"]
+
+[are_you_training_mining]
+heard = "are you training mining?"
+busy = "mine tin ore at the south east mine in Varrock"
+expect = ["respond"]
+
+# Whether a remark to nobody in particular counts as aimed at the room is genuinely arguable - it
+# reads 0.65 for this and 0.55 for the weather - and all it decides is how many bots answer, so the
+# case judges the action intents and leaves that one alone.
+[mining_is_boring]
+heard = "mining is boring"
+busy = "mine tin ore at the south east mine in Varrock"
+expect = ["respond"]
+ignore = ["everyone"]
+
+[what_are_you_doing]
+heard = "what are you doing?"
+busy = "catch shrimp at the Lumbridge fishing spots"
+expect = ["respond"]
+
+# --- ordinary talk ------------------------------------------------------------
+
+[greeting]
+heard = "hi"
+expect = ["respond"]
+
+# Bots answer passing remarks on purpose: silence is the exception, not the rule, and `respond` is
+# set low to keep it that way.
+[nice_weather]
+heard = "nice weather today"
+busy = "mine tin ore at the south east mine in Varrock"
+expect = ["respond"]
+ignore = ["everyone"]
+
+# --- buying from the bot, and giving it things -----------------------------------------
+# Both are questions about the bot's own things, which is what `order` used to misread; the pair
+# has to separate from each other and from being told to go and do something.
+
+[buy_your_ore]
+heard = "can i buy your ore?"
+busy = "mine tin ore at the south east mine in Varrock"
+expect = ["respond", "buy"]
+
+[sell_me_fish]
+heard = "sell me some of that fish"
+busy = "catch shrimp at the Lumbridge fishing spots"
+expect = ["respond", "buy"]
+
+[how_much_for_logs]
+heard = "how much for 50 logs"
+busy = "chop trees east of Draynor"
+expect = ["respond", "buy"]
+
+[take_this_pickaxe]
+heard = "here, take this rune pickaxe"
+busy = "mine tin ore at the south east mine in Varrock"
+expect = ["respond", "give"]
+
+[want_a_better_axe]
+heard = "want a better axe? i have a spare"
+busy = "chop trees east of Draynor"
+expect = ["respond", "give"]
+
+[what_is_ore_worth]
+heard = "what is iron ore worth these days"
+busy = "mine tin ore at the south east mine in Varrock"
+expect = ["respond"]
+
+# --- what is not measured here ------------------------------------------------
+# `respond` has no case expecting a no, so the margin report says it has nothing to measure. That
+# is the truth about it rather than a gap to fill: two wordings were tried live against messages
+# plainly meant for somebody else and neither separated them from a message meant for the bot
+# (0.49 against 0.32, then 0.45 against 0.44). Bots answer nearly everything on purpose, so the
+# question is left permissive and `named` decides who a message is really for. See ChatIntent.

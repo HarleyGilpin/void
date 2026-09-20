@@ -1,0 +1,89 @@
+# How much each sort of player likes each skill, and how long they stay with one thing.
+#
+# Weights are percentages of an ordinary interest: 300 is three times as likely to be picked as a
+# skill this archetype does not mention, 20 is a fifth as likely. `other_skills` sets what an
+# unmentioned skill is worth, so a section only needs the skills that make the personality.
+#
+# `stick_minutes` is the shortest and longest a bot of this sort keeps at one activity before
+# getting bored. This is the part the old selector had nothing for: it drew once and then repeated
+# itself until something failed.
+#
+# Section names must match archetypes.toml. Local only: this file is gitignored.
+
+[skiller]
+# Gathers and makes things, avoids a fight.
+mining = 300
+woodcutting = 300
+fishing = 300
+cooking = 200
+smithing = 200
+fletching = 200
+firemaking = 200
+thieving = 120
+attack = 20
+strength = 20
+defence = 20
+ranged = 20
+magic = 20
+other_skills = 100
+stick_minutes = [10, 40]
+
+[grinder]
+# Settles on one thing and stays with it. The preferences are mild; the time is what matters.
+mining = 150
+woodcutting = 150
+fishing = 150
+attack = 120
+strength = 120
+other_skills = 100
+stick_minutes = [30, 90]
+
+[explorer]
+# Moves about. Same_area pulls the other way, so this one leans on short stints instead.
+other_skills = 100
+stick_minutes = [5, 15]
+
+[dabbler]
+# A bit of everything, briefly.
+other_skills = 100
+stick_minutes = [4, 12]
+
+[fighter]
+# Would rather be fighting something.
+attack = 300
+strength = 300
+defence = 300
+ranged = 200
+magic = 200
+prayer = 150
+mining = 40
+woodcutting = 40
+fishing = 40
+smithing = 40
+fletching = 40
+cooking = 40
+other_skills = 80
+stick_minutes = [8, 30]
+
+[afker]
+# Slow, low attention things, left running.
+fishing = 300
+mining = 250
+woodcutting = 250
+firemaking = 150
+attack = 60
+strength = 60
+defence = 60
+other_skills = 80
+stick_minutes = [45, 120]
+
+# Multipliers applied on top of the skill weight, as percentages of 100.
+[factors]
+# Staying in the part of the world it is already in.
+same_area = 250
+# The activity the table names as what a player would do next.
+chain = 400
+# Doing the very same thing again after getting bored of it.
+repeat = 25
+# Something it has done in the last few activities.
+recent = 50

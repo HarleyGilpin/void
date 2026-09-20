@@ -1,0 +1,57 @@
+# Bots
+
+Player bots are real `Player`s driven by `content/bot/`. Each has a `Bot` holding a stack of
+`BehaviourFrame`s; `BotManager` ticks the top frame, assigns an activity when the stack is empty,
+and runs the root activity's `reactive` actions (eat, pray, retreat) every tick.
+
+## Behaviours
+
+- **Activity** (`*.bots.toml`, templates in `*.templates.toml`): what a bot does for a while. Has
+  `requires` (re-checked on every pick), `setup` (resolved once by a `Resolver`), `actions` run in
+  order, `reactive` run every tick, and `produces` (`item:`/`skill:`/`variable:`/`location:`).
+- **Resolver** (`*.setups.toml` and `DynamicResolvers`): how to meet a `setup` condition - bank trips,
+  shop runs, equipping. Pushed on top of the activity, popped when done.
+- **Interruption** (`Interruption.kt`): something a player made the bot do - following, trading.
+  Exclusive: holds the activity's reactives (except `survival` ones), extends rather than stacks,
+  releases what it took over (`Takeover`) however it ends, and restarts the step underneath. See the
+  invariants listed in its KDoc; every one of them was once a bug.
+- **Selection** is a weight table (`data/bot/ai/activity_weights.toml`, keyed by archetype and
+  skill) with a boredom clock, via `WeightedActivitySelector`. Blocked activities wear off after
+  `bots.blockedMinutes`.
+
+Actions live in `content/bot/behaviour/action/` and are parsed by `ActionParser`; conditions in
+`condition/` by `Condition.parse`. Both are sealed, so a test fake is impossible; use mockk.
+
+## Talking to bots
+
+`BotChatReplies` hears nearby chat and asks a TypeSafe AI "Jev" model (yes/no + choice questions
+only, quick-chat phrase replies only) what a message *means*: `ChatIntent` holds each question and
+its threshold. What a bot then *does* is decided in code on the game thread (`BotOrders`): follow,
+stop, do an activity, sell something, take a gift. Numbers never reach the model - it cannot
+count - so the bot's stock reaches it as names, and prices/quantities are settled by `BotHoldings`,
+`BotPrices` and `BotTradePolicy`.
+
+`IntentEvalTest` replays a recording of the model's answers (`data/bot/ai/intent_eval*.toml`) and
+fails when a question's wording or a case is not covered. After rewording or adding a case:
+`BOT_AI_EVAL=record ./gradlew :game:test --tests "content.bot.ai.IntentEvalTest"`. The margins go
+to `game/build/reports/bot-ai/intent-margins.txt`. `respond` has no measurable margin on purpose.
+
+Chat needs an api key (`TYPESAFE_API_KEY` or `bots.ai.keyFile`) and `bots.ai.chat.enabled`;
+without one everything else still runs.
+
+## Trading and the exchange
+
+A *resource* is anything an activity `produces` as an item (`BotResources`). Bots with enough
+banked run `sell_resources_at_grand_exchange`: notes out of the bank, `teleport` (no runes, all
+take-off restrictions kept), the walk to the clerks, real offers at `bots.trade.markupPercent`
+over guide. `BotSellResources` and `GrandExchange.offerSell/collect` are the shared path with the
+interface. Player trades go through the real trade screen (`BotTradePlayer`), one click a tick.
+
+## Testing gotchas
+
+- `GameLoop.tick` is global and WorldTest only ever advances it: restore it in `@AfterEach`.
+- `Players`/`NPCs` registers are global: clear them after adding bare players.
+- Never `Teleport.close()` or flip `Script.loading` in a unit test; take a seam parameter.
+- Item fixtures: notes need `stackable = 1` and every definition a `stringId`; the test bank stacks
+  nothing. Inside `x.transaction { }` a bare `inventory` is `x`, not the player's.
+- `::bot_info <name>` prints a bot's frame stack in game; `::bot_ai` the last decisions.

@@ -1,0 +1,29 @@
+# Bot personalities. One sentence each, written the way a player would be described by a friend.
+#
+# Assigned once per bot at spawn and stable for the session, so a bot's choices stay coherent.
+# `weight` is the relative chance of being assigned this archetype; what each one prefers is in
+# activity_weights.toml, keyed by the same ids. `text` is what the table calls it.
+
+[skiller]
+text = "prefers gathering and crafting skills, avoids fighting where possible, and banks what they collect"
+weight = 25
+
+[grinder]
+text = "settles on one thing and keeps at it for a long time, caring more about steady experience than variety"
+weight = 25
+
+[explorer]
+text = "likes moving between different parts of the world and rarely stays in one place for long"
+weight = 15
+
+[dabbler]
+text = "hops between whatever looks interesting, trying a bit of everything without finishing much"
+weight = 15
+
+[fighter]
+text = "would rather be fighting something than gathering, and trains combat skills in turn"
+weight = 15
+
+[afker]
+text = "picks slow, low attention activities and leaves them running for a long time"
+weight = 5

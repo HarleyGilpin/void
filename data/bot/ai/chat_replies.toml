@@ -1,0 +1,63 @@
+# Quick chat phrases a bot may offer as a reply to a typed message.
+#
+# Ids only: the English text comes from the cache via QuickChatPhraseDefinition, so nothing here
+# needs hand-writing. Section names are for humans and for the decision log; the model sees the
+# rendered phrase text, not the section.
+#
+# Keep this small. Every id costs tokens on every request and dilutes the choice. Phrases with
+# parameter slots are fine - QuickChat.generateData fills them from the bot's own stats at send
+# time - but they render to the model with a placeholder, so only include ones that still read
+# clearly without their value.
+#
+# Local only: this file is gitignored.
+
+[greeting]
+ids = [147, 148, 644, 646, 150]
+
+[farewell]
+ids = [161, 162, 672, 674, 815]
+
+[agree]
+ids = [153, 661, 155]
+
+[refuse]
+ids = [154, 666, 665]
+
+[uncertain]
+ids = [156, 157, 754]
+
+[thanks]
+ids = [158, 442]
+
+[apology]
+ids = [160]
+
+[reaction]
+ids = [168, 169, 612, 613, 195, 211, 215]
+
+[busy]
+ids = [174, 172, 760]
+
+# "I'm training X" only exists for the four combat skills.
+[training]
+ids = [9, 31, 71, 93]
+
+# "My X level is <>" for every skill, plus combat level. The blank is a SkillLevel or CombatLevel
+# slot, which generateData fills from the bot's own stats when the reply is said, so these are sent
+# with no data and still carry the real number.
+[levels]
+ids = [
+    1, 8, 13, 16, 23, 30, 34, 41, 47, 55, 62, 70, 74, 79, 85,
+    92, 96, 103, 111, 116, 120, 127, 135, 142, 952, 990,
+]
+
+# Everything else says what it is gathering through an enum: "I'm fishing: shrimp."
+# These are only offered when the bot's activity produces something that fills the blank.
+[doing]
+# 236 "I am training: <skill>" is the game's own answer to "What are you doing?" and the only
+# phrase that names a skill rather than what is being gathered. Its blank comes from the activity's
+# skill tag; the rest come from what it produces.
+ids = [236, 237, 239, 18, 36, 43, 49, 57, 131, 137, 431]
+
+[ask_back]
+ids = [17, 24, 35, 42, 48, 56, 97]

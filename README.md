@@ -30,7 +30,7 @@
 
 * **High-performance**: Capable of supporting thousands of concurrent players.
 * **Rich content**: Offers a [wide range](https://github.com/GregHib/void/wiki/content-progress) of emulated content.
-* **AI player characters**: Introduced intelligent player bots to enhance immersion.
+* **AI player characters**: Player bots that train, bank, sell what they gather on the Grand Exchange, and can be talked to, followed and traded with.
 * **User-friendly**: [Scripts](https://github.com/GregHib/void/wiki/scripts) let you add content without touching engine internals.
 * **Lightweight**: Memory usage under 300MB in low-memory mode.
 * **Customisable**: Personalise your gameplay by tweaking settings in the `game.properties` file or modifying the code to suit your preferences.
