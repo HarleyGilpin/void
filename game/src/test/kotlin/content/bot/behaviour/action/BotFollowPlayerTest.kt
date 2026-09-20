@@ -205,6 +205,24 @@ class BotFollowPlayerTest {
     }
 
     @Test
+    fun `A bot asked to come along mid swing waits rather than refusing`() {
+        // Every interaction handler drops instructions while a delay is set, and a bot in combat
+        // has one most ticks - so the click was refused and the whole following gave up.
+        val refused = FakeWorld(execute = { _, _ -> false })
+
+        val state = action().start(bot, refused, BehaviourFrame(FakeBehaviour()))
+
+        assertEquals(BehaviourState.Running, state)
+    }
+
+    @Test
+    fun `A following with nobody to follow gives up`() {
+        val state = BotFollowPlayer(999, 100).start(bot, world, BehaviourFrame(FakeBehaviour()))
+
+        assertTrue(state is BehaviourState.Failed)
+    }
+
+    @Test
     fun `A bot led into trouble stops following, fight or no fight`() {
         // Following holds the activity underneath, eating and all, so until this ends the bot has
         // no other way to look after itself - and being led somewhere is the likelier way in.

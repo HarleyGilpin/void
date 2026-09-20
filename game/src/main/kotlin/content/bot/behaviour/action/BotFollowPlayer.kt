@@ -71,9 +71,13 @@ class BotFollowPlayer(
     override fun start(bot: Bot, world: BotWorld, frame: BehaviourFrame): BehaviourState {
         remaining = ticks
         assisted = 0
-        if (!follow(bot, world)) {
+        if (target() == null || bot.player.options.indexOf(FOLLOW) == -1) {
             return BehaviourState.Failed(content.bot.behaviour.Reason.NoTarget)
         }
+        // The click itself can be refused for a tick or two: every interaction handler drops
+        // instructions while the player has a delay set, and a bot mid-swing has one most ticks.
+        // [update] re-issues it, so being asked to come along in a fight is a wait, not a no.
+        follow(bot, world)
         return BehaviourState.Running
     }
 
