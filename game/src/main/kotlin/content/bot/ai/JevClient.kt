@@ -62,12 +62,12 @@ class HttpJevClient(
 
     override fun request(request: JevRequest, onResult: (JevResponse) -> Unit, onFailure: () -> Unit) {
         if (disabled || !limiter.allow()) {
-            onFailure()
+            notify(onFailure)
             return
         }
         if (inFlight.get() >= maxConcurrent) {
             limiter.dropped()
-            onFailure()
+            notify(onFailure)
             return
         }
         inFlight.incrementAndGet()
@@ -88,12 +88,20 @@ class HttpJevClient(
         }
     }
 
-    /** A caller's own failure handling must not take the request machinery down with it. */
+    /** A caller's own handling must not take the request machinery down with it. */
     private fun notify(onFailure: () -> Unit) {
         try {
             onFailure()
         } catch (exception: Exception) {
             logger.warn(exception) { "Failure handler threw." }
+        }
+    }
+
+    private fun notify(onResult: (JevResponse) -> Unit, response: JevResponse) {
+        try {
+            onResult(response)
+        } catch (exception: Exception) {
+            logger.warn(exception) { "Result handler threw." }
         }
     }
 
@@ -117,7 +125,11 @@ class HttpJevClient(
                     return
                 }
                 limiter.success()
-                onResult(JevResponse(answers, latency))
+                // Guarded like every other callback: a caller that throws in here used to escape
+                // into the coroutine handler, which decremented the in-flight count a second time
+                // and charged the limiter for a failure that never happened. Enough of those and
+                // the concurrency cap stops holding and the breaker opens on everything.
+                notify(onResult, JevResponse(answers, latency))
             }
             401, 403 -> {
                 disabled = true
