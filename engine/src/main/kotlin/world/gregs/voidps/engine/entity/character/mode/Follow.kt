@@ -95,9 +95,17 @@ class Follow(
         return false
     }
 
+    /**
+     * Nothing left to walk, so work out the next step rather than stand there.
+     *
+     * A refused step throws the whole queue away and marks it as not needing recalculation, and
+     * the guard here used to be `!smart` - but [smart] is only ever cleared inside [recalculate],
+     * which this is the only caller of once the queue is empty. So a follower blocked just once,
+     * by a doorway, a table, or somebody standing where it wanted to go, kept facing its target
+     * and never moved again. Players re-click and never notice; a bot stands there for good.
+     */
     override fun getTarget(): Tile? {
-        val target = character.steps.peek()
-        if (!smart && target == null) {
+        if (character.steps.peek() == null) {
             recalculate()
             return character.steps.peek()
         }
