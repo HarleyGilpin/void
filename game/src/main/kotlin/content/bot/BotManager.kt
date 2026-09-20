@@ -22,6 +22,7 @@ import content.bot.behaviour.loadBehaviours
 import content.bot.behaviour.perception.BotCombatContext
 import content.bot.behaviour.setup.DynamicResolvers
 import content.bot.behaviour.setup.Resolver
+import content.bot.trade.BotResources
 import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.data.ConfigFiles
 import world.gregs.voidps.engine.data.Settings
@@ -59,6 +60,7 @@ class BotManager(
     fun load(files: ConfigFiles): BotManager {
         loadBehaviours(files, activities, resolvers)
         reloadGroups()
+        BotResources.load(activities.values)
         selector.loaded(activities.keys)
         return this
     }
