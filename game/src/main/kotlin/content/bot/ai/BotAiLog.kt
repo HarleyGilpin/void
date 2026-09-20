@@ -120,6 +120,11 @@ object BotAiLog {
         /** What the phrases read as, so the echo line can be judged without a cache in hand. */
         text: String = "",
         chosenText: String = "",
+        /**
+         * Every yes-or-no reading, by intent key. Without these a "Yes." that led nowhere cannot
+         * be told from a purchase the model never saw - which is exactly the report that came in.
+         */
+        intents: Map<String, Double> = emptyMap(),
     ) {
         if (!enabled) {
             return
@@ -128,7 +133,8 @@ object BotAiLog {
             val instead = if (said == chosen) "" else " (instead of '${chosenText.ifEmpty { chosen }}')"
             val which = if (voice == 1) "" else " (voice $voice)"
             val outcome = if (silent == null) "says '${text.ifEmpty { said }}'$instead ${(probability * 100).toInt()}% after ${delayMs}ms" else "stays quiet ($silent)"
-            logger.info { "$bot heard \"$heard\"$which -> $outcome" }
+            val fired = intents.filterValues { it >= 0.5 }.entries.joinToString(" ") { "${it.key}=${percent(it.value)}" }
+            logger.info { "$bot heard \"$heard\"${if (fired.isEmpty()) "" else " [$fired]"}$which -> $outcome" }
         }
         write(
             linkedMapOf(
@@ -147,6 +153,7 @@ object BotAiLog {
                 "respond" to respond,
                 "candidates" to candidates,
                 "spoke" to (silent == null),
+                "intents" to intents,
                 "delay_ms" to delayMs,
                 "silent_because" to (silent ?: ""),
                 "latency_ms" to response.latencyMs,

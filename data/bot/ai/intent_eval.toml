@@ -152,6 +152,12 @@ heard = "what is iron ore worth these days"
 busy = "mine tin ore at the south east mine in Varrock"
 expect = ["respond"]
 
+# The sentence that got "Yes." and nothing else in play: a greeting, the bot's name, and a plural.
+[buy_shrimps_by_name]
+heard = "Hey Tuesday, can i buy your shrimps?"
+busy = "catch shrimp at the Lumbridge fishing spots"
+expect = ["respond", "buy"]
+
 # --- follow-ups that only read with what came before -------------------------------------
 # `history` is what the bot heard and said just before, oldest first, as the game sends it.
 

@@ -1304,14 +1304,27 @@ class BotChatRepliesTest {
     }
 
     @Test
-    fun `Asked to buy something it has none of, nothing is worked out and nothing fetched`() {
+    fun `Asked to buy something it has none of, the bot says no, and nothing is fetched`() {
+        // "Hey Tuesday, can i buy your shrimps?" got "Yes." from a bot with nothing to sell: the
+        // open reply was left to say "I don't have any", and it did not.
         val recorded = recording()
 
-        replies(instant, recorded).heard(speaker, "can i buy your ore", listOf(bot))
-        client.respond(answers("157", buy = 0.9))
+        replies(instant, recorded).heard(speaker, "can i buy your shrimps", listOf(bot))
+        client.respond(answers("153", buy = 0.9))
 
         assertEquals(1, client.requests.size)
         assertTrue(recorded.sold.isEmpty())
+        assertEquals(QuickChatPublic(0, 154, byteArrayOf()), sent())
+    }
+
+    @Test
+    fun `A plural names an item too`() {
+        // "pickaxes" is no item id; "bronze pickaxe" is, once the ending comes off.
+        stocked(bot, "bronze_pickaxe", "copper_ore", sells = listOf("copper_ore"))
+
+        replies(instant).heard(speaker, "do you have any bronze pickaxes?", listOf(bot))
+
+        assertEquals("bronze pickaxe, copper ore", client.requests.single().state["you_are_carrying"])
     }
 
     @Test

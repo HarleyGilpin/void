@@ -632,14 +632,28 @@ class BotChatReplies(
     private fun mentionsItem(heard: String): Boolean {
         val words = heard.lowercase().split(*SEPARATORS).filter { it.isNotEmpty() }
         for (i in words.indices) {
-            if (ItemDefinitions.getOrNull(words[i]) != null) {
-                return true
-            }
-            if (i + 1 < words.size && ItemDefinitions.getOrNull("${words[i]}_${words[i + 1]}") != null) {
-                return true
+            // The word as typed first - "logs" is an item - then without a plural ending, so
+            // "shrimps" and "pickaxes" find raw shrimp and pickaxes.
+            for (word in forms(words[i])) {
+                if (ItemDefinitions.getOrNull(word) != null) {
+                    return true
+                }
+                if (i + 1 < words.size && forms(words[i + 1]).any { next -> ItemDefinitions.getOrNull("${word}_$next") != null }) {
+                    return true
+                }
             }
         }
         return false
+    }
+
+    private fun forms(word: String): List<String> = buildList {
+        add(word)
+        if (word.endsWith("es") && word.length > 4) {
+            add(word.dropLast(2))
+        }
+        if (word.endsWith("s") && word.length > 3) {
+            add(word.dropLast(1))
+        }
     }
 
     /**
@@ -734,9 +748,13 @@ class BotChatReplies(
             BotAiLog.chatSkipped(bot.accountName, heard, "awaiting_item")
             return
         }
-        // A bot doing as it was told says so, whatever the open choice picked out of everything it
-        // could have said.
-        val option = if (acted == Action.Acknowledge) agreement() ?: chosen else chosen
+        // A bot doing as it was told says so, and one that will not says no, whatever the open
+        // choice picked out of everything it could have said.
+        val option = when (acted) {
+            Action.Acknowledge -> agreement() ?: chosen
+            Action.Refuse -> refusal() ?: chosen
+            else -> chosen
+        }
         val spoke = if (option == null) silent ?: "no_phrase" else null
         val delay = if (option == null) 0 else delay(option.text, response.latencyMs)
         BotAiLog.chat(
@@ -753,6 +771,7 @@ class BotChatReplies(
             ask.voice,
             option?.text ?: "",
             chosen?.text ?: "",
+            ChatIntent.entries.associate { it.key to it.read(answers) },
         )
         if (option == null) {
             // The pool had nothing, but the message still deserved an answer, so look further
@@ -934,10 +953,12 @@ class BotChatReplies(
             return Action.Acknowledge
         }
         if (settings.chatTrades && ChatIntent.WantsToBuy.fired(answers, settings)) {
-            // With nothing to sell there is nothing to work out; the open reply says so as well
-            // as anything, since "I don't have any" is a phrase it can pick.
+            // With nothing to sell the answer is no, said as no. Leaving it to the open reply
+            // was tried, on the theory that "I don't have any" is a phrase it can pick; what it
+            // picked, asked for shrimps by a bot with none, was "Yes." at forty-six percent.
             if (ask.stock.isEmpty()) {
-                return Action.None
+                BotAiLog.chatSkipped(ask.bot.accountName, ask.heard, "nothing_to_sell")
+                return Action.Refuse
             }
             // Unlike an order, a sale is not agreed to before it is understood: "yes" to "can I
             // buy a dragon chainbody" from a bot selling ore is a lie, and it was being told.
@@ -1003,6 +1024,9 @@ class BotChatReplies(
 
         /** Whether the bot will do it is not known yet; a second question decides, and answers. */
         Pending,
+
+        /** The bot will not, and should say so rather than whatever the open choice picked. */
+        Refuse,
         None,
     }
 
