@@ -1,5 +1,6 @@
 package content.skill.magic.jewellery
 
+import content.area.wilderness.WildernessTeleport
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.Teleport
 import world.gregs.voidps.engine.inv.discharge
@@ -13,7 +14,15 @@ fun jewelleryTeleport(player: Player, inventory: String, slot: Int, area: Area):
 fun Player.teleport(tile: Tile, type: String, force: Boolean = false) = Teleport.teleport(this, tile, type, force = force)
 
 fun itemTeleport(player: Player, inventory: String, slot: Int, area: Area, type: String): Boolean {
-    if (player.queue.contains(ActionPriority.Strong) || !player.inventories.inventory(inventory).discharge(player, slot)) {
+    if (player.queue.contains(ActionPriority.Strong)) {
+        return false
+    }
+    // Asked before the charge is spent: take-off runs after, and a glory that could not take off
+    // from deep in the Wilderness still lost the charge.
+    if (!WildernessTeleport.allowed(player, type)) {
+        return false
+    }
+    if (!player.inventories.inventory(inventory).discharge(player, slot)) {
         return false
     }
     val tile = area.random(player) ?: return false
