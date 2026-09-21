@@ -44,7 +44,18 @@ edges = [
     { from = { x = 3246, y = 3449 }, to = { x = 3245, y = 3469 } }, # varrock_museum_front_to_ditch_road
     { from = { x = 3245, y = 3469 }, to = { x = 3245, y = 3481 } }, # grand_exchange_to_ditch_9
     { from = { x = 3245, y = 3481 }, to = { x = 3245, y = 3493 } }, # grand_exchange_to_ditch_10
-    { from = { x = 3245, y = 3493 }, to = { x = 3247, y = 3503 } }, # grand_exchange_to_ditch_11
+    # The gate in Varrock's north wall at 3245,3501: opened from either side, then walked through.
+    # Success is the closed gate being gone, since the open one swings to wherever it swings.
+    { from = { x = 3245, y = 3493 }, to = { x = 3245, y = 3500 } }, # grand_exchange_to_ditch_11
+    { from = { x = 3245, y = 3500 }, to = { x = 3245, y = 3502 }, cost = 2, actions = [
+        { object = { option = "Open", id = "gate_west_varrock_closed", x = 3245, y = 3501, success = { object = { id = "gate_west_varrock_closed", x = 3245, y = 3501, present = false } } } },
+        { tile = { x = 3245, y = 3502, radius = 1 } },
+    ] }, # varrock_north_gate_out
+    { from = { x = 3245, y = 3502 }, to = { x = 3245, y = 3500 }, cost = 2, actions = [
+        { object = { option = "Open", id = "gate_west_varrock_closed", x = 3245, y = 3501, success = { object = { id = "gate_west_varrock_closed", x = 3245, y = 3501, present = false } } } },
+        { tile = { x = 3245, y = 3500, radius = 1 } },
+    ] }, # varrock_north_gate_in
+    { from = { x = 3245, y = 3502 }, to = { x = 3247, y = 3503 } }, # grand_exchange_to_ditch_11b
     { from = { x = 3247, y = 3503 }, to = { x = 3254, y = 3508 } }, # grand_exchange_to_ditch_12
     { from = { x = 3254, y = 3508 }, to = { x = 3256, y = 3520 } }, # grand_exchange_to_ditch_13
     { from = { x = 3256, y = 3520 }, to = { x = 3256, y = 3523 }, cost = 3, actions = [{ object = { option = "Cross", id = "wilderness_wall_*", x = 3256, y = 3521, success = { tile = { x = 3256, y = 3523 } } } }] }, # varrock_ditch_north

@@ -291,6 +291,7 @@ sealed class Condition(val priority: Int) {
                     id = map["id"] as String,
                     x = map["x"] as Int,
                     y = map["y"] as Int,
+                    present = map["present"] as? Boolean ?: true,
                 )
             }
             return null
