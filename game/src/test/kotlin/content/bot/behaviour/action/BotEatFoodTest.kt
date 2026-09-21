@@ -8,6 +8,7 @@ import content.bot.behaviour.BehaviourState
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import world.gregs.voidps.cache.config.data.InventoryDefinition
@@ -92,6 +93,25 @@ class BotEatFoodTest {
 
         assertEquals(BehaviourState.Success, state)
         assertFalse(called)
+    }
+
+    @Test
+    fun `Eats again once the just_ate_food clock has run out`() {
+        // A bot read the clock as a flag, ate once in its life, and died with the food in the bag.
+        player.inventory.add("shark")
+        player.experience.set(Skill.Constitution, Level.experience(Skill.Constitution, 99))
+        player.levels.set(Skill.Constitution, 99)
+        player.levels.drain(Skill.Constitution, multiplier = 0.6)
+        player.start("just_ate_food", 2, base = -10)
+        var called = false
+        val world = FakeWorld(execute = { _, _ ->
+            called = true
+            true
+        })
+
+        BotEatFood(50).update(bot, world, BehaviourFrame(FakeBehaviour()))
+
+        assertTrue(called, "the clock ran out ticks ago")
     }
 
     @Test

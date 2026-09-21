@@ -6,6 +6,7 @@ import content.bot.behaviour.BehaviourState
 import content.bot.behaviour.BotWorld
 import content.bot.behaviour.Reason
 import content.bot.behaviour.condition.Condition
+import world.gregs.voidps.engine.client.variable.hasClock
 import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.event.AuditLog
@@ -29,7 +30,9 @@ data class BotEatFood(
         if (bot.levels.get(Skill.Constitution) > (bot.levels.getMax(Skill.Constitution) * healPercentage) / 100) {
             return BehaviourState.Success
         }
-        if (player.contains("just_ate_food")) {
+        // A clock, not a flag: the variable outlives its own expiry, and a bot that read it as a
+        // flag ate exactly once in its life and then died with the food in the bag.
+        if (player.hasClock("just_ate_food")) {
             return BehaviourState.Success
         }
         if (condition != null && !condition.check(player)) {
