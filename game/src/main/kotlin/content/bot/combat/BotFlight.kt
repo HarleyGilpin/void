@@ -1,5 +1,6 @@
 package content.bot.combat
 
+import content.bot.bot
 import content.bot.isBot
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.variable.hasClock
@@ -7,6 +8,7 @@ import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.entity.World
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.Players
+import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.event.AuditLog
 
 /**
@@ -24,7 +26,14 @@ class BotFlight : Script {
     init {
         combatDamage("*") { damage ->
             val source = damage.source
-            if (!isBot || source !is Player || source.isBot) {
+            if (!isBot) {
+                return@combatDamage
+            }
+            // Every hit a role bot takes, with what it had left: what a death can be read against.
+            if (!bot.wanders) {
+                AuditLog.event(this, "bot_hit", if (source is Player) source.accountName else source.toString(), damage.type, damage.damage, levels.get(Skill.Constitution))
+            }
+            if (source !is Player || source.isBot) {
                 return@combatDamage
             }
             val delay = variables.get<Int>(FLEE_DELAY) ?: return@combatDamage

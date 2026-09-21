@@ -8,6 +8,7 @@ import content.bot.behaviour.Reason
 import content.bot.behaviour.condition.Condition
 import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
+import world.gregs.voidps.engine.event.AuditLog
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.network.client.instruction.InteractInterface
 
@@ -48,6 +49,8 @@ data class BotEatFood(
             if (!valid) {
                 return BehaviourState.Failed(Reason.Invalid("Invalid inventory interaction: ${item.def.id} $index $option"))
             }
+            // A bot that died with food in the bag is a question the audit could not answer.
+            AuditLog.event(player, "bot_eat", item.id, bot.levels.get(Skill.Constitution), bot.levels.getMax(Skill.Constitution))
             // Window for a follow-up brew reactive to chain on top of the food (overheal stack).
             player.start("just_ate_food", 2)
             return BehaviourState.Wait(1, BehaviourState.Running)
