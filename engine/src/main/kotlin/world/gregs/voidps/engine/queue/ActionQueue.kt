@@ -66,6 +66,9 @@ class ActionQueue<C : Character>(
 
     fun contains(priority: ActionPriority): Boolean = queue.contains(priority) || weakQueue.contains(priority) || engineQueue.contains(priority)
 
+    /** Whether anything of [priority] is queued, leaving out actions named [except]. */
+    fun contains(priority: ActionPriority, except: String): Boolean = queue.contains(priority, except) || weakQueue.contains(priority, except) || engineQueue.contains(priority, except)
+
     fun clearWeak() {
         clear(ActionPriority.Weak)
     }

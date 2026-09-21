@@ -52,6 +52,8 @@ class ActionList<C : Character> {
 
     fun contains(priority: ActionPriority): Boolean = any { it.priority == priority }
 
+    fun contains(priority: ActionPriority, except: String): Boolean = any { it.priority == priority && it.name != except }
+
     fun clear(name: String): Boolean {
         var next = head
         var found = false

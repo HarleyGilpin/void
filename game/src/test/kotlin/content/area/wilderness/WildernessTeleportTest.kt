@@ -1,6 +1,7 @@
 package content.area.wilderness
 
 import WorldTest
+import content.entity.combat.hit.damage
 import content.skill.magic.book.modern.teleBlock
 import interfaceOption
 import itemOption
@@ -98,6 +99,30 @@ class WildernessTeleportTest : WorldTest() {
 
         assertEquals(Tile(3100, 3560), player.tile)
         assertTrue(player.inventory.contains("varrock_teleport"))
+    }
+
+    // A hit on a player is queued Strong for the interfaces it closes, and teleporting refused
+    // while anything Strong was queued: a dragon breathing on a farmer every few ticks kept its
+    // tablet and its glory from ever working, and it died with both.
+
+    @Test
+    fun `A hit on the way does not stop a tablet`() {
+        val player = createPlayer(Tile(3100, 3560))
+        player.damage(1, delay = 3)
+
+        breakTablet(player)
+
+        assertTrue(player.tile in Areas["varrock_teleport"])
+    }
+
+    @Test
+    fun `A hit on the way does not stop jewellery`() {
+        val player = createPlayer(Tile(3100, 3560))
+        player.damage(1, delay = 3)
+
+        rubGlory(player)
+
+        assertTrue(player.tile in Areas["edgeville_teleport"])
     }
 
     @Test

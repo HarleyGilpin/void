@@ -5,7 +5,6 @@ import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.Teleport
 import world.gregs.voidps.engine.inv.discharge
 import world.gregs.voidps.engine.map.collision.random
-import world.gregs.voidps.engine.queue.ActionPriority
 import world.gregs.voidps.type.Area
 import world.gregs.voidps.type.Tile
 
@@ -14,7 +13,7 @@ fun jewelleryTeleport(player: Player, inventory: String, slot: Int, area: Area):
 fun Player.teleport(tile: Tile, type: String, force: Boolean = false) = Teleport.teleport(this, tile, type, force = force)
 
 fun itemTeleport(player: Player, inventory: String, slot: Int, area: Area, type: String): Boolean {
-    if (player.queue.contains(ActionPriority.Strong)) {
+    if (Teleport.blocked(player)) {
         return false
     }
     // Asked before the charge is spent: take-off runs after, and a glory that could not take off

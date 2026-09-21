@@ -141,8 +141,22 @@ interface Teleport {
             teleport(player, tile, type, spell, sound, force, xp)
         }
 
+        /**
+         * Whether something already queued keeps [player] from teleporting: a Strong action still to
+         * run, other than a hit.
+         *
+         * A hit is queued Strong for what it does on the way in - close the interfaces, cancel a home
+         * teleport - not because it is a script to be waited on. A player who is being hit can
+         * teleport; stopping that is what Tele Block is for. Every hit on a player waits out its
+         * travel in the queue, so counting them kept anyone under attack, by anything, from
+         * teleporting at all - and a dragon farmer with the food gone died where it stood.
+         */
+        fun blocked(player: Player): Boolean = player.queue.contains(ActionPriority.Strong, except = HIT)
+
+        private const val HIT = "hit"
+
         fun teleport(player: Player, tile: Tile, type: String, spell: String? = null, sound: Boolean = true, force: Boolean = false, xp: Double = 0.0): Boolean {
-            if (!force && player.queue.contains(ActionPriority.Strong)) {
+            if (!force && blocked(player)) {
                 return false
             }
             player.closeInterfaces()
