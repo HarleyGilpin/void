@@ -17,6 +17,7 @@ import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.entity.character.mode.EmptyMode
 import world.gregs.voidps.engine.get
 import world.gregs.voidps.engine.timer.toTicks
+import world.gregs.voidps.type.Distance
 import java.util.concurrent.TimeUnit
 import world.gregs.voidps.type.random as rng
 
@@ -95,6 +96,37 @@ data class BotGoTo(val target: String) : BotAction {
             return BehaviourState.Running
         }
 
+        /**
+         * How long a route gets: as many ticks as it has tiles, and a half again, with something
+         * for each door and gate on the way.
+         *
+         * A minute, whatever the route, covered the graph until the Wilderness: the exchange to
+         * the east dragons is three hundred tiles and a gate, and every bot sent along it was
+         * timed out on the last leg but one, wherever it was standing. A tile a tick is a walk;
+         * a bot with the run left to do it is early.
+         */
+        internal fun routeTimeout(bot: Bot, actions: List<BotAction>): Int {
+            var ticks = 0
+            var x = bot.tile.x
+            var y = bot.tile.y
+            for (action in actions) {
+                if (action is BotWalkTo) {
+                    ticks += Distance.manhattan(x, y, action.x, action.y)
+                    x = action.x
+                    y = action.y
+                } else {
+                    ticks += ACTION_TICKS
+                }
+            }
+            return maxOf(MIN_ROUTE_TICKS, ticks + ticks / 2)
+        }
+
+        /** The least any route gets, the minute they all used to. */
+        private const val MIN_ROUTE_TICKS = 100
+
+        /** For a leg that is not a walk: opening something, crossing something, and a click again. */
+        private const val ACTION_TICKS = 20
+
         internal fun queueRoute(success: Boolean, list: MutableList<Int>, world: BotWorld, bot: Bot, target: String): BehaviourState {
             if (!success) {
                 return stranded(bot) ?: BehaviourState.Failed(Reason.NoRoute)
@@ -110,7 +142,7 @@ data class BotGoTo(val target: String) : BotAction {
                 }
             }
             if (actions.isNotEmpty()) {
-                bot.queue(BehaviourFrame(Resolver("go_to_$target", 0, TimeUnit.SECONDS.toTicks(60), actions = actions)))
+                bot.queue(BehaviourFrame(Resolver("go_to_$target", 0, routeTimeout(bot, actions), actions = actions)))
             }
             if (nav != null) {
                 bot.queue(BehaviourFrame(nav))

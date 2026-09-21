@@ -87,6 +87,39 @@ class BotGoToTest {
     }
 
     @Test
+    fun `A long route gets the ticks its tiles take, and a half again`() {
+        Areas.set(mapOf("home" to AreaDefinition("home", Rectangle(999, 999, 999, 999))))
+        val world = FakeWorld(
+            find = { _, list, _ ->
+                list.add(1)
+                true
+            },
+            // Three hundred tiles north, the way to the east dragons, and a gate.
+            actions = { _ -> listOf(BotWalkTo(1234, 1434), BotCloseInterface, BotWalkTo(1234, 1534)) },
+        )
+
+        BotGoTo("home").update(bot, world, BehaviourFrame(FakeBehaviour()))
+
+        assertEquals((300 + 20) * 3 / 2, bot.frames.first().behaviour.timeout)
+    }
+
+    @Test
+    fun `A short route keeps the minute`() {
+        Areas.set(mapOf("home" to AreaDefinition("home", Rectangle(999, 999, 999, 999))))
+        val world = FakeWorld(
+            find = { _, list, _ ->
+                list.add(1)
+                true
+            },
+            actions = { _ -> listOf(BotWalkTo(1240, 1234)) },
+        )
+
+        BotGoTo("home").update(bot, world, BehaviourFrame(FakeBehaviour()))
+
+        assertEquals(100, bot.frames.first().behaviour.timeout)
+    }
+
+    @Test
     fun `Update returns running if bot not in empty mode`() {
         Areas.set(mapOf("home" to AreaDefinition("home", Rectangle(999, 999, 999, 999))))
 
