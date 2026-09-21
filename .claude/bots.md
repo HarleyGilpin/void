@@ -64,12 +64,12 @@ defence for the rest); gear is put on when the trade closes. Combat setups list 
 `or_better = true` so a gifted upgrade is kept on. The bot sends the trade request itself in both
 directions, again every 15 ticks until answered.
 
-## Made bots
+## Bot roles
 
-Sorts made rather than rolled - essence miners, flax pickers - live in `data/bot/made_bots.toml`
-(`MadeBots`): where each appears, its skills (experience set too), worn kit, carried items and
-variables (quest state). `bots.made.<sort>.count` overrides a sort's `count`; `::made_bots <sort> [n]`
-spawns more. `MadeBot.prepare` sets `bot.archetype` before the manager sees the bot
+Sorts made rather than rolled - essence miners, flax pickers - live in `data/bot/roles.toml`
+(`BotRoles`): where each appears, its skills (experience set too), worn kit, carried items and
+variables (quest state). `bots.roles.<sort>.count` overrides a sort's `count`; `::role_bots <sort> [n]`
+spawns more. `BotRole.prepare` sets `bot.archetype` before the manager sees the bot
 (`WeightedActivitySelector.added` keeps a preset sort) and `bot.wanders = false`, so the manager's
 fallback idles it rather than sending it anywhere. The sort is an archetype with `weight = 0`
 (never rolled) whose weights name *activities* rather than skills (`ArchetypeWeights.weight`):

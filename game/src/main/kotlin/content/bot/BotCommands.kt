@@ -77,8 +77,8 @@ class BotCommands(
     val bots = mutableListOf<Player>()
     val names = mutableListOf<String>()
 
-    /** The sorts of bot that are made rather than rolled, from made_bots.toml. */
-    private var made = MadeBots()
+    /** The roles - sorts of bot made for one job - from roles.toml. */
+    private var roles = BotRoles()
     private val combatBotTiers = mutableMapOf<String, CombatTier>()
 
     var counter = 0
@@ -100,13 +100,13 @@ class BotCommands(
             return@worldTimerTick Timer.CONTINUE
         }
 
-        worldTimerStart("made_bot_spawn") { TimeUnit.SECONDS.toTicks(Settings["bots.spawnSeconds", 60]) }
+        worldTimerStart("role_bot_spawn") { TimeUnit.SECONDS.toTicks(Settings["bots.spawnSeconds", 60]) }
 
         // One at a time across every sort, until each has as many as its count says.
-        worldTimerTick("made_bot_spawn") {
-            val kind = made.all.firstOrNull { kind -> manager.bots.count { it.archetype == kind.id } < kind.count() }
+        worldTimerTick("role_bot_spawn") {
+            val kind = roles.all.firstOrNull { kind -> manager.bots.count { it.archetype == kind.id } < kind.count() }
                 ?: return@worldTimerTick Timer.CANCEL
-            spawnMade(kind)
+            spawnRole(kind)
             return@worldTimerTick Timer.CONTINUE
         }
 
@@ -202,7 +202,7 @@ class BotCommands(
         }
 
         adminCommand("bots", intArg("count", optional = true), desc = "Spawn (count) number of bots where you are standing", handler = ::spawn)
-        adminCommand("made_bots", stringArg("kind", desc = "A sort from made_bots.toml", autofill = { made.ids }), intArg("count", optional = true), desc = "Spawn (count, default 1) bots of a made sort where that sort appears", handler = ::madeBots)
+        adminCommand("role_bots", stringArg("kind", desc = "A role from roles.toml", autofill = { roles.ids }), intArg("count", optional = true), desc = "Spawn (count, default 1) bots of a role where that role appears", handler = ::roleBots)
         adminCommand("clear_bots", intArg("count", optional = true), desc = "Clear all or some amount of bots", handler = ::clear)
         adminCommand("bot", stringArg("task", optional = true, autofill = manager.activityNames), desc = "Toggle yourself on/off as a bot player", handler = ::toggle)
         adminCommand("bot_info", stringArg("name", optional = true, desc = "Filter by bot name", autofill = accountDefinitions.displayNames.keys), desc = "Print bot info", handler = ::info)
@@ -360,9 +360,9 @@ class BotCommands(
         if (Settings["bots.count", 0] > 0) {
             World.timers.start("bot_spawn")
         }
-        made = MadeBots().load(Settings["bots.made", "./data/bot/made_bots.toml"])
-        if (made.all.any { it.count() > 0 }) {
-            World.timers.start("made_bot_spawn")
+        roles = BotRoles().load(Settings["bots.roles", "./data/bot/roles.toml"])
+        if (roles.all.any { it.count() > 0 }) {
+            World.timers.start("role_bot_spawn")
         }
         if (!Settings["bots.numberedNames", false]) {
             names.clear()
@@ -480,20 +480,20 @@ class BotCommands(
         }
     }
 
-    /** A bot of a made sort, where that sort appears, with what it appears with. */
-    fun spawnMade(kind: MadeBot) = spawn(kind.tile) { player, bot -> kind.prepare(player, bot) }
+    /** A bot of a role, where that role appears, with what it appears with. */
+    fun spawnRole(kind: BotRole) = spawn(kind.tile) { player, bot -> kind.prepare(player, bot) }
 
-    fun madeBots(player: Player, args: List<String>) {
-        val kind = made[args.getOrNull(0) ?: ""]
-        if (kind == null) {
-            player.message("made_bots: no such sort; one of ${made.ids}.", ChatType.Console)
+    fun roleBots(player: Player, args: List<String>) {
+        val role = roles[args.getOrNull(0) ?: ""]
+        if (role == null) {
+            player.message("role_bots: no such role; one of ${roles.ids}.", ChatType.Console)
             return
         }
         val count = args.getOrNull(1)?.toIntOrNull() ?: 1
         repeat(count) {
-            spawnMade(kind)
+            spawnRole(role)
         }
-        player.message("Spawning $count ${kind.id} bot${if (count == 1) "" else "s"} at ${kind.tile}.", ChatType.Console)
+        player.message("Spawning $count ${role.id} bot${if (count == 1) "" else "s"} at ${role.tile}.", ChatType.Console)
     }
 
     /**

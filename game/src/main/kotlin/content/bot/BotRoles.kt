@@ -16,16 +16,16 @@ import world.gregs.voidps.type.Tile
 import java.io.File
 
 /**
- * A sort of bot that is made rather than rolled: where it appears and what it appears with.
+ * A role: a sort of bot made for one job rather than rolled, where it appears and what it appears with.
  *
  * An ordinary bot spawns blank and rolls its sort; one of these spawns with the levels, kit and
  * quest state its one job needs, as its own sort, and never wanders off to anything else. The
  * sort is an archetype id, weighted at nothing there so that no ordinary bot rolls it, whose
  * weights name the activities it does.
  */
-data class MadeBot(
+data class BotRole(
     val id: String,
-    /** How many appear at startup, unless `bots.made.<id>.count` says otherwise. */
+    /** How many appear at startup, unless `bots.roles.<id>.count` says otherwise. */
     val count: Int,
     val tile: Tile,
     val skills: Map<Skill, Int> = emptyMap(),
@@ -33,7 +33,7 @@ data class MadeBot(
     val inventory: Map<String, Int> = emptyMap(),
     val variables: Map<String, Any> = emptyMap(),
 ) {
-    fun count(): Int = Settings["bots.made.$id.count", count]
+    fun count(): Int = Settings["bots.roles.$id.count", count]
 
     /**
      * Give [player] what this sort spawns with. Experience as well as level, or the level would
@@ -63,24 +63,24 @@ data class MadeBot(
     }
 }
 
-/** The table of made bots, `data/bot/made_bots.toml`. Optional: without it there are none. */
-class MadeBots {
-    private val kinds = LinkedHashMap<String, MadeBot>()
+/** The table of bot roles, `data/bot/roles.toml`. Optional: without it there are none. */
+class BotRoles {
+    private val kinds = LinkedHashMap<String, BotRole>()
 
-    val all: Collection<MadeBot>
+    val all: Collection<BotRole>
         get() = kinds.values
 
     val ids: Set<String>
         get() = kinds.keys
 
-    operator fun get(id: String): MadeBot? = kinds[id]
+    operator fun get(id: String): BotRole? = kinds[id]
 
     /** [archetypes] are the sorts that exist; a kind that is not one is loaded, and said. */
-    fun load(path: String, archetypes: Set<String> = emptySet()): MadeBots {
+    fun load(path: String, archetypes: Set<String> = emptySet()): BotRoles {
         if (!File(path).exists()) {
             return this
         }
-        timedLoad("made bot") {
+        timedLoad("bot role") {
             Config.fileReader(path, MAX_TEXT) {
                 while (nextSection()) {
                     val id = section()
@@ -118,9 +118,9 @@ class MadeBots {
                         }
                     }
                     if (archetypes.isNotEmpty() && id !in archetypes) {
-                        logger.warn { "Made bot '$id' is not an archetype in archetypes.toml; it will choose like any other bot." }
+                        logger.warn { "Role '$id' is not an archetype in archetypes.toml; it will choose like any other bot." }
                     }
-                    kinds[id] = MadeBot(id, count, requireNotNull(tile) { "Made bot '$id' has no tile." }, skills, equipment, inventory, variables)
+                    kinds[id] = BotRole(id, count, requireNotNull(tile) { "Role '$id' has no tile." }, skills, equipment, inventory, variables)
                 }
             }
             kinds.size
@@ -129,7 +129,7 @@ class MadeBots {
     }
 
     private companion object {
-        private val logger = InlineLogger("MadeBots")
+        private val logger = InlineLogger("BotRoles")
         private const val MAX_TEXT = 256
     }
 }

@@ -24,7 +24,7 @@ import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Tile
 import java.io.File
 
-class MadeBotsTest {
+class BotRolesTest {
 
     @TempDir
     lateinit var directory: File
@@ -55,10 +55,10 @@ class MadeBotsTest {
         Settings.clear()
     }
 
-    private fun table(contents: String): MadeBots {
-        val file = File(directory, "made_bots.toml")
+    private fun table(contents: String): BotRoles {
+        val file = File(directory, "roles.toml")
         file.writeText(contents)
-        return MadeBots().load(file.absolutePath, archetypes = setOf("essence_miner"))
+        return BotRoles().load(file.absolutePath, archetypes = setOf("essence_miner"))
     }
 
     private val essence = """
@@ -102,7 +102,7 @@ class MadeBotsTest {
 
     @Test
     fun `The count can be overridden by a setting`() {
-        Settings.load(mapOf("bots.made.essence_miner.count" to "2"))
+        Settings.load(mapOf("bots.roles.essence_miner.count" to "2"))
         val kind = table(essence)["essence_miner"]!!
 
         assertEquals(2, kind.count())
@@ -122,7 +122,7 @@ class MadeBotsTest {
 
     @Test
     fun `A missing table is no sorts at all`() {
-        assertTrue(MadeBots().load(File(directory, "absent.toml").absolutePath).all.isEmpty())
+        assertTrue(BotRoles().load(File(directory, "absent.toml").absolutePath).all.isEmpty())
     }
 
     @Test
