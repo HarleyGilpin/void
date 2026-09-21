@@ -86,6 +86,12 @@ mining = 0
 other_skills = 0
 stick_minutes = [60, 180]
 
+[flax_picker]
+seers_flax_picking = 100
+sell_resources_at_grand_exchange = 100
+other_skills = 0
+stick_minutes = [60, 180]
+
 # Multipliers applied on top of the skill weight, as percentages of 100.
 [factors]
 # Staying in the part of the world it is already in.

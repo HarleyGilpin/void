@@ -1,0 +1,21 @@
+# Bots that are made rather than rolled: where each sort appears and what it appears with.
+#
+# The section name is an archetype in ai/archetypes.toml (weighted 0 there, so no ordinary bot
+# rolls it) whose weights in ai/activity_weights.toml name the activities it does. `count` is how
+# many appear at startup; bots.made.<sort>.count in game.properties overrides it. `tile` is where.
+# `skills` are levels (experience is set to match), `equipment` is worn, `inventory` carried,
+# `variables` set on the player - quest state, mostly. ::made_bots <sort> [n] spawns more.
+
+# Mines pure essence through Aubury's teleport: the Mining for a rune pickaxe with room to spare,
+# the Attack to wield it, and Rune Mysteries done so Aubury will teleport it.
+[essence_miner]
+count = 5
+tile = [3253, 3421, 0]
+skills = { mining = 50, attack = 40 }
+equipment = { weapon = "rune_pickaxe" }
+variables = { rune_mysteries = "completed" }
+
+# Picks flax south of Seers' Village and banks it there. Nothing to it but hands.
+[flax_picker]
+count = 5
+tile = [2725, 3492, 0]

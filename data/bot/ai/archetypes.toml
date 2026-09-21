@@ -43,3 +43,9 @@ sells = ["logs", "raw_shrimp", "copper_ore", "tin_ore", "clay", "raw_anchovies"]
 text = "mines essence all day through Aubury's teleport and sells it at the Grand Exchange"
 weight = 0
 sells = ["pure_essence"]
+
+[flax_picker]
+text = "picks flax south of Seers' Village all day and sells it at the Grand Exchange"
+weight = 0
+sells = ["flax"]
+

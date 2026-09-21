@@ -70,6 +70,16 @@ produces = [
     { area = "varrock_teleport" }
 ]
 
+# Runeless, like the bots' other teleports: the way back to Seers' from anywhere.
+[teleport_camelot]
+weight = 125
+actions = [
+    { teleport = { area = "camelot_teleport" } },
+]
+produces = [
+    { area = "camelot_teleport" },
+]
+
 [teleport_lumbridge]
 weight = 200
 requires = [

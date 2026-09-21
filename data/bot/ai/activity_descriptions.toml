@@ -348,6 +348,10 @@ text = "mine pure essence in the rune essence mine, teleporting there from Aubur
 area = "varrock"
 skill = "mining"
 
+[seers_flax_picking]
+text = "pick flax in the field south of Seers' Village and bank it there"
+area = "seers_village"
+
 [varrock_clay_mining]
 text = "mine clay in the south west Varrock mine"
 area = "varrock"

@@ -56,7 +56,6 @@ import world.gregs.voidps.engine.timer.*
 import world.gregs.voidps.network.client.DummyClient
 import world.gregs.voidps.network.login.protocol.visual.update.player.BodyColour
 import world.gregs.voidps.network.login.protocol.visual.update.player.BodyPart
-import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Tile
 import world.gregs.voidps.type.random
 import java.io.File
@@ -66,18 +65,6 @@ import kotlin.text.toIntOrNull
 
 /** How many bots `::bot_info` lists to the console before asking for a name. */
 private const val INFO_BOTS = 40
-
-/** The sort in archetypes.toml that essence bots are made as. */
-private const val ESSENCE_MINER = "essence_miner"
-
-/** Mining level an essence bot spawns with: enough for a rune pickaxe (41) with room to spare. */
-private const val ESSENCE_MINING = 50
-
-/** Attack level an essence bot spawns with: what wielding a rune pickaxe asks for. */
-private const val ESSENCE_ATTACK = 40
-
-/** Where essence bots appear: inside Varrock east bank, by the booths. */
-private val ESSENCE_SPAWN = Tile(3253, 3421, 0)
 
 class BotCommands(
     val loader: PlayerAccountLoader,
@@ -89,6 +76,9 @@ class BotCommands(
     private val combatBotsLogger = InlineLogger("CombatBots")
     val bots = mutableListOf<Player>()
     val names = mutableListOf<String>()
+
+    /** The sorts of bot that are made rather than rolled, from made_bots.toml. */
+    private var made = MadeBots()
     private val combatBotTiers = mutableMapOf<String, CombatTier>()
 
     var counter = 0
@@ -110,13 +100,13 @@ class BotCommands(
             return@worldTimerTick Timer.CONTINUE
         }
 
-        worldTimerStart("essence_bot_spawn") { TimeUnit.SECONDS.toTicks(Settings["bots.spawnSeconds", 60]) }
+        worldTimerStart("made_bot_spawn") { TimeUnit.SECONDS.toTicks(Settings["bots.spawnSeconds", 60]) }
 
-        worldTimerTick("essence_bot_spawn") {
-            if (manager.bots.count { it.archetype == ESSENCE_MINER } >= Settings["bots.essence.count", 0]) {
-                return@worldTimerTick Timer.CANCEL
-            }
-            spawnEssence()
+        // One at a time across every sort, until each has as many as its count says.
+        worldTimerTick("made_bot_spawn") {
+            val kind = made.all.firstOrNull { kind -> manager.bots.count { it.archetype == kind.id } < kind.count() }
+                ?: return@worldTimerTick Timer.CANCEL
+            spawnMade(kind)
             return@worldTimerTick Timer.CONTINUE
         }
 
@@ -212,7 +202,7 @@ class BotCommands(
         }
 
         adminCommand("bots", intArg("count", optional = true), desc = "Spawn (count) number of bots where you are standing", handler = ::spawn)
-        adminCommand("essence_bots", intArg("count", optional = true), desc = "Spawn (count, default 1) essence mining bots at Varrock east bank", handler = ::essenceBots)
+        adminCommand("made_bots", stringArg("kind", desc = "A sort from made_bots.toml", autofill = { made.ids }), intArg("count", optional = true), desc = "Spawn (count, default 1) bots of a made sort where that sort appears", handler = ::madeBots)
         adminCommand("clear_bots", intArg("count", optional = true), desc = "Clear all or some amount of bots", handler = ::clear)
         adminCommand("bot", stringArg("task", optional = true, autofill = manager.activityNames), desc = "Toggle yourself on/off as a bot player", handler = ::toggle)
         adminCommand("bot_info", stringArg("name", optional = true, desc = "Filter by bot name", autofill = accountDefinitions.displayNames.keys), desc = "Print bot info", handler = ::info)
@@ -370,8 +360,9 @@ class BotCommands(
         if (Settings["bots.count", 0] > 0) {
             World.timers.start("bot_spawn")
         }
-        if (Settings["bots.essence.count", 0] > 0) {
-            World.timers.start("essence_bot_spawn")
+        made = MadeBots().load(Settings["bots.made", "./data/bot/made_bots.toml"])
+        if (made.all.any { it.count() > 0 }) {
+            World.timers.start("made_bot_spawn")
         }
         if (!Settings["bots.numberedNames", false]) {
             names.clear()
@@ -489,30 +480,20 @@ class BotCommands(
         }
     }
 
-    /**
-     * A bot made for the essence mine: Mining 50 with a rune pickaxe wielded - and the Attack to
-     * wield it - Rune Mysteries done so that Aubury will teleport it, and the essence miner's sort
-     * so that it chooses nothing else. Experience as well as level, or the level would drain back
-     * like a boost. Wielded rather than carried: a slot more essence a trip, and the bank
-     * resolver leaves worn things alone.
-     */
-    fun spawnEssence() = spawn(ESSENCE_SPAWN) { player, bot ->
-        for ((skill, level) in listOf(Skill.Mining to ESSENCE_MINING, Skill.Attack to ESSENCE_ATTACK)) {
-            player.experience.set(skill, Level.experience(skill, level))
-            player.levels.set(skill, level)
-        }
-        player.equipment.transaction { set(EquipSlot.Weapon.index, Item("rune_pickaxe")) }
-        player["rune_mysteries"] = "completed"
-        bot.archetype = ESSENCE_MINER
-        bot.wanders = false
-    }
+    /** A bot of a made sort, where that sort appears, with what it appears with. */
+    fun spawnMade(kind: MadeBot) = spawn(kind.tile) { player, bot -> kind.prepare(player, bot) }
 
-    fun essenceBots(player: Player, args: List<String>) {
-        val count = args.getOrNull(0)?.toIntOrNull() ?: 1
-        repeat(count) {
-            spawnEssence()
+    fun madeBots(player: Player, args: List<String>) {
+        val kind = made[args.getOrNull(0) ?: ""]
+        if (kind == null) {
+            player.message("made_bots: no such sort; one of ${made.ids}.", ChatType.Console)
+            return
         }
-        player.message("Spawning $count essence mining bot${if (count == 1) "" else "s"} at Varrock east bank.", ChatType.Console)
+        val count = args.getOrNull(1)?.toIntOrNull() ?: 1
+        repeat(count) {
+            spawnMade(kind)
+        }
+        player.message("Spawning $count ${kind.id} bot${if (count == 1) "" else "s"} at ${kind.tile}.", ChatType.Console)
     }
 
     /**

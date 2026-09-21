@@ -64,24 +64,23 @@ defence for the rest); gear is put on when the trade closes. Combat setups list 
 `or_better = true` so a gifted upgrade is kept on. The bot sends the trade request itself in both
 directions, again every 15 ticks until answered.
 
-## Essence miners
+## Made bots
 
-A made sort, not a rolled one: `bots.essence.count` (and `::essence_bots [n]`) spawn bots at
-Varrock east bank with Mining 50 and Attack 40 (experience set, not just level), a rune pickaxe
-wielded (the activity's setup is an `equipment` entry, so all 28 slots carry essence) and
-`rune_mysteries = "completed"`, and `bot.archetype = "essence_miner"` before the manager sees them -
-`WeightedActivitySelector.added` keeps a preset sort. `archetypes.toml` gives it `weight = 0` so no
-ordinary bot rolls it. Its weights name *activities* rather than skills (`varrock_essence_mining`,
-`sell_resources_at_grand_exchange`, everything else 0): `ArchetypeWeights.weight(activity, skill)`
-lets an entry under an activity id outrank the skill entry. The activity
-(`data/area/realm/rune_essence_mine/rune_essence_mine.bots.toml`) produces `pure_essence` - this
-members world gives pure essence to anyone with Mining 30 - and the route
-(`data/bot/rune_essence_mine.nav-edges.toml`) runs bank → Aubury's `Teleport` (edge gated on the
-quest variable) → a ring of mine nodes → the exit portal → `aubury_return` → bank; banking is the
-ordinary full-inventory resolver. Not pinned, so it still follows, trades and takes the exchange trip;
-`bot.wanders = false` keeps the manager's fallback from sending it anywhere else when the mine trip
-is retired - it idles instead. `BotInteractObject` audits `bot_object retry`/`no_target` every tenth
-attempt (object, its tile, the bot's tile), which is where to look when a bot "stands there".
+Sorts made rather than rolled - essence miners, flax pickers - live in `data/bot/made_bots.toml`
+(`MadeBots`): where each appears, its skills (experience set too), worn kit, carried items and
+variables (quest state). `bots.made.<sort>.count` overrides a sort's `count`; `::made_bots <sort> [n]`
+spawns more. `MadeBot.prepare` sets `bot.archetype` before the manager sees the bot
+(`WeightedActivitySelector.added` keeps a preset sort) and `bot.wanders = false`, so the manager's
+fallback idles it rather than sending it anywhere. The sort is an archetype with `weight = 0`
+(never rolled) whose weights name *activities* rather than skills (`ArchetypeWeights.weight`):
+everything else 0. Essence: `varrock_essence_mining` (produces pure essence on this members world;
+route `data/bot/rune_essence_mine.nav-edges.toml` bank → Aubury's Teleport, gated on the quest
+variable → corridor nodes → an exit portal → `aubury_return`). Flax: `seers_flax_picking`
+(`data/area/kandarin/seers_village/seers_village.bots.toml`; route in
+`seers_village.nav-edges.toml`, bank area `seers_village_bank`; the runeless `teleport_camelot`
+shortcut brings a bot back from the exchange). Banking is the ordinary full-inventory resolver.
+`BotInteractObject` audits `bot_object retry`/`no_target` every tenth attempt (object, its tile,
+the bot's tile), which is where to look when a bot "stands there".
 
 ## Testing gotchas
 

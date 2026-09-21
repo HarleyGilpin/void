@@ -1,0 +1,19 @@
+# Picking flax south of Seers' Village.
+#
+# Nothing to it but hands: no level, no tool. A plant gives flax on every pick and goes for five
+# seconds one time in five, so the search reaches across the field. Banking is the usual full
+# inventory resolver, to the bank up the road (seers_village.nav-edges.toml).
+
+[seers_flax_picking]
+capacity = 10
+timeout = 600
+setup = [
+    { inventory = [{ id = "empty", min = 28 }] },
+    { area = { id = "seers_flax_plants" } },
+]
+actions = [
+    { object = { option = "Pick", id = "flax*", delay = 2, radius = 12, success = { inventory = { id = "empty", max = 0 } } } },
+]
+produces = [
+    { item = "flax" },
+]

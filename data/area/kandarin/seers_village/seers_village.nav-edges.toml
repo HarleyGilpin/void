@@ -1,0 +1,16 @@
+# Seers' Village: the bank, the flax field south of it, and the Camelot teleport spot to the east.
+#
+# Nodes were placed off the collision map. The bank hall is x 2722-2729 y 3490-3493 with its way
+# in on the south side; the street runs south from there and east of the church to the field,
+# which is fenced, and the pathfinder finds its gap. The Camelot teleport lands in the open east
+# of the village on the street that runs west to the bank.
+edges = [
+    { from = { x = 2725, y = 3491 }, to = { x = 2725, y = 3486 } }, # seers_bank_to_bank_door
+    { from = { x = 2725, y = 3486 }, to = { x = 2727, y = 3480 } }, # seers_bank_door_to_street
+    { from = { x = 2727, y = 3480 }, to = { x = 2727, y = 3471 } }, # seers_street_to_church_north
+    { from = { x = 2727, y = 3471 }, to = { x = 2729, y = 3462 } }, # seers_church_north_to_church_south
+    { from = { x = 2729, y = 3462 }, to = { x = 2733, y = 3455 } }, # seers_church_south_to_field_road
+    { from = { x = 2733, y = 3455 }, to = { x = 2744, y = 3444 } }, # seers_field_road_to_flax
+    { from = { x = 2727, y = 3480 }, to = { x = 2740, y = 3478 } }, # seers_street_to_east_road
+    { from = { x = 2740, y = 3478 }, to = { x = 2757, y = 3478 } }, # seers_east_road_to_camelot_teleport
+]

@@ -9,3 +9,16 @@ x = [2728, 2772]
 y = [3424, 3455]
 tags = ["penguin_area"]
 hint = "near the bees and flax."
+
+# The bank hall, for a bot's "nearest bank": x 2722-2729 y 3490-3493 inside, booths along the
+# north wall, the way in on the south side at 2725-2726.
+[seers_village_bank]
+x = [2721, 2730]
+y = [3489, 3494]
+tags = ["bank"]
+
+# The fenced field the flax grows in, tighter than flax_field, which takes in the bees.
+[seers_flax_plants]
+x = [2737, 2751]
+y = [3437, 3452]
+
