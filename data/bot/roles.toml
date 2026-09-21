@@ -24,7 +24,7 @@ tile = [2725, 3492, 0]
 # One row per tier of account, west (Edgeville, glory) and east (Varrock, tablets). Levels are the
 # flat lines a melee-trained farm account has; the bank is a session's food, the way out, and a
 # spare of the kit that matters. When the food is gone the trip cannot be set up and the bot idles.
-# Prayer 80 on every row: Protect from Magic with the shield is what keeps dragonfire off them.
+# Prayer 80 on every row: the protection prayers against a player, whatever they are using.
 # Rolled per bot: how long it takes to notice a player (ticks), whether it runs on sight, and
 # whether it keeps clicking a teleport under Tele Block or runs for the ditch.
 

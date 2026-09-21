@@ -49,6 +49,17 @@ class BotFlight : Script {
             }
         }
 
+        // What a player is hitting the bot with, for the few ticks after each swing: the role's
+        // pray reactives put up the protection that matches, and take it down when this runs out.
+        combatAttack("*") { attack ->
+            val target = attack.target
+            if (isBot || target !is Player || !target.isBot) {
+                return@combatAttack
+            }
+            target[PK_STYLE] = attack.type
+            target.start(PK_ATTACKED, PK_TICKS)
+        }
+
         exited("wilderness") {
             if (isBot && get(FLEEING, false)) {
                 clear(FLEEING)
@@ -60,5 +71,12 @@ class BotFlight : Script {
         const val FLEEING = "fleeing"
         const val FLEE_DELAY = "flee_delay"
         const val FLEE_REACTION = "flee_reaction"
+
+        /** The style of the last player attack on the bot: melee, range or magic. */
+        const val PK_STYLE = "pk_style"
+
+        /** Set for [PK_TICKS] after each player attack; protection prayers hold while it runs. */
+        const val PK_ATTACKED = "pk_attacked"
+        const val PK_TICKS = 8
     }
 }

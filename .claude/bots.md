@@ -94,7 +94,8 @@ shortcut brings a glory bot home from the exchange. Wilderness teleport limits
 `BotFlight` sets `fleeing` after the bot's rolled `flee_delay`; the templates' flee reactives
 (`all`/`wilderness_level`/`tele_blocked`/`pker_near` conditions) run for the level-20 band and
 break a tablet or rub the glory, or run for `ditch_south` when Tele Blocked and not a `tb_spam`
-roll. A role bot that dies is retired: it drops to its killer, stands where it respawns for
+roll. Attacked by a player, `BotFlight` records `pk_style` and an 8-tick `pk_attacked` clock, and the
+pray reactives put up the matching protection while it runs (never against the dragons). A role bot that dies is retired: it drops to its killer, stands where it respawns for
 `bots.roles.deathIdleMinutes`, logs out, and the role timer replaces it.
 
 ## Testing gotchas

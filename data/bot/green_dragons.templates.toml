@@ -3,8 +3,8 @@
 # the food is gone, bank, again. No prayer, no potions, no escape worth the name; that comes later,
 # and badly, on purpose.
 #
-# Every row prays Protect from Magic over the ditch, sips a prayer potion under thirty percent of
-# its points, and eats under sixty percent of its hitpoints.
+# Every row prays only against a player, the protection for what they are using, sips a prayer
+# potion under thirty percent of its points, and eats under sixty percent of its hitpoints.
 #
 # Two templates, differing in how a trip ends. A tablet bot walks to where the tablet works and
 # breaks one; a glory bot rubs the amulet where it stands, which works anywhere in the west field.
@@ -37,8 +37,11 @@ actions = [
 # failing where it stands, as the scripts did; one that did not runs for the ditch.
 reactive = [
     { eat = { heal_percent = "$eat" } },
-    # Protect from Magic with the shield is what keeps dragonfire off them; on only over the ditch.
-    { pray = { id = "protect_from_magic", if = { area = { id = "wilderness" } } } },
+    # Prayer only against a player, and the protection for what they are using (BotFlight keeps
+    # pk_style and the pk_attacked clock); down again a few ticks after their last swing.
+    { pray = { id = "protect_from_melee", if = { all = [{ clock = { id = "pk_attacked" } }, { variable = { id = "pk_style", equals = "melee", default = "" } }] } } },
+    { pray = { id = "protect_from_missiles", if = { all = [{ clock = { id = "pk_attacked" } }, { variable = { id = "pk_style", equals = "range", default = "" } }] } } },
+    { pray = { id = "protect_from_magic", if = { all = [{ clock = { id = "pk_attacked" } }, { variable = { id = "pk_style", equals = "magic", default = "" } }] } } },
     { drink_potion = { item = "prayer_potion_*", skill = "prayer", if = { skill_percent = { id = "prayer", max_percent = 30 } } } },
     { retreat = { safe_area = "$exit", regroup_hp_percent = 0, if = { all = [{ variable = { id = "fleeing", equals = true, default = false } }, { wilderness_level = { min = 21 } }, { tele_blocked = { equals = false } }] } } },
     { interface = { option = "Break", id = "inventory:inventory:varrock_teleport", if = { all = [{ variable = { id = "fleeing", equals = true, default = false } }, { area = { id = "wilderness" } }, { wilderness_level = { max = 20 } }, { tele_blocked = { equals = false } }] } } },
@@ -75,7 +78,9 @@ actions = [
 # thirty. Under Tele Block it fights on where it stands, or runs for the ditch.
 reactive = [
     { eat = { heal_percent = "$eat" } },
-    { pray = { id = "protect_from_magic", if = { area = { id = "wilderness" } } } },
+    { pray = { id = "protect_from_melee", if = { all = [{ clock = { id = "pk_attacked" } }, { variable = { id = "pk_style", equals = "melee", default = "" } }] } } },
+    { pray = { id = "protect_from_missiles", if = { all = [{ clock = { id = "pk_attacked" } }, { variable = { id = "pk_style", equals = "range", default = "" } }] } } },
+    { pray = { id = "protect_from_magic", if = { all = [{ clock = { id = "pk_attacked" } }, { variable = { id = "pk_style", equals = "magic", default = "" } }] } } },
     { drink_potion = { item = "prayer_potion_*", skill = "prayer", if = { skill_percent = { id = "prayer", max_percent = 30 } } } },
     { jewellery_teleport = { item = "amulet_of_glory_*", area = "edgeville_teleport", if = { all = [{ variable = { id = "fleeing", equals = true, default = false } }, { area = { id = "wilderness" } }, { wilderness_level = { max = 30 } }, { tele_blocked = { equals = false } }] } } },
     { retreat = { safe_area = "ditch_south", regroup_hp_percent = 0, if = { all = [{ variable = { id = "fleeing", equals = true, default = false } }, { tele_blocked = { equals = true } }, { variable = { id = "tb_spam", equals = false, default = false } }] } } },
