@@ -1,0 +1,66 @@
+# Farming green dragons in the low-level Wilderness, the way a 2011 script did it: bank, walk,
+# kill, take the bones and the hide and nothing else, teleport out when the inventory is full or
+# the food is gone, bank, again. No prayer, no potions, no escape worth the name; that comes later,
+# and badly, on purpose.
+#
+# Two templates, differing in how a trip ends. A tablet bot walks to where the tablet works and
+# breaks one; a glory bot rubs the amulet where it stands, which works anywhere in the west field.
+# The trip ends the activity; the next start finds the inventory full and the food gone, and the
+# ordinary resolvers bank, restock and walk back.
+#
+# Fields: attack_min/attack_max (the tier's band, so a bot only qualifies for its own rows),
+# weapon, legs, amulet (id lists), food, food_count, eat (percent), style (combat_styles component),
+# field (area), and for tablets exit (the area a tablet works from).
+
+[green_dragons_tablet]
+requires = [
+    { skill = { id = "attack", min = "$attack_min", max = "$attack_max" } },
+]
+setup = [
+    { equipment = { weapon = { id = "$weapon" }, shield = { id = "anti_dragon_shield" }, legs = { id = "$legs" }, amulet = { id = "$amulet" } } },
+    { inventory = [{ id = "varrock_teleport", min = 2 }, { id = "$food", min = "$food_count" }, { id = "empty", min = 18 }] },
+    { area = { id = "$field" } },
+]
+actions = [
+    { interface = { option = "Select", id = "combat_styles:$style" } },
+    { npc = { option = "Attack", id = "green_dragon*", radius = 12, delay = 3, loot = "dragon_bones,green_dragonhide", success = { any = [{ inventory = { id = "empty", max = 0 } }, { inventory = { id = "$food", max = 0 } }] } } },
+    { go_to = { area = "$exit" } },
+    { interface = { option = "Break", id = "inventory:inventory:varrock_teleport", success = { area = { id = "wilderness", present = false } } } },
+]
+reactive = [
+    { eat = { heal_percent = "$eat" } },
+]
+produces = [
+    { item = "dragon_bones" },
+    { item = "green_dragonhide" },
+    { skill = "attack" },
+    { skill = "strength" },
+    { skill = "defence" },
+    { skill = "constitution" },
+]
+
+[green_dragons_glory]
+requires = [
+    { skill = { id = "attack", min = "$attack_min", max = "$attack_max" } },
+]
+setup = [
+    { equipment = { weapon = { id = "$weapon" }, shield = { id = "anti_dragon_shield" }, legs = { id = "$legs" }, amulet = { id = "amulet_of_glory_*" } } },
+    { inventory = [{ id = "$food", min = "$food_count" }, { id = "empty", min = 18 }] },
+    { area = { id = "$field" } },
+]
+actions = [
+    { interface = { option = "Select", id = "combat_styles:$style" } },
+    { npc = { option = "Attack", id = "green_dragon*", radius = 12, delay = 3, loot = "dragon_bones,green_dragonhide", success = { any = [{ inventory = { id = "empty", max = 0 } }, { inventory = { id = "$food", max = 0 } }] } } },
+    { jewellery_teleport = { item = "amulet_of_glory_*", area = "edgeville_teleport", success = { area = { id = "wilderness", present = false } } } },
+]
+reactive = [
+    { eat = { heal_percent = "$eat" } },
+]
+produces = [
+    { item = "dragon_bones" },
+    { item = "green_dragonhide" },
+    { skill = "attack" },
+    { skill = "strength" },
+    { skill = "defence" },
+    { skill = "constitution" },
+]

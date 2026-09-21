@@ -92,6 +92,79 @@ sell_resources_at_grand_exchange = 100
 other_skills = 0
 stick_minutes = [60, 180]
 
+# The dragon farmers, one sort per tier row, each doing its own row and the exchange trip.
+[green_dragons_west_fresh_a]
+green_dragons_west_fresh_a = 100
+sell_resources_at_grand_exchange = 100
+other_skills = 0
+stick_minutes = [60, 180]
+
+[green_dragons_west_fresh_b]
+green_dragons_west_fresh_b = 100
+sell_resources_at_grand_exchange = 100
+other_skills = 0
+stick_minutes = [60, 180]
+
+[green_dragons_west_standard_a]
+green_dragons_west_standard_a = 100
+sell_resources_at_grand_exchange = 100
+other_skills = 0
+stick_minutes = [60, 180]
+
+[green_dragons_west_veteran_a]
+green_dragons_west_veteran_a = 100
+sell_resources_at_grand_exchange = 100
+other_skills = 0
+stick_minutes = [60, 180]
+
+[green_dragons_east_fresh_a]
+green_dragons_east_fresh_a = 100
+sell_resources_at_grand_exchange = 100
+other_skills = 0
+stick_minutes = [60, 180]
+
+[green_dragons_east_fresh_b]
+green_dragons_east_fresh_b = 100
+sell_resources_at_grand_exchange = 100
+other_skills = 0
+stick_minutes = [60, 180]
+
+[green_dragons_east_fresh_c]
+green_dragons_east_fresh_c = 100
+sell_resources_at_grand_exchange = 100
+other_skills = 0
+stick_minutes = [60, 180]
+
+[green_dragons_east_standard_a]
+green_dragons_east_standard_a = 100
+sell_resources_at_grand_exchange = 100
+other_skills = 0
+stick_minutes = [60, 180]
+
+[green_dragons_east_standard_b]
+green_dragons_east_standard_b = 100
+sell_resources_at_grand_exchange = 100
+other_skills = 0
+stick_minutes = [60, 180]
+
+[green_dragons_east_standard_c]
+green_dragons_east_standard_c = 100
+sell_resources_at_grand_exchange = 100
+other_skills = 0
+stick_minutes = [60, 180]
+
+[green_dragons_east_veteran_a]
+green_dragons_east_veteran_a = 100
+sell_resources_at_grand_exchange = 100
+other_skills = 0
+stick_minutes = [60, 180]
+
+[green_dragons_east_veteran_b]
+green_dragons_east_veteran_b = 100
+sell_resources_at_grand_exchange = 100
+other_skills = 0
+stick_minutes = [60, 180]
+
 # Multipliers applied on top of the skill weight, as percentages of 100.
 [factors]
 # Staying in the part of the world it is already in.

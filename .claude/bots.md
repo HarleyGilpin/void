@@ -82,6 +82,16 @@ shortcut brings a bot back from the exchange). Banking is the ordinary full-inve
 `BotInteractObject` audits `bot_object retry`/`no_target` every tenth attempt (object, its tile,
 the bot's tile), which is where to look when a bot "stands there".
 
+Green dragon farmers: twelve roles (`green_dragons_<west|east>_<tier>_<row>`) with the flat levels
+and cheap kit of a 2011 farm account and a `bank` of food, tablets or glories and spares; one
+activity per row (`data/area/wilderness/green_dragons.bots.toml`, templates in
+`data/bot/green_dragons.templates.toml`, `attack` bands so a row only qualifies for its own),
+`npc … loot = "dragon_bones,green_dragonhide"` so the rest of the drop stays on the ground. West
+rows bank at Edgeville and rub a glory to leave; east rows walk south to the level-20 band and
+break a Varrock tablet. Routes in `data/bot/wilderness.nav-edges.toml`; the `teleport_edgeville_glory`
+shortcut brings a glory bot home from the exchange. Wilderness teleport limits
+(`wilderness.teleportLimit`, `.jewellery`) apply to bots and players alike.
+
 ## Testing gotchas
 
 - `GameLoop.tick` is global and WorldTest only ever advances it: restore it in `@AfterEach`.

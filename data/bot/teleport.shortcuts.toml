@@ -80,6 +80,20 @@ produces = [
     { area = "camelot_teleport" },
 ]
 
+# A rubbed glory, for a bot wearing one: how a west-field dragon farmer gets back from the
+# exchange to Edgeville. Charges are real; the bank holds spares.
+[teleport_edgeville_glory]
+weight = 125
+requires = [
+    { equipment = { amulet = { id = "amulet_of_glory_*" } } },
+]
+actions = [
+    { jewellery_teleport = { item = "amulet_of_glory_*", area = "edgeville_teleport" } },
+]
+produces = [
+    { area = "edgeville_teleport" },
+]
+
 [teleport_lumbridge]
 weight = 200
 requires = [

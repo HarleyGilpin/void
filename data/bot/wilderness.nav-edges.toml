@@ -6,7 +6,8 @@
 # from the tile south of one lands three tiles north, and from the north lands one south, so
 # each crossing is two one-way action edges. Edges with no actions are two-way.
 edges = [
-    # Edgeville bank, north to the ditch.
+    # Edgeville bank, north to the ditch; the glory landing spot west of the bank joins the door.
+    { from = { x = 3087, y = 3496 }, to = { x = 3090, y = 3500 } }, # edgeville_glory_landing_to_north_door
     { from = { x = 3094, y = 3492 }, to = { x = 3090, y = 3500 } }, # edgeville_bank_to_north_door
     { from = { x = 3090, y = 3500 }, to = { x = 3090, y = 3512 } }, # edgeville_north_door_to_ditch_road
     { from = { x = 3090, y = 3512 }, to = { x = 3093, y = 3520 } }, # edgeville_ditch_road_to_ditch

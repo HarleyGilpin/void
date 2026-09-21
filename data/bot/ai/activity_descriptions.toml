@@ -470,3 +470,63 @@ chain = "bury_bones_in_bank"
 text = "take everything gathered to the Grand Exchange in Varrock and sell it"
 area = "varrock"
 skill = ""
+
+[green_dragons_west_fresh_a]
+text = "kill green dragons in the Wilderness west of Edgeville, past the ditch, banking the bones and hides at Edgeville"
+area = "wilderness"
+skill = "attack"
+
+[green_dragons_west_fresh_b]
+text = "kill green dragons in the Wilderness west of Edgeville, past the ditch, banking the bones and hides at Edgeville"
+area = "wilderness"
+skill = "attack"
+
+[green_dragons_west_standard_a]
+text = "kill green dragons in the Wilderness west of Edgeville, past the ditch, banking the bones and hides at Edgeville"
+area = "wilderness"
+skill = "attack"
+
+[green_dragons_west_veteran_a]
+text = "kill green dragons in the Wilderness west of Edgeville, past the ditch, banking the bones and hides at Edgeville"
+area = "wilderness"
+skill = "attack"
+
+[green_dragons_east_fresh_a]
+text = "kill green dragons in the Wilderness north of Varrock, past the ditch, banking the bones and hides at Varrock"
+area = "wilderness"
+skill = "attack"
+
+[green_dragons_east_fresh_b]
+text = "kill green dragons in the Wilderness north of Varrock, past the ditch, banking the bones and hides at Varrock"
+area = "wilderness"
+skill = "attack"
+
+[green_dragons_east_fresh_c]
+text = "kill green dragons in the Wilderness north of Varrock, past the ditch, banking the bones and hides at Varrock"
+area = "wilderness"
+skill = "attack"
+
+[green_dragons_east_standard_a]
+text = "kill green dragons in the Wilderness north of Varrock, past the ditch, banking the bones and hides at Varrock"
+area = "wilderness"
+skill = "attack"
+
+[green_dragons_east_standard_b]
+text = "kill green dragons in the Wilderness north of Varrock, past the ditch, banking the bones and hides at Varrock"
+area = "wilderness"
+skill = "attack"
+
+[green_dragons_east_standard_c]
+text = "kill green dragons in the Wilderness north of Varrock, past the ditch, banking the bones and hides at Varrock"
+area = "wilderness"
+skill = "attack"
+
+[green_dragons_east_veteran_a]
+text = "kill green dragons in the Wilderness north of Varrock, past the ditch, banking the bones and hides at Varrock"
+area = "wilderness"
+skill = "attack"
+
+[green_dragons_east_veteran_b]
+text = "kill green dragons in the Wilderness north of Varrock, past the ditch, banking the bones and hides at Varrock"
+area = "wilderness"
+skill = "attack"

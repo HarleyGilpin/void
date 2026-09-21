@@ -8,6 +8,7 @@ import content.bot.behaviour.Reason
 import content.bot.behaviour.condition.Condition
 import content.skill.magic.jewellery.jewelleryTeleport
 import world.gregs.voidps.engine.data.definition.Areas
+import world.gregs.voidps.engine.event.wildcardEquals
 import world.gregs.voidps.engine.inv.equipment
 
 /**
@@ -36,7 +37,9 @@ data class BotJewelleryTeleport(
         if (player.queue.contains("teleport")) {
             return BehaviourState.Running
         }
-        val slot = player.equipment.indexOf(item)
+        // By wildcard as well as id: a glory is amulet_of_glory_4 until it is rubbed, and then it
+        // is not, and a bot that wears one down over a session has to keep finding it.
+        val slot = player.equipment.items.indexOfFirst { !it.isEmpty() && wildcardEquals(item, it.id) }
         if (slot < 0) {
             return BehaviourState.Failed(Reason.Invalid("$item not equipped for jewellery teleport."))
         }

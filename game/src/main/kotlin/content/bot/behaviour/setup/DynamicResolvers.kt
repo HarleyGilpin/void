@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
 object DynamicResolvers {
 
     /** How long a walk across the world may take before it is given up on. */
-    val WALK_TICKS: Int = TimeUnit.MINUTES.toTicks(5)
+    val WALK_TICKS: Int = TimeUnit.MINUTES.toTicks(10)
 
     fun ids() = setOf("withdraw_from_bank", "equip_from_bank", "go_to_area", "buy_from_shop")
 

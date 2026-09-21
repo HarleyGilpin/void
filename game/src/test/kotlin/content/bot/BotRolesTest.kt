@@ -1,5 +1,6 @@
 package content.bot
 
+import content.entity.player.bank.bank
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -101,6 +102,17 @@ class BotRolesTest {
     }
 
     @Test
+    fun `A role's bank is stocked at spawn`() {
+        player.inventories.inventory(InventoryDefinition(stringId = "bank", length = 100))
+        val kind = table("[farmer]\ncount = 1\ntile = [3093, 3490]\nbank = { coins = 500, rune_pickaxe = 1 }")["farmer"]!!
+
+        kind.prepare(player, Bot(player))
+
+        assertEquals(500, player.bank.count("coins"))
+        assertEquals(1, player.bank.count("rune_pickaxe"))
+    }
+
+    @Test
     fun `The count can be overridden by a setting`() {
         Settings.load(mapOf("bots.roles.essence_miner.count" to "2"))
         val kind = table(essence)["essence_miner"]!!
@@ -118,6 +130,17 @@ class BotRolesTest {
         assertEquals(Tile(2725, 3492, 0), kind.tile)
         assertTrue(player.equipped(EquipSlot.Weapon).isEmpty())
         assertEquals("flax_picker", bot.archetype)
+    }
+
+    @Test
+    fun `The shipped table loads, and every role has somewhere to be and something to do`() {
+        val roles = BotRoles().load("../data/bot/roles.toml")
+
+        assertTrue(roles.ids.containsAll(setOf("essence_miner", "flax_picker", "green_dragons_west_fresh_a", "green_dragons_east_veteran_b")), roles.ids.toString())
+        for (role in roles.all) {
+            assertTrue(role.count > 0, "${role.id} has no count")
+            assertTrue(role.tile.x > 0 && role.tile.y > 0, "${role.id} has no tile")
+        }
     }
 
     @Test

@@ -1,6 +1,7 @@
 package content.bot
 
 import com.github.michaelbull.logging.InlineLogger
+import content.entity.player.bank.bank
 import world.gregs.config.Config
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.entity.character.player.Player
@@ -31,6 +32,8 @@ data class BotRole(
     val skills: Map<Skill, Int> = emptyMap(),
     val equipment: Map<EquipSlot, String> = emptyMap(),
     val inventory: Map<String, Int> = emptyMap(),
+    /** What the bank holds at spawn: the supplies a session is made of, and spares of the kit. */
+    val bank: Map<String, Int> = emptyMap(),
     val variables: Map<String, Any> = emptyMap(),
 ) {
     fun count(): Int = Settings["bots.roles.$id.count", count]
@@ -54,6 +57,9 @@ data class BotRole(
         }
         for ((item, amount) in inventory) {
             player.inventory.add(item, amount)
+        }
+        for ((item, amount) in bank) {
+            player.bank.add(item, amount)
         }
         for ((key, value) in variables) {
             player[key] = value
@@ -89,6 +95,7 @@ class BotRoles {
                     val skills = LinkedHashMap<Skill, Int>()
                     val equipment = LinkedHashMap<EquipSlot, String>()
                     val inventory = LinkedHashMap<String, Int>()
+                    val bank = LinkedHashMap<String, Int>()
                     val variables = LinkedHashMap<String, Any>()
                     while (nextPair()) {
                         when (val key = key()) {
@@ -113,6 +120,9 @@ class BotRoles {
                             "inventory" -> for ((item, amount) in map()) {
                                 inventory[item] = amount as Int
                             }
+                            "bank" -> for ((item, amount) in map()) {
+                                bank[item] = amount as Int
+                            }
                             "variables" -> variables.putAll(map())
                             else -> throw IllegalArgumentException("Unexpected key: '$key' ${exception()}")
                         }
@@ -120,7 +130,7 @@ class BotRoles {
                     if (archetypes.isNotEmpty() && id !in archetypes) {
                         logger.warn { "Role '$id' is not an archetype in archetypes.toml; it will choose like any other bot." }
                     }
-                    kinds[id] = BotRole(id, count, requireNotNull(tile) { "Role '$id' has no tile." }, skills, equipment, inventory, variables)
+                    kinds[id] = BotRole(id, count, requireNotNull(tile) { "Role '$id' has no tile." }, skills, equipment, inventory, bank, variables)
                 }
             }
             kinds.size

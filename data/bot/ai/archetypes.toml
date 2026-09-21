@@ -49,3 +49,62 @@ text = "picks flax south of Seers' Village all day and sells it at the Grand Exc
 weight = 0
 sells = ["flax"]
 
+[green_dragons_west_fresh_a]
+text = "farms green dragons in the west Wilderness field on a fresh account and sells the bones and hides"
+weight = 0
+sells = ["dragon_bones", "green_dragonhide"]
+
+[green_dragons_west_fresh_b]
+text = "farms green dragons in the west Wilderness field on a fresh account and sells the bones and hides"
+weight = 0
+sells = ["dragon_bones", "green_dragonhide"]
+
+[green_dragons_west_standard_a]
+text = "farms green dragons in the west Wilderness field on a standard account and sells the bones and hides"
+weight = 0
+sells = ["dragon_bones", "green_dragonhide"]
+
+[green_dragons_west_veteran_a]
+text = "farms green dragons in the west Wilderness field on a veteran account and sells the bones and hides"
+weight = 0
+sells = ["dragon_bones", "green_dragonhide"]
+
+[green_dragons_east_fresh_a]
+text = "farms green dragons in the east Wilderness field on a fresh account and sells the bones and hides"
+weight = 0
+sells = ["dragon_bones", "green_dragonhide"]
+
+[green_dragons_east_fresh_b]
+text = "farms green dragons in the east Wilderness field on a fresh account and sells the bones and hides"
+weight = 0
+sells = ["dragon_bones", "green_dragonhide"]
+
+[green_dragons_east_fresh_c]
+text = "farms green dragons in the east Wilderness field on a fresh account and sells the bones and hides"
+weight = 0
+sells = ["dragon_bones", "green_dragonhide"]
+
+[green_dragons_east_standard_a]
+text = "farms green dragons in the east Wilderness field on a standard account and sells the bones and hides"
+weight = 0
+sells = ["dragon_bones", "green_dragonhide"]
+
+[green_dragons_east_standard_b]
+text = "farms green dragons in the east Wilderness field on a standard account and sells the bones and hides"
+weight = 0
+sells = ["dragon_bones", "green_dragonhide"]
+
+[green_dragons_east_standard_c]
+text = "farms green dragons in the east Wilderness field on a standard account and sells the bones and hides"
+weight = 0
+sells = ["dragon_bones", "green_dragonhide"]
+
+[green_dragons_east_veteran_a]
+text = "farms green dragons in the east Wilderness field on a veteran account and sells the bones and hides"
+weight = 0
+sells = ["dragon_bones", "green_dragonhide"]
+
+[green_dragons_east_veteran_b]
+text = "farms green dragons in the east Wilderness field on a veteran account and sells the bones and hides"
+weight = 0
+sells = ["dragon_bones", "green_dragonhide"]
