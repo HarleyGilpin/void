@@ -95,10 +95,7 @@ shortcut brings a glory bot home from the exchange. Wilderness teleport limits
 (`all`/`wilderness_level`/`tele_blocked`/`pker_near` conditions) run for the level-20 band and
 break a tablet or rub the glory, or run for `ditch_south` when Tele Blocked and not a `tb_spam`
 roll. A role bot that dies is retired: it drops to its killer, stands where it respawns for
-`bots.roles.deathIdleMinutes`, logs out, and the role timer replaces it. Farm roles carry
-`names = "farm"` (`BotNames`: consonant mashes, word+digits, keyboard walks) and the fresh rows
-`appearance = "default"`. `::role_nuke <role|prefix|all> [minutes]` despawns a role's bots and
-holds their count at zero for the period.
+`bots.roles.deathIdleMinutes`, logs out, and the role timer replaces it.
 
 ## Testing gotchas
 

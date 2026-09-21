@@ -124,15 +124,6 @@ class BotRolesTest {
     }
 
     @Test
-    fun `A role can ask for a farm's name and its made look`() {
-        val kind = table("[farmer]\ncount = 1\ntile = [3093, 3490]\nnames = \"farm\"\nappearance = \"default\"")["farmer"]!!
-
-        assertEquals("farm", kind.names)
-        assertEquals("default", kind.appearance)
-        assertEquals("table", table("[miner]\ncount = 1\ntile = [1, 1]")["miner"]!!.names)
-    }
-
-    @Test
     fun `The count can be overridden by a setting`() {
         Settings.load(mapOf("bots.roles.essence_miner.count" to "2"))
         val kind = table(essence)["essence_miner"]!!

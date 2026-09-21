@@ -41,10 +41,6 @@ data class BotRole(
      * whole number drawn between them, a bare number is the percent chance of `true`.
      */
     val rolls: Map<String, Any> = emptyMap(),
-    /** Where the name comes from: `table`, the name file, or `farm`, generated to look like one. */
-    val names: String = "table",
-    /** `random`, the usual roll of looks, or `default`, the character-creation look untouched. */
-    val appearance: String = "random",
 ) {
     fun count(): Int = Settings["bots.roles.$id.count", count]
 
@@ -115,8 +111,6 @@ class BotRoles {
                     val bank = LinkedHashMap<String, Int>()
                     val variables = LinkedHashMap<String, Any>()
                     val rolls = LinkedHashMap<String, Any>()
-                    var names = "table"
-                    var appearance = "random"
                     while (nextPair()) {
                         when (val key = key()) {
                             "count" -> count = int()
@@ -144,8 +138,6 @@ class BotRoles {
                                 bank[item] = amount as Int
                             }
                             "variables" -> variables.putAll(map())
-                            "names" -> names = string().also { require(it == "table" || it == "farm") { "'$id' names wants table or farm." } }
-                            "appearance" -> appearance = string().also { require(it == "random" || it == "default") { "'$id' appearance wants random or default." } }
                             "roll" -> for ((key, value) in map()) {
                                 require(value is Int || (value is List<*> && value.size == 2 && value.all { it is Int })) { "'$id' roll '$key' wants a percent or a [min, max]." }
                                 rolls[key] = value
@@ -156,7 +148,7 @@ class BotRoles {
                     if (archetypes.isNotEmpty() && id !in archetypes) {
                         logger.warn { "Role '$id' is not an archetype in archetypes.toml; it will choose like any other bot." }
                     }
-                    kinds[id] = BotRole(id, count, requireNotNull(tile) { "Role '$id' has no tile." }, skills, equipment, inventory, bank, variables, rolls, names, appearance)
+                    kinds[id] = BotRole(id, count, requireNotNull(tile) { "Role '$id' has no tile." }, skills, equipment, inventory, bank, variables, rolls)
                 }
             }
             kinds.size

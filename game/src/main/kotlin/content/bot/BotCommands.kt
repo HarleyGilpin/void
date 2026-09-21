@@ -19,7 +19,6 @@ import content.entity.player.combat.special.specialAttack
 import content.entity.player.combat.special.specialAttackEnergy
 import kotlinx.coroutines.*
 import world.gregs.voidps.engine.Contexts
-import world.gregs.voidps.engine.GameLoop
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.PlayerAccountLoader
 import world.gregs.voidps.engine.client.command.adminCommand
@@ -81,9 +80,6 @@ class BotCommands(
 
     /** The roles - sorts of bot made for one job - from roles.toml. */
     private var roles = BotRoles()
-
-    /** Names in use, so a generated one is never a player's. */
-    private val accountNames = accountDefinitions.displayNames
     private val combatBotTiers = mutableMapOf<String, CombatTier>()
 
     var counter = 0
@@ -110,7 +106,7 @@ class BotCommands(
         // One at a time across every role, until each has as many as its count says - and kept
         // running, so a role bot that dies and is retired is replaced on the same interval.
         worldTimerTick("role_bot_spawn") {
-            val kind = roles.all.firstOrNull { kind -> (nuked[kind.id] ?: 0) <= GameLoop.tick && manager.bots.count { it.archetype == kind.id } < kind.count() }
+            val kind = roles.all.firstOrNull { kind -> manager.bots.count { it.archetype == kind.id } < kind.count() }
             if (kind != null) {
                 spawnRole(kind)
             }
@@ -234,7 +230,6 @@ class BotCommands(
 
         adminCommand("bots", intArg("count", optional = true), desc = "Spawn (count) number of bots where you are standing", handler = ::spawn)
         adminCommand("role_bots", stringArg("kind", desc = "A role from roles.toml", autofill = { roles.ids }), intArg("count", optional = true), desc = "Spawn (count, default 1) bots of a role where that role appears", handler = ::roleBots)
-        adminCommand("role_nuke", stringArg("role", desc = "A role, a prefix such as green_dragons, or all", autofill = { roles.ids + "all" }), intArg("minutes", optional = true), desc = "Despawn every bot of the role(s) and keep them away for (minutes, default 60)", handler = ::roleNuke)
         adminCommand("clear_bots", intArg("count", optional = true), desc = "Clear all or some amount of bots", handler = ::clear)
         adminCommand("bot", stringArg("task", optional = true, autofill = manager.activityNames), desc = "Toggle yourself on/off as a bot player", handler = ::toggle)
         adminCommand("bot_info", stringArg("name", optional = true, desc = "Filter by bot name", autofill = accountDefinitions.displayNames.keys), desc = "Print bot info", handler = ::info)
@@ -512,47 +507,8 @@ class BotCommands(
         }
     }
 
-    /** A bot of a role, where that role appears, with what it appears with - and, for a farm, a farm's name and look. */
-    fun spawnRole(kind: BotRole) = spawn(
-        kind.tile,
-        name = if (kind.names == "farm") BotNames.farm { name -> accountNames.containsKey(name) || Players.find(name) != null } else null,
-        appearance = kind.appearance != "default",
-    ) { player, bot -> kind.prepare(player, bot) }
-
-    /** Roles put out of action by ::role_nuke, and the tick each comes back. */
-    private val nuked = mutableMapOf<String, Int>()
-
-    /**
-     * Every bot of the roles named - one, or a prefix, or all - goes, and none come back for a
-     * while. An event for the players: the farm got banned.
-     */
-    fun roleNuke(player: Player, args: List<String>) {
-        val which = args.getOrNull(0) ?: "all"
-        val minutes = args.getOrNull(1)?.toIntOrNull() ?: 60
-        val targets = roles.all.filter { which == "all" || it.id == which || it.id.startsWith(which) }
-        if (targets.isEmpty()) {
-            player.message("role_nuke: no role called or starting with '$which'; one of ${roles.ids}.", ChatType.Console)
-            return
-        }
-        val until = GameLoop.tick + TimeUnit.MINUTES.toTicks(minutes)
-        for (role in targets) {
-            nuked[role.id] = until
-        }
-        val ids = targets.map { it.id }.toSet()
-        var gone = 0
-        for (bot in manager.bots.toList()) {
-            if (bot.archetype !in ids) {
-                continue
-            }
-            manager.remove(bot)
-            Script.launch {
-                accounts.logout(bot.player, true)
-            }
-            gone++
-        }
-        AuditLog.event(player, "role_nuke", which, minutes, gone)
-        player.message("Nuked $gone bots of ${ids.size} role${if (ids.size == 1) "" else "s"} for $minutes minutes.", ChatType.Console)
-    }
+    /** A bot of a role, where that role appears, with what it appears with. */
+    fun spawnRole(kind: BotRole) = spawn(kind.tile) { player, bot -> kind.prepare(player, bot) }
 
     fun roleBots(player: Player, args: List<String>) {
         val role = roles[args.getOrNull(0) ?: ""]
@@ -571,10 +527,10 @@ class BotCommands(
      * @param tile where to put them, or null to scatter them around the usual city spots.
      * @param prepare what to give the bot before it is handed to the manager: levels, kit, a sort.
      */
-    fun spawn(tile: Tile? = null, name: String? = null, appearance: Boolean = true, prepare: (Player, Bot) -> Unit = { _, _ -> }) {
+    fun spawn(tile: Tile? = null, prepare: (Player, Bot) -> Unit = { _, _ -> }) {
         GlobalScope.launch(Contexts.Game) {
             counter++
-            val name = name ?: if (Settings["bots.numberedNames", false]) {
+            val name = if (Settings["bots.numberedNames", false]) {
                 "Bot $counter"
             } else {
                 val prefix = Settings["bots.namePrefix", ""].trim('"')
@@ -592,9 +548,7 @@ class BotCommands(
             val player = Player(tile = tile ?: Areas[areas.random()].random(), accountName = name)
             val bot = player.initBot()
             loader.connect(player, DummyClient(), viewport = Settings["development.bots.live", false])
-            if (appearance) {
-                setAppearance(player)
-            }
+            setAppearance(player)
             player.inventory.add("coins", 10000)
             prepare(player, bot)
             player.viewport?.loaded = true
