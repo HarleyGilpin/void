@@ -9,12 +9,14 @@ import content.bot.behaviour.Reason
 import content.bot.behaviour.condition.BotHasClock
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import world.gregs.voidps.cache.config.data.InventoryDefinition
 import world.gregs.voidps.cache.definition.data.ItemDefinition
 import world.gregs.voidps.cache.definition.data.NPCDefinition
+import world.gregs.voidps.engine.client.variable.hasClock
 import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.data.definition.ItemDefinitions
 import world.gregs.voidps.engine.data.definition.NPCDefinitions
@@ -29,6 +31,7 @@ import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.restrict.ValidItemRestriction
 import world.gregs.voidps.engine.inv.stack.ItemDependentStack
+import world.gregs.voidps.network.client.Instruction
 import world.gregs.voidps.network.client.instruction.InteractFloorItem
 import world.gregs.voidps.network.client.instruction.InteractNPC
 
@@ -142,6 +145,59 @@ class BotFightNpcTest {
 
         // The bones, worth nothing and listed; not the dagger, worth a lot and not.
         assertEquals(listOf(1), taken)
+    }
+
+    @Test
+    fun `A drop further off is taken before a dragon nearer`() {
+        ItemDefinitions.set(
+            arrayOf(ItemDefinition(id = 0, stringId = "dragon_bones", cost = 1, floorOptions = arrayOf("Take"))),
+            mapOf("dragon_bones" to 0),
+        )
+        NPCDefinitions.set(arrayOf(NPCDefinition(options = arrayOf("Attack"))), mapOf("green_dragon" to 0))
+        NPCs.add("green_dragon", player.tile)
+        NPCs.run()
+        FloorItems.add(player.tile.addX(5), "dragon_bones", 1, owner = player.accountName)
+        FloorItems.run()
+        val sent = mutableListOf<Instruction>()
+        val world = FakeWorld(
+            execute = { _, instruction ->
+                sent.add(instruction)
+                true
+            },
+        )
+
+        BotFightNpc(id = "green_dragon", loot = setOf("dragon_bones")).update(bot, world, BehaviourFrame(FakeBehaviour()))
+
+        assertTrue(sent.single() is InteractFloorItem, sent.toString())
+    }
+
+    @Test
+    fun `Fresh from a fight, the search waits for the drops before the next one`() {
+        NPCDefinitions.set(arrayOf(NPCDefinition(options = arrayOf("Attack"))), mapOf("green_dragon" to 0))
+        NPCs.add("green_dragon", player.tile)
+        NPCs.run()
+        player.start(BotFightNpc.AFTER_FIGHT, BotFightNpc.AFTER_FIGHT_TICKS)
+        var attacked = false
+        val world = FakeWorld(
+            execute = { _, instruction ->
+                attacked = instruction is InteractNPC
+                true
+            },
+        )
+
+        val state = BotFightNpc(id = "green_dragon", success = BotHasClock("false")).update(bot, world, BehaviourFrame(FakeBehaviour()))
+
+        assertFalse(attacked)
+        assertEquals(BehaviourState.Running, state)
+    }
+
+    @Test
+    fun `A fight keeps the wait after it fresh`() {
+        bot.mode = mockk<PlayerOnNPCInteract>(relaxed = true)
+
+        BotFightNpc(id = "green_dragon").update(bot, FakeWorld(), BehaviourFrame(FakeBehaviour()))
+
+        assertTrue(player.hasClock(BotFightNpc.AFTER_FIGHT))
     }
 
     @Test

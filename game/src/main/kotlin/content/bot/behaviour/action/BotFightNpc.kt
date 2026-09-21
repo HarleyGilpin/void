@@ -9,6 +9,7 @@ import content.bot.behaviour.condition.Condition
 import content.entity.combat.attacker
 import content.entity.combat.dead
 import content.entity.combat.underAttack
+import world.gregs.voidps.engine.client.variable.hasClock
 import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.entity.character.mode.EmptyMode
 import world.gregs.voidps.engine.entity.character.mode.interact.PlayerOnFloorItemInteract
@@ -38,12 +39,22 @@ data class BotFightNpc(
 ) : BotAction {
     override fun update(bot: Bot, world: BotWorld, frame: BehaviourFrame) = when {
         success?.check(bot.player) == true -> BehaviourState.Success
-        bot.mode is PlayerOnNPCInteract -> if (success == null) BehaviourState.Success else BehaviourState.Running
+        bot.mode is PlayerOnNPCInteract -> {
+            // The kill ends the fight a few ticks before the drops land, once the death animation
+            // has played; remembered, so the search that follows waits for them.
+            bot.player.start(AFTER_FIGHT, AFTER_FIGHT_TICKS)
+            if (success == null) BehaviourState.Success else BehaviourState.Running
+        }
         bot.mode is PlayerOnFloorItemInteract -> BehaviourState.Running
         bot.mode is EmptyMode -> search(bot, world)
         else -> null
     }
 
+    /**
+     * Drops first, anywhere within the radius, then something to fight. Searched a tile at a time
+     * for both, the next dragon was nearer than the last one's bones more often than not, and
+     * the bones were left where they fell for the two minutes they lasted.
+     */
     private fun search(bot: Bot, world: BotWorld): BehaviourState {
         val player = bot.player
         for (tile in Spiral.spiral(player.tile, radius)) {
@@ -61,6 +72,11 @@ data class BotFightNpc(
                 }
                 return BehaviourState.Running
             }
+        }
+        if (player.hasClock(AFTER_FIGHT)) {
+            return BehaviourState.Running
+        }
+        for (tile in Spiral.spiral(player.tile, radius)) {
             for (npc in NPCs.at(tile)) {
                 if (!wildcardEquals(id, npc.id)) {
                     continue
@@ -97,5 +113,13 @@ data class BotFightNpc(
             return BehaviourState.Wait(delay, BehaviourState.Running)
         }
         return BehaviourState.Running
+    }
+
+    companion object {
+        /** Kept running while the bot is in a fight; a search this soon after one waits for the drops. */
+        const val AFTER_FIGHT = "bot_after_fight"
+
+        /** The death animation and the tick before it, with room to spare. */
+        const val AFTER_FIGHT_TICKS = 10
     }
 }
