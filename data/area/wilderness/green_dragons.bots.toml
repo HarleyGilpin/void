@@ -6,81 +6,81 @@ template = "green_dragons_glory"
 fallback = false
 capacity = 4
 timeout = 2000
-fields = { attack_min = 40, attack_max = 59, weapon = "rune_scimitar", legs = "adamant_platelegs", food = "lobster", food_count = 6, eat = 45, style = "style2", field = "green_dragons_west" }
+fields = { attack_min = 40, attack_max = 59, weapon = "rune_scimitar", legs = "adamant_platelegs", food = "lobster", food_count = 6, eat = 60, style = "style2", field = "green_dragons_west" }
 
 [green_dragons_west_fresh_b]
 template = "green_dragons_glory"
 fallback = false
 capacity = 3
 timeout = 2000
-fields = { attack_min = 40, attack_max = 59, weapon = "rune_scimitar", legs = "adamant_platelegs", food = "lobster", food_count = 6, eat = 50, style = "style1", field = "green_dragons_west" }
+fields = { attack_min = 40, attack_max = 59, weapon = "rune_scimitar", legs = "adamant_platelegs", food = "lobster", food_count = 6, eat = 60, style = "style1", field = "green_dragons_west" }
 
 [green_dragons_west_standard_a]
 template = "green_dragons_glory"
 fallback = false
 capacity = 3
 timeout = 2000
-fields = { attack_min = 60, attack_max = 69, weapon = "dragon_scimitar", legs = "rune_platelegs", food = "lobster", food_count = 7, eat = 45, style = "style2", field = "green_dragons_west" }
+fields = { attack_min = 60, attack_max = 69, weapon = "dragon_scimitar", legs = "rune_platelegs", food = "lobster", food_count = 7, eat = 60, style = "style2", field = "green_dragons_west" }
 
 [green_dragons_west_veteran_a]
 template = "green_dragons_glory"
 fallback = false
 capacity = 3
 timeout = 2000
-fields = { attack_min = 70, attack_max = 99, weapon = "dragon_scimitar", legs = "rune_platelegs", food = "swordfish", food_count = 8, eat = 40, style = "style2", field = "green_dragons_west" }
+fields = { attack_min = 70, attack_max = 99, weapon = "dragon_scimitar", legs = "rune_platelegs", food = "swordfish", food_count = 8, eat = 60, style = "style2", field = "green_dragons_west" }
 
 [green_dragons_east_fresh_a]
 template = "green_dragons_tablet"
 fallback = false
 capacity = 6
 timeout = 2000
-fields = { attack_min = 40, attack_max = 59, weapon = "rune_scimitar", legs = "adamant_platelegs", food = "trout", food_count = 6, eat = 45, style = "style2", field = "green_dragons_east", amulet = "amulet_of_strength", exit = "green_dragons_east_exit" }
+fields = { attack_min = 40, attack_max = 59, weapon = "rune_scimitar", legs = "adamant_platelegs", food = "trout", food_count = 6, eat = 60, style = "style2", field = "green_dragons_east", amulet = "amulet_of_strength", exit = "green_dragons_east_exit" }
 
 [green_dragons_east_fresh_b]
 template = "green_dragons_tablet"
 fallback = false
 capacity = 5
 timeout = 2000
-fields = { attack_min = 40, attack_max = 59, weapon = "rune_scimitar", legs = "adamant_platelegs", food = "trout", food_count = 6, eat = 50, style = "style1", field = "green_dragons_east", amulet = "amulet_of_power", exit = "green_dragons_east_exit" }
+fields = { attack_min = 40, attack_max = 59, weapon = "rune_scimitar", legs = "adamant_platelegs", food = "trout", food_count = 6, eat = 60, style = "style1", field = "green_dragons_east", amulet = "amulet_of_power", exit = "green_dragons_east_exit" }
 
 [green_dragons_east_fresh_c]
 template = "green_dragons_tablet"
 fallback = false
 capacity = 4
 timeout = 2000
-fields = { attack_min = 40, attack_max = 59, weapon = "rune_scimitar", legs = "rune_platelegs", food = "lobster", food_count = 6, eat = 55, style = "style2", field = "green_dragons_east", amulet = "amulet_of_strength", exit = "green_dragons_east_exit" }
+fields = { attack_min = 40, attack_max = 59, weapon = "rune_scimitar", legs = "rune_platelegs", food = "lobster", food_count = 6, eat = 60, style = "style2", field = "green_dragons_east", amulet = "amulet_of_strength", exit = "green_dragons_east_exit" }
 
 [green_dragons_east_standard_a]
 template = "green_dragons_tablet"
 fallback = false
 capacity = 5
 timeout = 2000
-fields = { attack_min = 60, attack_max = 69, weapon = "dragon_scimitar", legs = "rune_platelegs", food = "lobster", food_count = 7, eat = 45, style = "style2", field = "green_dragons_east", amulet = "amulet_of_strength", exit = "green_dragons_east_exit" }
+fields = { attack_min = 60, attack_max = 69, weapon = "dragon_scimitar", legs = "rune_platelegs", food = "lobster", food_count = 7, eat = 60, style = "style2", field = "green_dragons_east", amulet = "amulet_of_strength", exit = "green_dragons_east_exit" }
 
 [green_dragons_east_standard_b]
 template = "green_dragons_tablet"
 fallback = false
 capacity = 4
 timeout = 2000
-fields = { attack_min = 60, attack_max = 69, weapon = "dragon_scimitar", legs = "rune_platelegs", food = "lobster", food_count = 7, eat = 50, style = "style1", field = "green_dragons_east", amulet = "amulet_of_strength", exit = "green_dragons_east_exit" }
+fields = { attack_min = 60, attack_max = 69, weapon = "dragon_scimitar", legs = "rune_platelegs", food = "lobster", food_count = 7, eat = 60, style = "style1", field = "green_dragons_east", amulet = "amulet_of_strength", exit = "green_dragons_east_exit" }
 
 [green_dragons_east_standard_c]
 template = "green_dragons_tablet"
 fallback = false
 capacity = 4
 timeout = 2000
-fields = { attack_min = 60, attack_max = 69, weapon = "rune_scimitar", legs = "rune_platelegs", food = "swordfish", food_count = 7, eat = 40, style = "style2", field = "green_dragons_east", amulet = "amulet_of_strength", exit = "green_dragons_east_exit" }
+fields = { attack_min = 60, attack_max = 69, weapon = "rune_scimitar", legs = "rune_platelegs", food = "swordfish", food_count = 7, eat = 60, style = "style2", field = "green_dragons_east", amulet = "amulet_of_strength", exit = "green_dragons_east_exit" }
 
 [green_dragons_east_veteran_a]
 template = "green_dragons_tablet"
 fallback = false
 capacity = 3
 timeout = 2000
-fields = { attack_min = 70, attack_max = 99, weapon = "dragon_scimitar", legs = "rune_platelegs", food = "swordfish", food_count = 8, eat = 40, style = "style2", field = "green_dragons_east", amulet = "amulet_of_strength", exit = "green_dragons_east_exit" }
+fields = { attack_min = 70, attack_max = 99, weapon = "dragon_scimitar", legs = "rune_platelegs", food = "swordfish", food_count = 8, eat = 60, style = "style2", field = "green_dragons_east", amulet = "amulet_of_strength", exit = "green_dragons_east_exit" }
 
 [green_dragons_east_veteran_b]
 template = "green_dragons_tablet"
 fallback = false
 capacity = 3
 timeout = 2000
-fields = { attack_min = 70, attack_max = 99, weapon = "abyssal_whip", legs = "rune_platelegs", food = "swordfish", food_count = 8, eat = 45, style = "style2", field = "green_dragons_east", amulet = "amulet_of_strength", exit = "green_dragons_east_exit" }
+fields = { attack_min = 70, attack_max = 99, weapon = "abyssal_whip", legs = "rune_platelegs", food = "swordfish", food_count = 8, eat = 60, style = "style2", field = "green_dragons_east", amulet = "amulet_of_strength", exit = "green_dragons_east_exit" }

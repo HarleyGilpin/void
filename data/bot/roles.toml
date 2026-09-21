@@ -24,101 +24,102 @@ tile = [2725, 3492, 0]
 # One row per tier of account, west (Edgeville, glory) and east (Varrock, tablets). Levels are the
 # flat lines a melee-trained farm account has; the bank is a session's food, the way out, and a
 # spare of the kit that matters. When the food is gone the trip cannot be set up and the bot idles.
+# Prayer 80 on every row: Protect from Magic with the shield is what keeps dragonfire off them.
 # Rolled per bot: how long it takes to notice a player (ticks), whether it runs on sight, and
 # whether it keeps clicking a teleport under Tele Block or runs for the ditch.
 
 [green_dragons_west_fresh_a]
 count = 2
 tile = [3093, 3490, 0]
-skills = { attack = 40, strength = 55, defence = 30, constitution = 46 }
+skills = { attack = 40, strength = 55, defence = 30, constitution = 46, prayer = 80 }
 equipment = { weapon = "rune_scimitar", shield = "anti_dragon_shield", legs = "adamant_platelegs", amulet = "amulet_of_glory_4" }
-bank = { lobster = 90, rune_scimitar = 1, anti_dragon_shield = 1, amulet_of_glory_4 = 2 }
+bank = { lobster = 90, rune_scimitar = 1, anti_dragon_shield = 1, amulet_of_glory_4 = 2, prayer_potion_4 = 40 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
 
 [green_dragons_west_fresh_b]
 count = 1
 tile = [3093, 3490, 0]
-skills = { attack = 40, strength = 60, defence = 35, constitution = 51 }
+skills = { attack = 40, strength = 60, defence = 35, constitution = 51, prayer = 80 }
 equipment = { weapon = "rune_scimitar", shield = "anti_dragon_shield", legs = "adamant_platelegs", amulet = "amulet_of_glory_4" }
-bank = { lobster = 90, rune_scimitar = 1, anti_dragon_shield = 1, amulet_of_glory_4 = 2 }
+bank = { lobster = 90, rune_scimitar = 1, anti_dragon_shield = 1, amulet_of_glory_4 = 2, prayer_potion_4 = 40 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
 
 [green_dragons_west_standard_a]
 count = 1
 tile = [3093, 3490, 0]
-skills = { attack = 60, strength = 65, defence = 40, constitution = 59 }
+skills = { attack = 60, strength = 65, defence = 40, constitution = 59, prayer = 80 }
 equipment = { weapon = "dragon_scimitar", shield = "anti_dragon_shield", legs = "rune_platelegs", amulet = "amulet_of_glory_4", hat = "rune_full_helm", chest = "rune_chainbody" }
-bank = { lobster = 110, dragon_scimitar = 1, anti_dragon_shield = 1, amulet_of_glory_4 = 2 }
+bank = { lobster = 110, dragon_scimitar = 1, anti_dragon_shield = 1, amulet_of_glory_4 = 2, prayer_potion_4 = 40 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
 
 [green_dragons_west_veteran_a]
 count = 1
 tile = [3093, 3490, 0]
-skills = { attack = 70, strength = 80, defence = 60, constitution = 73, ranged = 50, magic = 40 }
+skills = { attack = 70, strength = 80, defence = 60, constitution = 73, ranged = 50, magic = 40, prayer = 80 }
 equipment = { weapon = "dragon_scimitar", shield = "anti_dragon_shield", legs = "rune_platelegs", amulet = "amulet_of_glory_4", hat = "rune_full_helm", chest = "rune_platebody" }
-bank = { swordfish = 110, dragon_scimitar = 1, anti_dragon_shield = 1, amulet_of_glory_4 = 2 }
+bank = { swordfish = 110, dragon_scimitar = 1, anti_dragon_shield = 1, amulet_of_glory_4 = 2, prayer_potion_4 = 40 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
 
 [green_dragons_east_fresh_a]
 count = 4
 tile = [3253, 3421, 0]
-skills = { attack = 40, strength = 55, defence = 30, constitution = 46 }
+skills = { attack = 40, strength = 55, defence = 30, constitution = 46, prayer = 80 }
 equipment = { weapon = "rune_scimitar", shield = "anti_dragon_shield", legs = "adamant_platelegs", amulet = "amulet_of_strength" }
-bank = { trout = 90, rune_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20 }
+bank = { trout = 90, rune_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20, prayer_potion_4 = 40 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
 
 [green_dragons_east_fresh_b]
 count = 3
 tile = [3253, 3421, 0]
-skills = { attack = 40, strength = 60, defence = 35, constitution = 51 }
+skills = { attack = 40, strength = 60, defence = 35, constitution = 51, prayer = 80 }
 equipment = { weapon = "rune_scimitar", shield = "anti_dragon_shield", legs = "adamant_platelegs", amulet = "amulet_of_power" }
-bank = { trout = 90, rune_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20 }
+bank = { trout = 90, rune_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20, prayer_potion_4 = 40 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
 
 [green_dragons_east_fresh_c]
 count = 2
 tile = [3253, 3421, 0]
-skills = { attack = 40, strength = 65, defence = 40, constitution = 55 }
+skills = { attack = 40, strength = 65, defence = 40, constitution = 55, prayer = 80 }
 equipment = { weapon = "rune_scimitar", shield = "anti_dragon_shield", legs = "rune_platelegs", amulet = "amulet_of_strength", hat = "rune_full_helm", chest = "rune_chainbody" }
-bank = { lobster = 90, rune_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20 }
+bank = { lobster = 90, rune_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20, prayer_potion_4 = 40 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
 
 [green_dragons_east_standard_a]
 count = 3
 tile = [3253, 3421, 0]
-skills = { attack = 60, strength = 65, defence = 40, constitution = 59 }
+skills = { attack = 60, strength = 65, defence = 40, constitution = 59, prayer = 80 }
 equipment = { weapon = "dragon_scimitar", shield = "anti_dragon_shield", legs = "rune_platelegs", amulet = "amulet_of_strength", hat = "rune_full_helm", chest = "rune_chainbody" }
-bank = { lobster = 110, dragon_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20 }
+bank = { lobster = 110, dragon_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20, prayer_potion_4 = 40 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
 
 [green_dragons_east_standard_b]
 count = 2
 tile = [3253, 3421, 0]
-skills = { attack = 60, strength = 70, defence = 40, constitution = 62, magic = 25 }
+skills = { attack = 60, strength = 70, defence = 40, constitution = 62, magic = 25, prayer = 80 }
 equipment = { weapon = "dragon_scimitar", shield = "anti_dragon_shield", legs = "rune_platelegs", amulet = "amulet_of_strength", hat = "rune_full_helm", chest = "rune_chainbody" }
-bank = { lobster = 110, dragon_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20 }
+bank = { lobster = 110, dragon_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20, prayer_potion_4 = 40 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
 
 [green_dragons_east_standard_c]
 count = 2
 tile = [3253, 3421, 0]
-skills = { attack = 60, strength = 75, defence = 45, constitution = 66, ranged = 40, magic = 25 }
+skills = { attack = 60, strength = 75, defence = 45, constitution = 66, ranged = 40, magic = 25, prayer = 80 }
 equipment = { weapon = "rune_scimitar", shield = "anti_dragon_shield", legs = "rune_platelegs", amulet = "amulet_of_strength", hat = "rune_full_helm", chest = "rune_chainbody", hands = "green_dragonhide_vambraces" }
-bank = { swordfish = 110, rune_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20 }
+bank = { swordfish = 110, rune_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20, prayer_potion_4 = 40 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
 
 [green_dragons_east_veteran_a]
 count = 1
 tile = [3253, 3421, 0]
-skills = { attack = 70, strength = 80, defence = 60, constitution = 73, ranged = 50, magic = 40 }
+skills = { attack = 70, strength = 80, defence = 60, constitution = 73, ranged = 50, magic = 40, prayer = 80 }
 equipment = { weapon = "dragon_scimitar", shield = "anti_dragon_shield", legs = "rune_platelegs", amulet = "amulet_of_strength", hat = "rune_full_helm", chest = "rune_platebody" }
-bank = { swordfish = 110, dragon_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20 }
+bank = { swordfish = 110, dragon_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20, prayer_potion_4 = 40 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
 
 [green_dragons_east_veteran_b]
 count = 1
 tile = [3253, 3421, 0]
-skills = { attack = 75, strength = 85, defence = 70, constitution = 78, ranged = 70, magic = 60 }
+skills = { attack = 75, strength = 85, defence = 70, constitution = 78, ranged = 70, magic = 60, prayer = 80 }
 equipment = { weapon = "abyssal_whip", shield = "anti_dragon_shield", legs = "rune_platelegs", amulet = "amulet_of_strength", hat = "helm_of_neitiznot", chest = "rune_platebody" }
-bank = { swordfish = 110, abyssal_whip = 1, anti_dragon_shield = 1, varrock_teleport = 20 }
+bank = { swordfish = 110, abyssal_whip = 1, anti_dragon_shield = 1, varrock_teleport = 20, prayer_potion_4 = 40 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
