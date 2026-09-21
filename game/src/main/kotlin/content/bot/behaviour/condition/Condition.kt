@@ -112,24 +112,31 @@ sealed class Condition(val priority: Int) {
             "target_frozen" -> parseTargetFrozen(list)
             "pvp_retreat_needed" -> BotPvpRetreatNeeded()
             "any" -> parseAny(list)
+            "all" -> BotAllCondition(parseChildren(list, "all"))
+            "wilderness_level" -> list.single().let { BotWildernessLevel(min = it["min"] as? Int, max = it["max"] as? Int) }
+            "tele_blocked" -> BotTeleBlocked(equals = list.single()["equals"] as? Boolean ?: true)
+            "pker_near" -> BotPkerNear(radius = list.single()["radius"] as? Int ?: 10)
             else -> null
         }
 
         @Suppress("UNCHECKED_CAST")
-        private fun parseAny(list: List<Map<String, Any>>): Condition {
+        private fun parseAny(list: List<Map<String, Any>>): Condition = BotAnyCondition(parseChildren(list, "any"))
+
+        @Suppress("UNCHECKED_CAST")
+        private fun parseChildren(list: List<Map<String, Any>>, of: String): List<Condition> {
             val children = mutableListOf<Condition>()
             for (map in list) {
-                val key = map.keys.singleOrNull() ?: error("any child must be single-key map: $map")
+                val key = map.keys.singleOrNull() ?: error("$of child must be single-key map: $map")
                 val value = map[key]
                 val subList: List<Map<String, Any>> = when (value) {
                     is Map<*, *> -> listOf(value as Map<String, Any>)
                     is List<*> -> value as List<Map<String, Any>>
-                    else -> error("any child value must be map or list: $map")
+                    else -> error("$of child value must be map or list: $map")
                 }
-                val child = parse(key, subList) ?: error("No condition parser for '$key' in any.")
+                val child = parse(key, subList) ?: error("No condition parser for '$key' in $of.")
                 children.add(child)
             }
-            return BotAnyCondition(children)
+            return children
         }
 
         private fun parseEnumSet(list: List<Map<String, Any>>): Set<String>? {

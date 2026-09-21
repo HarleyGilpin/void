@@ -47,6 +47,7 @@ import world.gregs.voidps.engine.entity.character.player.sex
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level
 import world.gregs.voidps.engine.entity.item.Item
+import world.gregs.voidps.engine.event.AuditLog
 import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
@@ -102,11 +103,13 @@ class BotCommands(
 
         worldTimerStart("role_bot_spawn") { TimeUnit.SECONDS.toTicks(Settings["bots.spawnSeconds", 60]) }
 
-        // One at a time across every sort, until each has as many as its count says.
+        // One at a time across every role, until each has as many as its count says - and kept
+        // running, so a role bot that dies and is retired is replaced on the same interval.
         worldTimerTick("role_bot_spawn") {
             val kind = roles.all.firstOrNull { kind -> manager.bots.count { it.archetype == kind.id } < kind.count() }
-                ?: return@worldTimerTick Timer.CANCEL
-            spawnRole(kind)
+            if (kind != null) {
+                spawnRole(kind)
+            }
             return@worldTimerTick Timer.CONTINUE
         }
 
@@ -157,6 +160,30 @@ class BotCommands(
                 freshBot.blocked.remove(tier.activityId)
                 freshBot.evaluate.clear()
                 freshBot.previous = null
+            }
+        }
+
+        // A role bot that dies is done. It drops what it had to whoever killed it, stands where
+        // it comes back for a while - most scripts broke on death - and goes; the role's count
+        // timer replaces it with a fresh account on its usual interval.
+        playerDeath {
+            if (!isBot || bot.wanders || combatBotTiers.containsKey(accountName)) {
+                return@playerDeath
+            }
+            val name = accountName
+            val minutes = random.nextInt(Settings["bots.roles.deathIdleMinutes.min", 1], Settings["bots.roles.deathIdleMinutes.max", 10] + 1)
+            AuditLog.event(this, "bot_retired", minutes)
+            World.queue("retire_$name", initialDelay = 10) {
+                val target = Players.find(name) ?: return@queue
+                if (target.isBot) {
+                    manager.remove(target.bot)
+                }
+            }
+            World.queue("despawn_$name", initialDelay = TimeUnit.MINUTES.toTicks(minutes)) {
+                val target = Players.find(name) ?: return@queue
+                Script.launch {
+                    accounts.logout(target, true)
+                }
             }
         }
 

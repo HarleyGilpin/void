@@ -14,6 +14,7 @@ import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.timedLoad
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Tile
+import world.gregs.voidps.type.random
 import java.io.File
 
 /**
@@ -35,6 +36,11 @@ data class BotRole(
     /** What the bank holds at spawn: the supplies a session is made of, and spares of the kit. */
     val bank: Map<String, Int> = emptyMap(),
     val variables: Map<String, Any> = emptyMap(),
+    /**
+     * Variables rolled once per bot at spawn, so two bots of one role differ: a `[min, max]` is a
+     * whole number drawn between them, a bare number is the percent chance of `true`.
+     */
+    val rolls: Map<String, Any> = emptyMap(),
 ) {
     fun count(): Int = Settings["bots.roles.$id.count", count]
 
@@ -63,6 +69,13 @@ data class BotRole(
         }
         for ((key, value) in variables) {
             player[key] = value
+        }
+        for ((key, roll) in rolls) {
+            player[key] = when (roll) {
+                is List<*> -> random.nextInt(roll[0] as Int, roll[1] as Int + 1)
+                is Int -> random.nextInt(100) < roll
+                else -> roll
+            }
         }
         bot.archetype = id
         bot.wanders = false
@@ -97,6 +110,7 @@ class BotRoles {
                     val inventory = LinkedHashMap<String, Int>()
                     val bank = LinkedHashMap<String, Int>()
                     val variables = LinkedHashMap<String, Any>()
+                    val rolls = LinkedHashMap<String, Any>()
                     while (nextPair()) {
                         when (val key = key()) {
                             "count" -> count = int()
@@ -124,13 +138,17 @@ class BotRoles {
                                 bank[item] = amount as Int
                             }
                             "variables" -> variables.putAll(map())
+                            "roll" -> for ((key, value) in map()) {
+                                require(value is Int || (value is List<*> && value.size == 2 && value.all { it is Int })) { "'$id' roll '$key' wants a percent or a [min, max]." }
+                                rolls[key] = value
+                            }
                             else -> throw IllegalArgumentException("Unexpected key: '$key' ${exception()}")
                         }
                     }
                     if (archetypes.isNotEmpty() && id !in archetypes) {
                         logger.warn { "Role '$id' is not an archetype in archetypes.toml; it will choose like any other bot." }
                     }
-                    kinds[id] = BotRole(id, count, requireNotNull(tile) { "Role '$id' has no tile." }, skills, equipment, inventory, bank, variables)
+                    kinds[id] = BotRole(id, count, requireNotNull(tile) { "Role '$id' has no tile." }, skills, equipment, inventory, bank, variables, rolls)
                 }
             }
             kinds.size

@@ -113,6 +113,17 @@ class BotRolesTest {
     }
 
     @Test
+    fun `Rolls are drawn once per bot`() {
+        val kind = table("[farmer]\ncount = 1\ntile = [3093, 3490]\nroll = { flee_delay = [3, 3], anti_pk = 100, tb_spam = 0 }")["farmer"]!!
+
+        kind.prepare(player, Bot(player))
+
+        assertEquals(3, player.variables.get("flee_delay", 0))
+        assertEquals(true, player.variables.get("anti_pk", false))
+        assertEquals(false, player.variables.get("tb_spam", true))
+    }
+
+    @Test
     fun `The count can be overridden by a setting`() {
         Settings.load(mapOf("bots.roles.essence_miner.count" to "2"))
         val kind = table(essence)["essence_miner"]!!

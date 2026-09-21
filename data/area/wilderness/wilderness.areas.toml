@@ -119,3 +119,9 @@ y = [3668, 3712]
 x = [3325, 3355]
 y = [3672, 3679]
 
+# The strip just south of the ditch, from Edgeville to east of Varrock: where a Tele Blocked bot
+# that will not stand and click runs for.
+[ditch_south]
+x = [3070, 3280]
+y = [3516, 3520]
+

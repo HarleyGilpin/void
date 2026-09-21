@@ -90,7 +90,12 @@ activity per row (`data/area/wilderness/green_dragons.bots.toml`, templates in
 rows bank at Edgeville and rub a glory to leave; east rows walk south to the level-20 band and
 break a Varrock tablet. Routes in `data/bot/wilderness.nav-edges.toml`; the `teleport_edgeville_glory`
 shortcut brings a glory bot home from the exchange. Wilderness teleport limits
-(`wilderness.teleportLimit`, `.jewellery`) apply to bots and players alike.
+(`wilderness.teleportLimit`, `.jewellery`) apply to bots and players alike. Set upon by a player,
+`BotFlight` sets `fleeing` after the bot's rolled `flee_delay`; the templates' flee reactives
+(`all`/`wilderness_level`/`tele_blocked`/`pker_near` conditions) run for the level-20 band and
+break a tablet or rub the glory, or run for `ditch_south` when Tele Blocked and not a `tb_spam`
+roll. A role bot that dies is retired: it drops to its killer, stands where it respawns for
+`bots.roles.deathIdleMinutes`, logs out, and the role timer replaces it.
 
 ## Testing gotchas
 
