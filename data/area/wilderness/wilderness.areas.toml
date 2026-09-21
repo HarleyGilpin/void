@@ -99,3 +99,23 @@ tags = ["safe_zone"]
 x = [3072, 3135]
 y = [10112, 10175]
 tags = ["no_cannon"]
+
+# The two low-level green dragon fields the farming bots work, with a few tiles of margin round
+# the spawns, and the ways out: the west field is level 12-13 and a teleport works anywhere in it;
+# the east field runs to level 24, and a tablet only works from the level 20 band south of it.
+[green_dragons_west]
+x = [2966, 2990]
+y = [3604, 3628]
+
+[green_dragons_west_exit]
+x = [2966, 2990]
+y = [3604, 3628]
+
+[green_dragons_east]
+x = [3325, 3355]
+y = [3668, 3712]
+
+[green_dragons_east_exit]
+x = [3325, 3355]
+y = [3672, 3679]
+

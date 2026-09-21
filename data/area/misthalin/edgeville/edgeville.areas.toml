@@ -28,3 +28,10 @@ x = [3072, 3135]
 y = [3392, 3519]
 tags = ["penguin_area"]
 hint = "west of Varrock."
+
+# The bank, for a bot's "nearest bank": booths along x 3095 facing west, the hall beside them.
+[edgeville_bank]
+x = [3090, 3098]
+y = [3487, 3500]
+tags = ["bank"]
+

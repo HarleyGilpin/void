@@ -1,0 +1,88 @@
+# The low-level Wilderness for the dragon farmers: Edgeville over the ditch to the west green
+# dragons, and the Grand Exchange over the ditch north of Varrock to the east ones.
+#
+# Waypoints are the shortest walk off the collision map, a node every twelve tiles or so; the
+# pathfinder walks each leg. The ditch is a line of wilderness_wall objects along y 3521; Cross
+# from the tile south of one lands three tiles north, and from the north lands one south, so
+# each crossing is two one-way action edges. Edges with no actions are two-way.
+edges = [
+    # Edgeville bank, north to the ditch.
+    { from = { x = 3094, y = 3492 }, to = { x = 3090, y = 3500 } }, # edgeville_bank_to_north_door
+    { from = { x = 3090, y = 3500 }, to = { x = 3090, y = 3512 } }, # edgeville_north_door_to_ditch_road
+    { from = { x = 3090, y = 3512 }, to = { x = 3093, y = 3520 } }, # edgeville_ditch_road_to_ditch
+    { from = { x = 3093, y = 3520 }, to = { x = 3093, y = 3523 }, cost = 3, actions = [{ object = { option = "Cross", id = "wilderness_wall_*", x = 3093, y = 3521, success = { tile = { x = 3093, y = 3523 } } } }] }, # edgeville_ditch_north
+    { from = { x = 3093, y = 3523 }, to = { x = 3093, y = 3520 }, cost = 3, actions = [{ object = { option = "Cross", id = "wilderness_wall_*", x = 3093, y = 3521, success = { tile = { x = 3093, y = 3520 } } } }] }, # edgeville_ditch_south
+    # Along the ditch west, then north up the coast to the west field.
+    { from = { x = 3093, y = 3523 }, to = { x = 3081, y = 3523 } }, # west_dragons_0
+    { from = { x = 3081, y = 3523 }, to = { x = 3069, y = 3523 } }, # west_dragons_1
+    { from = { x = 3069, y = 3523 }, to = { x = 3057, y = 3523 } }, # west_dragons_2
+    { from = { x = 3057, y = 3523 }, to = { x = 3045, y = 3523 } }, # west_dragons_3
+    { from = { x = 3045, y = 3523 }, to = { x = 3037, y = 3527 } }, # west_dragons_4
+    { from = { x = 3037, y = 3527 }, to = { x = 3031, y = 3533 } }, # west_dragons_5
+    { from = { x = 3031, y = 3533 }, to = { x = 3028, y = 3542 } }, # west_dragons_6
+    { from = { x = 3028, y = 3542 }, to = { x = 3021, y = 3547 } }, # west_dragons_7
+    { from = { x = 3021, y = 3547 }, to = { x = 3009, y = 3547 } }, # west_dragons_8
+    { from = { x = 3009, y = 3547 }, to = { x = 2997, y = 3547 } }, # west_dragons_9
+    { from = { x = 2997, y = 3547 }, to = { x = 2985, y = 3547 } }, # west_dragons_10
+    { from = { x = 2985, y = 3547 }, to = { x = 2980, y = 3554 } }, # west_dragons_11
+    { from = { x = 2980, y = 3554 }, to = { x = 2980, y = 3566 } }, # west_dragons_12
+    { from = { x = 2980, y = 3566 }, to = { x = 2980, y = 3578 } }, # west_dragons_13
+    { from = { x = 2980, y = 3578 }, to = { x = 2979, y = 3589 } }, # west_dragons_14
+    { from = { x = 2979, y = 3589 }, to = { x = 2978, y = 3600 } }, # west_dragons_15
+    { from = { x = 2978, y = 3600 }, to = { x = 2978, y = 3612 } }, # west_dragons_16
+    # The Grand Exchange east along the north wall of Varrock to the ditch above the museum.
+    { from = { x = 3164, y = 3486 }, to = { x = 3175, y = 3487 } }, # grand_exchange_to_ditch_0
+    { from = { x = 3175, y = 3487 }, to = { x = 3187, y = 3487 } }, # grand_exchange_to_ditch_1
+    { from = { x = 3187, y = 3487 }, to = { x = 3199, y = 3487 } }, # grand_exchange_to_ditch_2
+    { from = { x = 3199, y = 3487 }, to = { x = 3206, y = 3482 } }, # grand_exchange_to_ditch_3
+    { from = { x = 3206, y = 3482 }, to = { x = 3211, y = 3475 } }, # grand_exchange_to_ditch_4
+    { from = { x = 3211, y = 3475 }, to = { x = 3216, y = 3468 } }, # grand_exchange_to_ditch_5
+    { from = { x = 3216, y = 3468 }, to = { x = 3225, y = 3465 } }, # grand_exchange_to_ditch_6
+    { from = { x = 3225, y = 3465 }, to = { x = 3237, y = 3465 } }, # grand_exchange_to_ditch_7
+    { from = { x = 3237, y = 3465 }, to = { x = 3245, y = 3469 } }, # grand_exchange_to_ditch_8
+    { from = { x = 3246, y = 3449 }, to = { x = 3245, y = 3469 } }, # varrock_museum_front_to_ditch_road
+    { from = { x = 3245, y = 3469 }, to = { x = 3245, y = 3481 } }, # grand_exchange_to_ditch_9
+    { from = { x = 3245, y = 3481 }, to = { x = 3245, y = 3493 } }, # grand_exchange_to_ditch_10
+    { from = { x = 3245, y = 3493 }, to = { x = 3247, y = 3503 } }, # grand_exchange_to_ditch_11
+    { from = { x = 3247, y = 3503 }, to = { x = 3254, y = 3508 } }, # grand_exchange_to_ditch_12
+    { from = { x = 3254, y = 3508 }, to = { x = 3256, y = 3520 } }, # grand_exchange_to_ditch_13
+    { from = { x = 3256, y = 3520 }, to = { x = 3256, y = 3523 }, cost = 3, actions = [{ object = { option = "Cross", id = "wilderness_wall_*", x = 3256, y = 3521, success = { tile = { x = 3256, y = 3523 } } } }] }, # varrock_ditch_north
+    { from = { x = 3256, y = 3523 }, to = { x = 3256, y = 3520 }, cost = 3, actions = [{ object = { option = "Cross", id = "wilderness_wall_*", x = 3256, y = 3521, success = { tile = { x = 3256, y = 3520 } } } }] }, # varrock_ditch_south
+    # Along the ditch east, then north to the east field, the last stop the level 20 band.
+    { from = { x = 3256, y = 3523 }, to = { x = 3268, y = 3523 } }, # east_dragons_0
+    { from = { x = 3268, y = 3523 }, to = { x = 3279, y = 3524 } }, # east_dragons_1
+    { from = { x = 3279, y = 3524 }, to = { x = 3291, y = 3524 } }, # east_dragons_2
+    { from = { x = 3291, y = 3524 }, to = { x = 3303, y = 3524 } }, # east_dragons_3
+    { from = { x = 3303, y = 3524 }, to = { x = 3314, y = 3525 } }, # east_dragons_4
+    { from = { x = 3314, y = 3525 }, to = { x = 3326, y = 3525 } }, # east_dragons_5
+    { from = { x = 3326, y = 3525 }, to = { x = 3330, y = 3533 } }, # east_dragons_6
+    { from = { x = 3330, y = 3533 }, to = { x = 3330, y = 3545 } }, # east_dragons_7
+    { from = { x = 3330, y = 3545 }, to = { x = 3331, y = 3556 } }, # east_dragons_8
+    { from = { x = 3331, y = 3556 }, to = { x = 3331, y = 3568 } }, # east_dragons_9
+    { from = { x = 3331, y = 3568 }, to = { x = 3332, y = 3579 } }, # east_dragons_10
+    { from = { x = 3332, y = 3579 }, to = { x = 3333, y = 3590 } }, # east_dragons_11
+    { from = { x = 3333, y = 3590 }, to = { x = 3333, y = 3602 } }, # east_dragons_12
+    { from = { x = 3333, y = 3602 }, to = { x = 3333, y = 3614 } }, # east_dragons_13
+    { from = { x = 3333, y = 3614 }, to = { x = 3336, y = 3623 } }, # east_dragons_14
+    { from = { x = 3336, y = 3623 }, to = { x = 3339, y = 3632 } }, # east_dragons_15
+    { from = { x = 3339, y = 3632 }, to = { x = 3339, y = 3644 } }, # east_dragons_16
+    { from = { x = 3339, y = 3644 }, to = { x = 3339, y = 3656 } }, # east_dragons_17
+    { from = { x = 3339, y = 3656 }, to = { x = 3339, y = 3668 } }, # east_dragons_18
+    { from = { x = 3339, y = 3668 }, to = { x = 3339, y = 3679 } }, # east_dragons_level_20
+    { from = { x = 3339, y = 3679 }, to = { x = 3339, y = 3690 } }, # east_dragons_field
+    # The Grand Exchange west to Edgeville bank, for a glory bot that has sold up.
+    { from = { x = 3164, y = 3486 }, to = { x = 3163, y = 3475 } }, # grand_exchange_to_edgeville_0
+    { from = { x = 3163, y = 3475 }, to = { x = 3161, y = 3465 } }, # grand_exchange_to_edgeville_1
+    { from = { x = 3161, y = 3465 }, to = { x = 3149, y = 3465 } }, # grand_exchange_to_edgeville_2
+    { from = { x = 3149, y = 3465 }, to = { x = 3138, y = 3466 } }, # grand_exchange_to_edgeville_3
+    { from = { x = 3138, y = 3466 }, to = { x = 3136, y = 3476 } }, # grand_exchange_to_edgeville_4
+    { from = { x = 3136, y = 3476 }, to = { x = 3136, y = 3488 } }, # grand_exchange_to_edgeville_5
+    { from = { x = 3136, y = 3488 }, to = { x = 3136, y = 3500 } }, # grand_exchange_to_edgeville_6
+    { from = { x = 3136, y = 3500 }, to = { x = 3134, y = 3510 } }, # grand_exchange_to_edgeville_7
+    { from = { x = 3134, y = 3510 }, to = { x = 3128, y = 3516 } }, # grand_exchange_to_edgeville_8
+    { from = { x = 3128, y = 3516 }, to = { x = 3116, y = 3516 } }, # grand_exchange_to_edgeville_9
+    { from = { x = 3116, y = 3516 }, to = { x = 3106, y = 3514 } }, # grand_exchange_to_edgeville_10
+    { from = { x = 3106, y = 3514 }, to = { x = 3101, y = 3507 } }, # grand_exchange_to_edgeville_11
+    { from = { x = 3101, y = 3507 }, to = { x = 3099, y = 3497 } }, # grand_exchange_to_edgeville_12
+    { from = { x = 3099, y = 3497 }, to = { x = 3094, y = 3492 } }, # grand_exchange_to_edgeville_13
+]
