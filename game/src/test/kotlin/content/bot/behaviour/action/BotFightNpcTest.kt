@@ -116,6 +116,35 @@ class BotFightNpcTest {
     }
 
     @Test
+    fun `With loot set, only the listed drops are taken, whatever they are worth`() {
+        ItemDefinitions.set(
+            arrayOf(
+                ItemDefinition(id = 0, stringId = "rune_dagger", cost = 1000, floorOptions = arrayOf("Take")),
+                ItemDefinition(id = 1, stringId = "dragon_bones", cost = 1, floorOptions = arrayOf("Take")),
+            ),
+            mapOf("rune_dagger" to 0, "dragon_bones" to 1),
+        )
+        FloorItems.add(player.tile, "rune_dagger", 1, owner = player.accountName)
+        FloorItems.add(player.tile.addX(1), "dragon_bones", 1, owner = player.accountName)
+        FloorItems.run()
+        val taken = mutableListOf<Int>()
+        val world = FakeWorld(
+            execute = { _, instruction ->
+                if (instruction is InteractFloorItem) {
+                    taken.add(instruction.id)
+                }
+                true
+            },
+        )
+
+        val action = BotFightNpc(id = "green_dragon*", lootOverValue = 500, loot = setOf("dragon_bones", "green_dragon*"))
+        action.update(bot, world, BehaviourFrame(FakeBehaviour()))
+
+        // The bones, worth nothing and listed; not the dagger, worth a lot and not.
+        assertEquals(listOf(1), taken)
+    }
+
+    @Test
     fun `Attack valid npc`() {
         NPCDefinitions.set(
             arrayOf(NPCDefinition(options = arrayOf("Attack"))),

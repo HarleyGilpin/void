@@ -26,7 +26,7 @@ sealed class ActionParser {
 
     object InteractNpcParser : ActionParser() {
         override val required = setOf("id", "option")
-        override val optional = setOf("delay", "success", "radius", "loot_over_value")
+        override val optional = setOf("delay", "success", "radius", "loot_over_value", "loot")
 
         override fun parse(map: Map<String, Any>): BotAction {
             val option = map["option"] as String
@@ -36,7 +36,10 @@ sealed class ActionParser {
             val radius = map["radius"] as? Int ?: 10
             return if (option == "Attack") {
                 val lootOverValue = map["loot_over_value"] as? Int ?: 0
-                BotFightNpc(id, delay, success, radius, lootOverValue)
+                // A comma list of ids, wildcards allowed: only these are picked up, whatever they
+                // are worth. Without it, anything of the bot's worth more than loot_over_value.
+                val loot = (map["loot"] as? String)?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+                BotFightNpc(id, delay, success, radius, lootOverValue, loot)
             } else {
                 BotInteractNpc(option, id, delay, success, radius)
             }

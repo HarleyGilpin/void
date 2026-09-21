@@ -20,12 +20,21 @@ import world.gregs.voidps.engine.map.Spiral
 import world.gregs.voidps.network.client.instruction.InteractFloorItem
 import world.gregs.voidps.network.client.instruction.InteractNPC
 
+/**
+ * Fight npcs matching [id], picking up the bot's own drops between fights.
+ *
+ * @param lootOverValue what a drop must be worth to be picked up, when [loot] is not given.
+ * @param loot the drops to pick up, by id with wildcards, and no others: a dragon farmer takes
+ * the bones and the hide and leaves the rune dagger and the runes where they fell, for whoever
+ * comes by. Worth is not looked at when this is set.
+ */
 data class BotFightNpc(
     val id: String,
     val delay: Int = 0,
     val success: Condition? = null,
     val radius: Int = 10,
     val lootOverValue: Int = 0,
+    val loot: Set<String>? = null,
 ) : BotAction {
     override fun update(bot: Bot, world: BotWorld, frame: BehaviourFrame) = when {
         success?.check(bot.player) == true -> BehaviourState.Success
@@ -42,7 +51,7 @@ data class BotFightNpc(
                 if (item.owner != player.accountName) {
                     continue
                 }
-                if (item.def.cost <= lootOverValue) {
+                if (!wanted(item.id, item.def.cost)) {
                     continue
                 }
                 val index = item.def.floorOptions.indexOf("Take")
@@ -72,6 +81,12 @@ data class BotFightNpc(
             }
         }
         return handleNoTarget()
+    }
+
+    /** Whether a drop of [id] worth [cost] is one to pick up. */
+    private fun wanted(id: String, cost: Int): Boolean {
+        val loot = loot ?: return cost > lootOverValue
+        return loot.any { wildcardEquals(it, id) }
     }
 
     private fun handleNoTarget(): BehaviourState {
