@@ -60,6 +60,9 @@ class DynamicResolversTest {
         val resolver = DynamicResolvers.resolver(player, condition)
         assertNotNull(resolver)
         assertTrue(resolver!!.actions.first() is BotGoTo)
+        // A walk's worth of time: the exchange to the essence mine timed out on the default minute.
+        assertEquals(DynamicResolvers.WALK_TICKS, resolver.timeout)
+        assertTrue(resolver.timeout > 100)
     }
 
     @Test

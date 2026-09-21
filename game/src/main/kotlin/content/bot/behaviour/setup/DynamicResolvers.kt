@@ -26,9 +26,14 @@ import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasRe
 import world.gregs.voidps.engine.entity.item.Item
 import world.gregs.voidps.engine.entity.item.slot
 import world.gregs.voidps.engine.inv.inventory
+import world.gregs.voidps.engine.timer.toTicks
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
+import java.util.concurrent.TimeUnit
 
 object DynamicResolvers {
+
+    /** How long a walk across the world may take before it is given up on. */
+    val WALK_TICKS: Int = TimeUnit.MINUTES.toTicks(5)
 
     fun ids() = setOf("withdraw_from_bank", "equip_from_bank", "go_to_area", "buy_from_shop")
 
@@ -37,7 +42,11 @@ object DynamicResolvers {
     val sampleItems = mutableMapOf<String, MutableList<Pair<String, String>>>()
 
     fun resolver(player: Player, condition: Condition): Resolver? = when (condition) {
-        is BotInArea -> Resolver("go_to_area", -1, actions = listOf(BotGoTo(condition.id)))
+        // A walk gets a walk's worth of time. The default minute covered a bank trip and not the
+        // exchange to the essence mine, so a bot walking exactly as it should timed out on the
+        // seventh leg, and a timeout retires the activity it was walking to for half an hour. A
+        // bot that is actually stuck still fails within ten ticks of stopping, in BotWalkTo.
+        is BotInArea -> Resolver("go_to_area", -1, timeout = WALK_TICKS, actions = listOf(BotGoTo(condition.id)))
         is BotEquipmentSetup -> if (player.inPvp) null else resolveEquipment(player, condition.items)
         is BotInventorySetup -> if (player.inPvp) null else resolveInventory(player, condition.items)
         else -> null
