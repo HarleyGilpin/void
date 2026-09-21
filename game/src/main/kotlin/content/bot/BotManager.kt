@@ -581,7 +581,8 @@ class BotManager(
         if (bot.player["debug", false]) {
             logger.warn { "Failed ${behaviour.id} action=${action::class.simpleName}, reason=${state.reason}, bot=${bot.player.accountName}." }
         }
-        AuditLog.event(bot, "failed", behaviour.id, state.reason, frame.index, action::class.simpleName)
+        // With where it was: a walk that fails names its leg, and the leg is only findable from a tile.
+        AuditLog.event(bot, "failed", behaviour.id, state.reason, frame.index, action::class.simpleName, bot.player.tile)
         val hard = state.reason is HardReason
         // Nothing is unblocked anywhere below. A behaviour that failed is one not to try again:
         // that is the activity blacklist, and it is also how a navigation shortcut that did not

@@ -1,5 +1,6 @@
 package content.bot.behaviour.navigation
 
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import world.gregs.voidps.engine.entity.character.player.Player
@@ -50,8 +51,9 @@ class WildernessNavEdgesTest {
     }
 
     @Test
-    fun `The exchange joins up to Edgeville bank`() {
-        assertTrue(reaches(Tile(3164, 3486), edgevilleBank))
+    fun `The exchange does not walk to Edgeville bank, a glory being the way home`() {
+        // The route taken off the map crossed Varrock's west wall, and a west bot wears a glory.
+        assertFalse(reaches(Tile(3164, 3486), edgevilleBank))
     }
 
     @Test

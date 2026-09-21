@@ -82,19 +82,7 @@ edges = [
     { from = { x = 3339, y = 3656 }, to = { x = 3339, y = 3668 } }, # east_dragons_18
     { from = { x = 3339, y = 3668 }, to = { x = 3339, y = 3679 } }, # east_dragons_level_20
     { from = { x = 3339, y = 3679 }, to = { x = 3339, y = 3690 } }, # east_dragons_field
-    # The Grand Exchange west to Edgeville bank, for a glory bot that has sold up.
-    { from = { x = 3164, y = 3486 }, to = { x = 3163, y = 3475 } }, # grand_exchange_to_edgeville_0
-    { from = { x = 3163, y = 3475 }, to = { x = 3161, y = 3465 } }, # grand_exchange_to_edgeville_1
-    { from = { x = 3161, y = 3465 }, to = { x = 3149, y = 3465 } }, # grand_exchange_to_edgeville_2
-    { from = { x = 3149, y = 3465 }, to = { x = 3138, y = 3466 } }, # grand_exchange_to_edgeville_3
-    { from = { x = 3138, y = 3466 }, to = { x = 3136, y = 3476 } }, # grand_exchange_to_edgeville_4
-    { from = { x = 3136, y = 3476 }, to = { x = 3136, y = 3488 } }, # grand_exchange_to_edgeville_5
-    { from = { x = 3136, y = 3488 }, to = { x = 3136, y = 3500 } }, # grand_exchange_to_edgeville_6
-    { from = { x = 3136, y = 3500 }, to = { x = 3134, y = 3510 } }, # grand_exchange_to_edgeville_7
-    { from = { x = 3134, y = 3510 }, to = { x = 3128, y = 3516 } }, # grand_exchange_to_edgeville_8
-    { from = { x = 3128, y = 3516 }, to = { x = 3116, y = 3516 } }, # grand_exchange_to_edgeville_9
-    { from = { x = 3116, y = 3516 }, to = { x = 3106, y = 3514 } }, # grand_exchange_to_edgeville_10
-    { from = { x = 3106, y = 3514 }, to = { x = 3101, y = 3507 } }, # grand_exchange_to_edgeville_11
-    { from = { x = 3101, y = 3507 }, to = { x = 3099, y = 3497 } }, # grand_exchange_to_edgeville_12
-    { from = { x = 3099, y = 3497 }, to = { x = 3094, y = 3492 } }, # grand_exchange_to_edgeville_13
+    # No walking route from the exchange to Edgeville: the one taken off the map crossed Varrock's
+    # west wall, and a west bot that has sold up wears a glory, which is its way home (the
+    # teleport_edgeville_glory shortcut); one without a charge fetches a spare from the nearest bank.
 ]

@@ -5,6 +5,7 @@ import content.bot.FakeBehaviour
 import content.bot.FakeWorld
 import content.bot.behaviour.BehaviourFrame
 import content.bot.behaviour.BehaviourState
+import content.bot.behaviour.Reason
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
@@ -59,6 +60,35 @@ class BotWalkToTest {
         val state = action.update(bot, FakeWorld(), BehaviourFrame(FakeBehaviour()))
 
         assertEquals(BehaviourState.Success, state)
+    }
+
+    @Test
+    fun `A halted walk is clicked again before it counts as stuck`() {
+        // A rat bit the bot on the road; one click at the start was the whole walk.
+        var walks = 0
+        val world = FakeWorld(execute = { _, _ ->
+            walks++
+            true
+        })
+        val action = BotWalkTo(player.tile.x + 10, player.tile.y + 10)
+        val frame = BehaviourFrame(FakeBehaviour())
+        action.start(bot, world, frame)
+        assertEquals(1, walks)
+
+        GameLoop.tick = 5
+        assertEquals(BehaviourState.Running, action.update(bot, world, frame))
+        assertEquals(2, walks, "clicked again")
+
+        GameLoop.tick = 10
+        action.update(bot, world, frame)
+        GameLoop.tick = 15
+        action.update(bot, world, frame)
+        assertEquals(4, walks)
+        GameLoop.tick = 20
+        val state = action.update(bot, world, frame)
+
+        assertEquals(BehaviourState.Failed(Reason.Stuck), state)
+        assertEquals(4, walks, "given up")
     }
 
     @Test
