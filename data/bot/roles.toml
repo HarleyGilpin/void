@@ -25,7 +25,8 @@ tile = [2725, 3492, 0]
 # flat lines a melee-trained farm account has; the bank is a session's food, the way out, and a
 # spare of the kit that matters. When the food is gone the trip cannot be set up and the bot idles.
 # Rolled per bot: how long it takes to notice a player (ticks), whether it runs on sight, and
-# whether it keeps clicking a teleport under Tele Block or runs for the ditch.
+# whether it keeps clicking a teleport under Tele Block or runs for the ditch. Named like a farm
+# account, not a player, and the fresh rows keep the look they were made with.
 
 [green_dragons_west_fresh_a]
 count = 2
@@ -34,6 +35,8 @@ skills = { attack = 40, strength = 55, defence = 30, constitution = 46 }
 equipment = { weapon = "rune_scimitar", shield = "anti_dragon_shield", legs = "adamant_platelegs", amulet = "amulet_of_glory_4" }
 bank = { lobster = 90, rune_scimitar = 1, anti_dragon_shield = 1, amulet_of_glory_4 = 2 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
+names = "farm"
+appearance = "default"
 
 [green_dragons_west_fresh_b]
 count = 1
@@ -42,6 +45,8 @@ skills = { attack = 40, strength = 60, defence = 35, constitution = 51 }
 equipment = { weapon = "rune_scimitar", shield = "anti_dragon_shield", legs = "adamant_platelegs", amulet = "amulet_of_glory_4" }
 bank = { lobster = 90, rune_scimitar = 1, anti_dragon_shield = 1, amulet_of_glory_4 = 2 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
+names = "farm"
+appearance = "default"
 
 [green_dragons_west_standard_a]
 count = 1
@@ -50,6 +55,7 @@ skills = { attack = 60, strength = 65, defence = 40, constitution = 59 }
 equipment = { weapon = "dragon_scimitar", shield = "anti_dragon_shield", legs = "rune_platelegs", amulet = "amulet_of_glory_4", hat = "rune_full_helm", chest = "rune_chainbody" }
 bank = { lobster = 110, dragon_scimitar = 1, anti_dragon_shield = 1, amulet_of_glory_4 = 2 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
+names = "farm"
 
 [green_dragons_west_veteran_a]
 count = 1
@@ -58,6 +64,7 @@ skills = { attack = 70, strength = 80, defence = 60, constitution = 73, ranged =
 equipment = { weapon = "dragon_scimitar", shield = "anti_dragon_shield", legs = "rune_platelegs", amulet = "amulet_of_glory_4", hat = "rune_full_helm", chest = "rune_platebody" }
 bank = { swordfish = 110, dragon_scimitar = 1, anti_dragon_shield = 1, amulet_of_glory_4 = 2 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
+names = "farm"
 
 [green_dragons_east_fresh_a]
 count = 4
@@ -66,6 +73,8 @@ skills = { attack = 40, strength = 55, defence = 30, constitution = 46 }
 equipment = { weapon = "rune_scimitar", shield = "anti_dragon_shield", legs = "adamant_platelegs", amulet = "amulet_of_strength" }
 bank = { trout = 90, rune_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
+names = "farm"
+appearance = "default"
 
 [green_dragons_east_fresh_b]
 count = 3
@@ -74,6 +83,8 @@ skills = { attack = 40, strength = 60, defence = 35, constitution = 51 }
 equipment = { weapon = "rune_scimitar", shield = "anti_dragon_shield", legs = "adamant_platelegs", amulet = "amulet_of_power" }
 bank = { trout = 90, rune_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
+names = "farm"
+appearance = "default"
 
 [green_dragons_east_fresh_c]
 count = 2
@@ -82,6 +93,8 @@ skills = { attack = 40, strength = 65, defence = 40, constitution = 55 }
 equipment = { weapon = "rune_scimitar", shield = "anti_dragon_shield", legs = "rune_platelegs", amulet = "amulet_of_strength", hat = "rune_full_helm", chest = "rune_chainbody" }
 bank = { lobster = 90, rune_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
+names = "farm"
+appearance = "default"
 
 [green_dragons_east_standard_a]
 count = 3
@@ -90,6 +103,7 @@ skills = { attack = 60, strength = 65, defence = 40, constitution = 59 }
 equipment = { weapon = "dragon_scimitar", shield = "anti_dragon_shield", legs = "rune_platelegs", amulet = "amulet_of_strength", hat = "rune_full_helm", chest = "rune_chainbody" }
 bank = { lobster = 110, dragon_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
+names = "farm"
 
 [green_dragons_east_standard_b]
 count = 2
@@ -98,6 +112,7 @@ skills = { attack = 60, strength = 70, defence = 40, constitution = 62, magic = 
 equipment = { weapon = "dragon_scimitar", shield = "anti_dragon_shield", legs = "rune_platelegs", amulet = "amulet_of_strength", hat = "rune_full_helm", chest = "rune_chainbody" }
 bank = { lobster = 110, dragon_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
+names = "farm"
 
 [green_dragons_east_standard_c]
 count = 2
@@ -106,6 +121,7 @@ skills = { attack = 60, strength = 75, defence = 45, constitution = 66, ranged =
 equipment = { weapon = "rune_scimitar", shield = "anti_dragon_shield", legs = "rune_platelegs", amulet = "amulet_of_strength", hat = "rune_full_helm", chest = "rune_chainbody", hands = "green_dragonhide_vambraces" }
 bank = { swordfish = 110, rune_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
+names = "farm"
 
 [green_dragons_east_veteran_a]
 count = 1
@@ -114,6 +130,7 @@ skills = { attack = 70, strength = 80, defence = 60, constitution = 73, ranged =
 equipment = { weapon = "dragon_scimitar", shield = "anti_dragon_shield", legs = "rune_platelegs", amulet = "amulet_of_strength", hat = "rune_full_helm", chest = "rune_platebody" }
 bank = { swordfish = 110, dragon_scimitar = 1, anti_dragon_shield = 1, varrock_teleport = 20 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
+names = "farm"
 
 [green_dragons_east_veteran_b]
 count = 1
@@ -122,3 +139,4 @@ skills = { attack = 75, strength = 85, defence = 70, constitution = 78, ranged =
 equipment = { weapon = "abyssal_whip", shield = "anti_dragon_shield", legs = "rune_platelegs", amulet = "amulet_of_strength", hat = "helm_of_neitiznot", chest = "rune_platebody" }
 bank = { swordfish = 110, abyssal_whip = 1, anti_dragon_shield = 1, varrock_teleport = 20 }
 roll = { flee_delay = [2, 5], anti_pk = 25, tb_spam = 60 }
+names = "farm"
