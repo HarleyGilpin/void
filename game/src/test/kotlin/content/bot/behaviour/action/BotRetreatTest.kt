@@ -51,6 +51,19 @@ class BotRetreatTest {
     }
 
     @Test
+    fun `A gated condition holds on update too, which is all a reactive ever gets`() {
+        // The dragon farmers retreated to the ditch every tick from the moment they spawned: the
+        // `if` was read once, at start, and a reactive is never started.
+        Areas.set(mapOf("lobby" to AreaDefinition("lobby", Rectangle(999, 999, 999, 999))))
+        val action = BotRetreat("lobby", regroupHpPercent = 0, condition = BotHasClock(id = "never_set"))
+
+        val state = action.update(bot, FakeWorld(), BehaviourFrame(FakeBehaviour()))
+
+        assertEquals(BehaviourState.Success, state)
+        assertTrue(bot.frames.isEmpty(), "no route was queued")
+    }
+
+    @Test
     fun `Start fails if area missing`() {
         val action = BotRetreat("missing", regroupHpPercent = 70)
 

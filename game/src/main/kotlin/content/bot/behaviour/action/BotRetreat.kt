@@ -34,6 +34,11 @@ data class BotRetreat(
     }
 
     override fun update(bot: Bot, world: BotWorld, frame: BehaviourFrame): BehaviourState {
+        // Checked here as well as in start: a reactive is only ever updated, and a retreat with
+        // an `if` that was read once, at start, retreated every tick regardless of it.
+        if (condition != null && !condition.check(bot.player)) {
+            return BehaviourState.Success
+        }
         if (bot.player.dead) {
             return BehaviourState.Failed(Reason.Cancelled)
         }
