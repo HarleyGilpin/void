@@ -6,6 +6,7 @@
 
 [seers_flax_picking]
 capacity = 10
+fallback = false
 timeout = 600
 setup = [
     { inventory = [{ id = "empty", min = 28 }] },

@@ -111,9 +111,11 @@ y = [3604, 3628]
 x = [2966, 2990]
 y = [3604, 3628]
 
+# South edge taken down to 3660: the walk in ends at the node on the field's edge, and a bot
+# that arrived a tile short of it stood outside the area it was walking to, for ever.
 [green_dragons_east]
 x = [3325, 3355]
-y = [3668, 3712]
+y = [3660, 3712]
 
 [green_dragons_east_exit]
 x = [3325, 3355]

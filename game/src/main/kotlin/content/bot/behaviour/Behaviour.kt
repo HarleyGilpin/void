@@ -59,10 +59,10 @@ fun loadGraph(files: ConfigFiles): NavigationGraph {
 private fun loadActivities(activities: MutableMap<String, BotActivity>, templates: Map<String, Template>, paths: List<String>) {
     timedLoad("bot activity") {
         val fragments = mutableListOf<Fragment>()
-        load(paths) { id, template, fields, capacity, timeout, requires, setup, actions, reactive, produces ->
+        load(paths) { id, template, fields, capacity, timeout, requires, setup, actions, reactive, produces, fallback ->
             if (template != null) {
                 requireNotNull(fields)
-                fragments.add(Fragment(id, template, fields, capacity, timeout, requires, setup, actions, reactive, produces))
+                fragments.add(Fragment(id, template, fields, capacity, timeout, requires, setup, actions, reactive, produces, fallback))
             } else {
                 val debug = "$id ${exception()}"
                 activities[id] = BotActivity(
@@ -74,6 +74,7 @@ private fun loadActivities(activities: MutableMap<String, BotActivity>, template
                     actions = ActionParser.parse(actions, debug),
                     reactive = ActionParser.parse(reactive, debug),
                     produces = produces,
+                    fallback = fallback,
                 )
             }
         }
@@ -88,7 +89,7 @@ private fun loadActivities(activities: MutableMap<String, BotActivity>, template
 private fun loadSetups(resolvers: MutableMap<String, MutableList<Resolver>>, templates: Map<String, Template>, paths: List<String>) {
     timedLoad("bot setup") {
         val fragments = mutableListOf<Fragment>()
-        load(paths) { id, template, fields, weight, timeout, requires, setup, actions, reactive, produces ->
+        load(paths) { id, template, fields, weight, timeout, requires, setup, actions, reactive, produces, _ ->
             if (template != null) {
                 requireNotNull(fields)
                 fragments.add(Fragment(id, template, fields, weight, timeout, requires, setup, actions, reactive, produces))
@@ -123,7 +124,7 @@ private fun loadSetups(resolvers: MutableMap<String, MutableList<Resolver>>, tem
 private fun loadShortcuts(shortcuts: MutableList<NavigationShortcut>, templates: Map<String, Template>, paths: List<String>) {
     timedLoad("bot shortcut") {
         val fragments = mutableListOf<Fragment>()
-        load(paths) { id, template, fields, weight, timeout, requires, setup, actions, reactive, produces ->
+        load(paths) { id, template, fields, weight, timeout, requires, setup, actions, reactive, produces, _ ->
             if (template != null) {
                 requireNotNull(fields) { "No fields found for $id ${exception()}" }
                 fragments.add(Fragment(id, template, fields, weight, timeout, requires, setup, actions, reactive, produces))
@@ -151,7 +152,7 @@ private fun loadShortcuts(shortcuts: MutableList<NavigationShortcut>, templates:
     }
 }
 
-private fun load(paths: List<String>, block: ConfigReader.(String, String?, Map<String, Any>?, Int, Int, List<Pair<String, List<Map<String, Any>>>>, List<Pair<String, List<Map<String, Any>>>>, List<Pair<String, Map<String, Any>>>, List<Pair<String, Map<String, Any>>>, Set<String>) -> Unit) {
+private fun load(paths: List<String>, block: ConfigReader.(String, String?, Map<String, Any>?, Int, Int, List<Pair<String, List<Map<String, Any>>>>, List<Pair<String, List<Map<String, Any>>>>, List<Pair<String, Map<String, Any>>>, List<Pair<String, Map<String, Any>>>, Set<String>, Boolean) -> Unit) {
     for (path in paths) {
         Config.fileReader(path) {
             while (nextSection()) {
@@ -160,6 +161,10 @@ private fun load(paths: List<String>, block: ConfigReader.(String, String?, Map<
                 var fields: Map<String, Any>? = null
                 var value = 1
                 var timeout = TimeUnit.MINUTES.toTicks(1)
+                // Whether a bot with nothing to do may be handed this with its requirements granted.
+                // Not for an activity that belongs to a role: an ordinary bot with nothing left was
+                // being given a dragon farmer's attack level and sent over the ditch.
+                var fallback = true
                 val requires = mutableListOf<Pair<String, List<Map<String, Any>>>>()
                 val setup = mutableListOf<Pair<String, List<Map<String, Any>>>>()
                 val actions = mutableListOf<Pair<String, Map<String, Any>>>()
@@ -175,6 +180,7 @@ private fun load(paths: List<String>, block: ConfigReader.(String, String?, Map<
                         "produces" -> produces(produces)
                         "weight", "capacity" -> value = int()
                         "timeout" -> timeout = int()
+                        "fallback" -> fallback = boolean()
                         "fields" -> fields = map()
                         else -> throw IllegalArgumentException("Unexpected key: '$key' ${exception()}")
                     }
@@ -182,7 +188,7 @@ private fun load(paths: List<String>, block: ConfigReader.(String, String?, Map<
                 if (fields != null && template == null) {
                     error("Found fields but no template for $id in ${exception()}")
                 }
-                block.invoke(this, id, template, fields, value, timeout, requires, setup, actions, reactive, produces)
+                block.invoke(this, id, template, fields, value, timeout, requires, setup, actions, reactive, produces, fallback)
             }
         }
     }
@@ -269,11 +275,13 @@ private data class Fragment(
     val actions: List<Pair<String, Map<String, Any>>>,
     val reactive: List<Pair<String, Map<String, Any>>>,
     val produces: Set<String>,
+    val fallback: Boolean = true,
 ) {
     fun activity(template: Template) = BotActivity(
         id = id,
         capacity = int,
         timeout = timeout,
+        fallback = fallback,
         requires = resolveRequirements(template.requires, requires),
         setup = resolveRequirements(template.setup, setup),
         actions = resolveActions(template.actions, actions),

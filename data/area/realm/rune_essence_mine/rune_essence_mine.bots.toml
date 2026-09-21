@@ -9,6 +9,7 @@
 
 [varrock_essence_mining]
 capacity = 10
+fallback = false
 # A load of twenty-eight, with the misses, runs past the one minute an activity gets by default,
 # and a bot mining as it should was timing out and being retired for half an hour.
 timeout = 600

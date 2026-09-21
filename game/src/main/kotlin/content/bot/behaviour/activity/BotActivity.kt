@@ -20,4 +20,6 @@ data class BotActivity(
     override val reactive: List<BotAction> = emptyList(),
     override val produces: Set<String> = emptySet(),
     val loadouts: Map<String, Loadout> = emptyMap(),
+    /** Whether a bot with nothing to do may be granted this one's requirements and sent to it. */
+    val fallback: Boolean = true,
 ) : Behaviour

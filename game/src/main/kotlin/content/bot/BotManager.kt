@@ -394,7 +394,7 @@ class BotManager(
             return idle
         }
         for (activity in activities.values) {
-            if (!slots.hasFree(activity)) {
+            if (!activity.fallback || !slots.hasFree(activity)) {
                 continue
             }
             for (requirement in activity.requires) {
