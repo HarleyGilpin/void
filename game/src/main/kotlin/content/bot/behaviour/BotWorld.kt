@@ -44,7 +44,9 @@ interface BotWorld {
 
 class BotGameWorld : BotWorld {
     val handlers: InstructionHandlers = get()
-    val graph: NavigationGraph = get()
+
+    // read on each use: `::reload nav` replaces the graph
+    val graph: NavigationGraph get() = get()
     val steps: StepValidator = get()
     val pathFinder: PathFinder = get()
     val lineValidator: LineValidator = get()

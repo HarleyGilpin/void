@@ -1,6 +1,7 @@
 package content.entity.player.command
 
 import content.bot.BotManager
+import content.bot.behaviour.reloadGraph
 import content.entity.obj.ObjectTeleports
 import content.entity.obj.ship.CharterShips
 import content.entity.player.modal.book.Books
@@ -15,6 +16,7 @@ import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.client.ui.menu
 import world.gregs.voidps.engine.client.ui.open
 import world.gregs.voidps.engine.data.AccountDefinitionsReloader
+import world.gregs.voidps.engine.data.ConfigFiles
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.SettingsReload
 import world.gregs.voidps.engine.data.configFiles
@@ -74,7 +76,7 @@ class ServerCommands(val accountLoader: PlayerAccountLoader, val accountReloader
         )
         val configs = setOf(
             "books", "teleports", "music_tracks", "fairy_rings", "ships", "objects", "items", "bots", "npcs", "areas", "emotes", "anims", "containers", "graphics",
-            "item_on_item", "sounds", "quests", "midis", "variables", "music", "interfaces", "spells", "patrols", "prayers", "drops", "client_scripts", "settings", "accounts",
+            "item_on_item", "sounds", "quests", "midis", "variables", "music", "interfaces", "spells", "patrols", "prayers", "drops", "client_scripts", "settings", "accounts", "nav",
             "enums", "structs", "hunt_modes", "weapon_styles", "weapon_animations", "ammo", "canoes", "item_spawns",
         )
         adminCommand(
@@ -127,7 +129,12 @@ class ServerCommands(val accountLoader: PlayerAccountLoader, val accountReloader
             "npc_defs" -> {
                 NPCDefinitions.load(files.list(Settings["definitions.npcs"]))
             }
-            "areas" -> Areas.load(files.list(Settings["map.areas"]))
+            "areas" -> {
+                Areas.load(files.list(Settings["map.areas"]))
+                // the graph's nodes take their tags from the areas when it is built
+                reloadNav(player, files)
+            }
+            "nav", "nav_graph", "navigation", "nav_edges", "shortcuts" -> reloadNav(player, files)
             "emotes", "render_anims", "render_emotes" -> get<RenderEmoteDefinitions>().load(files.find(Settings["definitions.renderEmotes"]))
             "anim_defs", "anims", "animations" -> AnimationDefinitions.load(files.list(Settings["definitions.animations"]))
             "container_defs", "containers", "inventory_defs", "inventories", "inv_defs", "invs", "shop", "shops" -> {
@@ -164,6 +171,11 @@ class ServerCommands(val accountLoader: PlayerAccountLoader, val accountReloader
             "bots" -> get<BotManager>().load(files)
             "tables", "rows", "dbs", "spells" -> Tables.load(files.list(Settings["definitions.tables"]))
         }
+    }
+
+    private fun reloadNav(player: Player, files: ConfigFiles) {
+        val graph = reloadGraph(files)
+        player.message("Reloaded the bot navigation graph: ${graph.nodeCount} nodes.", ChatType.Console)
     }
 
     fun update(player: Player, args: List<String>) {

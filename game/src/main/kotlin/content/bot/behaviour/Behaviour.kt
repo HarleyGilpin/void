@@ -11,6 +11,7 @@ import content.bot.behaviour.navigation.NavigationGraph
 import content.bot.behaviour.navigation.NavigationShortcut
 import content.bot.behaviour.setup.Resolver
 import it.unimi.dsi.fastutil.objects.ObjectArrayList
+import org.koin.core.context.GlobalContext
 import world.gregs.config.Config
 import world.gregs.config.ConfigReader
 import world.gregs.voidps.engine.data.ConfigFiles
@@ -49,6 +50,16 @@ fun loadBehaviours(
     val templates = loadTemplates(files.list(Settings["bots.templates"]))
     loadActivities(activities, templates, files.list(Settings["bots.definitions"]))
     loadSetups(resolvers, templates, files.list(Settings["bots.setups"]))
+}
+
+/**
+ * Rebuilds the navigation graph from the config files and puts it in place of the one bots use.
+ * Bots turn a route into actions as soon as it is found, so none keeps edges of the old graph.
+ */
+fun reloadGraph(files: ConfigFiles): NavigationGraph {
+    val graph = loadGraph(files)
+    GlobalContext.get().declare(graph, allowOverride = true)
+    return graph
 }
 
 fun loadGraph(files: ConfigFiles): NavigationGraph {
