@@ -66,10 +66,11 @@ class StealingCreationArena : Script {
             if (controller(this) == null) {
                 return@npcOperate
             }
-            // Restore amount guessed, the recording only shows the line
+            // Recordings show life points and run energy restored in full
             if (levels.get(Skill.Constitution) < levels.getMax(Skill.Constitution)) {
                 npc<Neutral>("You look hurt! Let me restore you.")
                 levels.set(Skill.Constitution, levels.getMax(Skill.Constitution))
+                runEnergy = MAX_RUN_ENERGY
             }
             choice {
                 option("Show me the remaining clay.") {
