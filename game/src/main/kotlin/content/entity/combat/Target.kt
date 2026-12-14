@@ -223,7 +223,7 @@ object Target {
             return false
         }
         if (target.hasClock("stealing_creation_kiln_protection")) {
-            if (message) source.message("The power of the creation kiln is protecting the player.")
+            if (message) source.message("The magic of the creation kiln is protecting that player for the moment.")
             return false
         }
         if (StealingCreation.safe(target)) {
