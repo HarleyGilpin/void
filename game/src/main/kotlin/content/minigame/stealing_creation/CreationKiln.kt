@@ -83,7 +83,8 @@ class CreationKiln : Script {
         }
         val row = Rows.get("stealing_creation_kiln_products.$product")
         val skill = row.skill("skill")
-        if (!has(skill, (clay - 1) * 20, message = true)) {
+        if (!has(skill, (clay - 1) * 20)) {
+            message("You do not have the required ${skill.name} level for that quality of clay.")
             return
         }
         val item = row.itemList("items")[clay - 1]

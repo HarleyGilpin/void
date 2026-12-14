@@ -66,12 +66,25 @@ class StealingCreationArena : Script {
             if (controller(this) == null) {
                 return@npcOperate
             }
-            npc<Neutral>("If you leave the game early you will not score any points for that game, and you will be unable to join a new game for five minutes.")
+            // Restore amount guessed, the recording only shows the line
+            if (levels.get(Skill.Constitution) < levels.getMax(Skill.Constitution)) {
+                npc<Neutral>("You look hurt! Let me restore you.")
+                levels.set(Skill.Constitution, levels.getMax(Skill.Constitution))
+            }
             choice {
-                option("Yes, I want to leave.") {
-                    StealingCreation.leave(this, deserter = true)
+                option("Show me the remaining clay.") {
+                    open("stealing_creation_clay_status")
                 }
-                option("No, I'll keep playing.")
+                option("I want to quit!") {
+                    npc<Neutral>("If you leave the game early you will not score any points for that game, and you will be unable to join a new game for five minutes.")
+                    choice {
+                        option("Yes, I want to leave.") {
+                            StealingCreation.leave(this, deserter = true)
+                        }
+                        option("No, I'll keep playing.")
+                    }
+                }
+                option("Never mind.")
             }
         }
 

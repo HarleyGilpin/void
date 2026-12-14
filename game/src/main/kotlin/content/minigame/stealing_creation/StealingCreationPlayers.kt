@@ -16,6 +16,7 @@ import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.male
 import world.gregs.voidps.engine.entity.character.player.name
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
+import world.gregs.voidps.engine.entity.character.player.skill.level.Level
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.moveAll
 import world.gregs.voidps.engine.inv.moveToLimit
@@ -35,6 +36,8 @@ class StealingCreationPlayers : Script {
         playerOperate("Give to") { (target) ->
             if (sameTeam(this, target)) {
                 openGive(target)
+            } else if (controller(this) != null) {
+                message("You can only give items to players on your team.")
             }
         }
 
@@ -95,6 +98,9 @@ class StealingCreationPlayers : Script {
 
         itemOnPlayerOperate("*_class_*,*_stealing_creation_*,elemental_rune,catalytic_rune,clay_deposit_scroll") { (target, _, item) ->
             if (!sameTeam(this, target)) {
+                if (controller(this) != null) {
+                    message("You can only give items to players on your team.")
+                }
                 return@itemOnPlayerOperate
             }
             if (inventory.moveToLimit(item.id, item.amount, target.inventory) <= 0) {
@@ -137,7 +143,7 @@ class StealingCreationPlayers : Script {
     }
 
     /**
-     * Takes a whole stack of one random item, fails against much better thieves but never stuns
+     * Takes a whole stack of one random item, can fail and is refused against much better thieves, but never stuns
      */
     private suspend fun Player.pickpocket(target: Player) {
         val team = team(this) ?: return
@@ -146,7 +152,7 @@ class StealingCreationPlayers : Script {
             return
         }
         if (inCombat || target.inCombat) {
-            message("You can't do this while you're under combat.")
+            message("You can't pickpocket during combat.")
             return
         }
         if (target.hasClock("stealing_creation_kiln_protection")) {
@@ -169,6 +175,11 @@ class StealingCreationPlayers : Script {
         message("You attempt to pick ${target.name}'s pocket.")
         anim("pick_pocket")
         delay(2)
+        // Guessed chance, recordings only show that attempts can fail
+        if (!Level.success(levels.get(Skill.Thieving), PICKPOCKET_CHANCE)) {
+            message("You fail to pick ${target.name}'s pocket.")
+            return
+        }
         val item = target.inventory.items.filter { it.isNotEmpty() }.randomOrNull(random)
         if (item == null) {
             message("${target.name} doesn't seem to have anything in ${if (target.male) "his" else "her"} pockets.")
@@ -182,5 +193,6 @@ class StealingCreationPlayers : Script {
 
     companion object {
         private const val THIEVING_GAP = 20
+        private val PICKPOCKET_CHANCE = 100..250
     }
 }

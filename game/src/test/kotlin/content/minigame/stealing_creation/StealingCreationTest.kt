@@ -1,5 +1,6 @@
 package content.minigame.stealing_creation
 
+import FakeRandom
 import WorldTest
 import containsMessage
 import content.entity.combat.Target
@@ -35,6 +36,7 @@ import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.timer.toTicks
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Tile
+import world.gregs.voidps.type.setRandom
 import java.util.concurrent.TimeUnit
 
 internal class StealingCreationTest : WorldTest() {
@@ -220,10 +222,26 @@ internal class StealingCreationTest : WorldTest() {
         assertEquals(4, red.inventory.count("sacred_clay_class_2"))
 
         red.levels.set(Skill.Thieving, 50)
+        setRandom(object : FakeRandom() {
+            override fun nextInt(until: Int) = until - 1
+        })
+        blue.playerOption(red, "Pickpocket")
+        tick(4)
+        assertTrue(blue.containsMessage("You fail to pick"))
+        assertEquals(4, red.inventory.count("sacred_clay_class_2"))
+
+        setRandom(object : FakeRandom() {
+            override fun nextInt(until: Int) = 0
+        })
         blue.playerOption(red, "Pickpocket")
         tick(4)
         assertEquals(3, red.inventory.count("sacred_clay_class_2"))
         assertEquals(1, blue.inventory.count("sacred_clay_class_2"))
+        assertTrue(red.containsMessage("You have been pickpocketed by"))
+
+        blue.playerOption(red, "Give to")
+        tick()
+        assertTrue(blue.containsMessage("You can only give items to players on your team."))
     }
 
     @Test

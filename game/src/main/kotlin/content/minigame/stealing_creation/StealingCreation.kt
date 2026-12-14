@@ -101,6 +101,7 @@ class StealingCreation : Script {
         inc("stealing_creation_deaths")
         if (killer != null && controller(killer) == npc) {
             killer.inc("stealing_creation_kills")
+            killer.message("You killed $name!")
         }
         val items = (inventory.items + equipment.items).filter { it.isNotEmpty() && !it.id.startsWith("cape_stealing_creation") }
         val kept = if (praying("protect_item")) items.maxByOrNull { it.def.cost * it.amount } else null
