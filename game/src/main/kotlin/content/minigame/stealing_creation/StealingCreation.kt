@@ -19,6 +19,7 @@ import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.npc.NPC
 import world.gregs.voidps.engine.entity.character.npc.NPCs
 import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.isAdmin
 import world.gregs.voidps.engine.entity.character.player.name
 import world.gregs.voidps.engine.entity.item.Item
 import world.gregs.voidps.engine.entity.item.floor.FloorItems
@@ -106,7 +107,8 @@ class StealingCreation : Script {
         val items = (inventory.items + equipment.items).filter { it.isNotEmpty() && !it.id.startsWith("cape_stealing_creation") }
         val kept = if (praying("protect_item")) items.maxByOrNull { it.def.cost * it.amount } else null
         for (item in items) {
-            if (item == kept) {
+            // Admins can spawn items, so nothing they carry is ever dropped for others
+            if (item == kept || isAdmin()) {
                 continue
             }
             FloorItems.add(tile, item.id, item.amount, owner = killer ?: this)

@@ -4,6 +4,7 @@ import FakeRandom
 import WorldTest
 import containsMessage
 import content.entity.combat.Target
+import content.entity.combat.hit.damage
 import content.entity.effect.transform
 import content.skill.summoning.FamiliarSpecialMoves
 import content.skill.summoning.castFamiliarSpecial
@@ -30,6 +31,7 @@ import world.gregs.voidps.engine.entity.character.player.PlayerRights
 import world.gregs.voidps.engine.entity.character.player.rights
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.item.Item
+import world.gregs.voidps.engine.entity.item.floor.FloorItems
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.beastOfBurden
@@ -187,6 +189,31 @@ internal class StealingCreationTest : WorldTest() {
         red.tele(StealingCreation.plotTile(npc, StealingCreation.PLOTS - 1).add(3, 2))
         tick()
         assertFalse(Target.attackable(blue, red))
+    }
+
+    @Test
+    fun `Killed players drop their items but admins drop nothing`() {
+        val (blue, red) = start()
+        val npc = StealingCreation.controller(blue)!!
+        val middle = StealingCreation.origin(npc).add(30, 30)
+        blue.tele(middle)
+        red.tele(middle.addX(1))
+        red.inventory.add("sacred_clay_class_1", 2)
+        tick()
+        val deathTile = red.tile
+
+        red.damage(10_000, source = blue)
+        tick(10)
+        assertTrue(FloorItems.at(deathTile).any { it.id == "sacred_clay_class_1" })
+        assertTrue(blue.containsMessage("You killed"))
+
+        blue.rights = PlayerRights.Admin
+        blue.inventory.add("sacred_clay_class_1", 2)
+        val adminTile = blue.tile
+        blue.damage(10_000, source = red)
+        tick(10)
+        assertTrue(FloorItems.at(adminTile).none { it.id == "sacred_clay_class_1" })
+        assertEquals(0, blue.inventory.count("sacred_clay_class_1"))
     }
 
     @Test
