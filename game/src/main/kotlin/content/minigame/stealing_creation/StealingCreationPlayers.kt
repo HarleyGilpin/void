@@ -1,0 +1,179 @@
+package content.minigame.stealing_creation
+
+import content.entity.combat.inCombat
+import content.entity.player.dialogue.type.intEntry
+import content.minigame.stealing_creation.StealingCreation.Companion.controller
+import content.minigame.stealing_creation.StealingCreation.Companion.safe
+import content.minigame.stealing_creation.StealingCreation.Companion.team
+import content.social.trade.offer
+import world.gregs.voidps.engine.Script
+import world.gregs.voidps.engine.client.message
+import world.gregs.voidps.engine.client.ui.close
+import world.gregs.voidps.engine.client.ui.menu
+import world.gregs.voidps.engine.client.ui.open
+import world.gregs.voidps.engine.client.variable.hasClock
+import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.name
+import world.gregs.voidps.engine.entity.character.player.skill.Skill
+import world.gregs.voidps.engine.inv.inventory
+import world.gregs.voidps.engine.inv.moveAll
+import world.gregs.voidps.engine.inv.moveToLimit
+import world.gregs.voidps.type.random
+
+/**
+ * Stealing from the other team and handing items to team-mates
+ * https://runescape.wiki/w/Stealing_Creation?oldid=5087110#Pickpocketing
+ */
+class StealingCreationPlayers : Script {
+
+    init {
+        playerOperate("Pickpocket") { (target) ->
+            pickpocket(target)
+        }
+
+        playerOperate("Give to") { (target) ->
+            if (sameTeam(this, target)) {
+                openGive(target)
+            }
+        }
+
+        interfaceOption(id = "trade_side:offer") { (item, _, option) ->
+            if (menu != "stealing_creation_trade") {
+                return@interfaceOption
+            }
+            val amount = when (option) {
+                "Offer" -> 1
+                "Offer-5" -> 5
+                "Offer-10" -> 10
+                "Offer-All" -> Int.MAX_VALUE
+                "Offer-X" -> intEntry("Enter amount:")
+                else -> return@interfaceOption
+            }
+            inventory.moveToLimit(item.id, amount, offer)
+        }
+
+        interfaceOption(id = "stealing_creation_trade:offer_options") { (item, _, option) ->
+            val amount = when (option) {
+                "Remove" -> 1
+                "Remove-5" -> 5
+                "Remove-10" -> 10
+                "Remove-All" -> Int.MAX_VALUE
+                "Remove-X" -> intEntry("Enter amount:")
+                else -> return@interfaceOption
+            }
+            offer.moveToLimit(item.id, amount, inventory)
+        }
+
+        interfaceOption("Accept", "stealing_creation_trade:accept") {
+            val target: Player = get("stealing_creation_give_target") ?: return@interfaceOption
+            if (!sameTeam(this, target)) {
+                close("stealing_creation_trade")
+                return@interfaceOption
+            }
+            val items = offer.items.filter { it.isNotEmpty() }
+            if (!offer.moveAll(target.inventory)) {
+                message("They don't have enough inventory space.") // TODO proper message
+                return@interfaceOption
+            }
+            if (items.isNotEmpty()) {
+                target.message("$name has given you some items.") // TODO proper message
+            }
+            close("stealing_creation_trade")
+        }
+
+        interfaceOption("Decline", "stealing_creation_trade:decline") {
+            close("stealing_creation_trade")
+        }
+
+        interfaceClosed("stealing_creation_trade") {
+            clear("stealing_creation_give_target")
+            offer.moveAll(inventory)
+            interfaces.close("trade_side")
+            interfaces.open("inventory")
+        }
+
+        itemOnPlayerOperate("*_class_*,*_stealing_creation_*,elemental_rune,catalytic_rune,clay_deposit_scroll") { (target, _, item) ->
+            if (!sameTeam(this, target)) {
+                return@itemOnPlayerOperate
+            }
+            if (inventory.moveToLimit(item.id, item.amount, target.inventory) <= 0) {
+                message("They don't have enough inventory space.") // TODO proper message
+                return@itemOnPlayerOperate
+            }
+            target.message("$name has given you ${item.def.name.lowercase()}.") // TODO proper message
+        }
+
+        combatAttack { attack ->
+            val target = attack.target as? Player ?: return@combatAttack
+            if (attack.damage <= 0 || controller(this) == null || controller(this) != controller(target)) {
+                return@combatAttack
+            }
+            // 5 points per hitpoint of damage, life points are ten times hitpoints
+            inc("stealing_creation_damage", attack.damage / 2)
+        }
+    }
+
+    /**
+     * One-way trade screen, offered items go to the team-mate on accept
+     */
+    private fun Player.openGive(target: Player) {
+        set("stealing_creation_give_target", target)
+        open("stealing_creation_trade")
+        interfaces.close("inventory")
+        interfaces.open("trade_side")
+        interfaces.sendText("stealing_creation_trade", "title", "Giving items to: ${target.name}")
+        interfaces.sendText("stealing_creation_trade", "name", target.name)
+        interfaces.sendText("stealing_creation_trade", "slots", "has ${target.inventory.spaces} free inventory slots.")
+        interfaceOptions.send("stealing_creation_trade", "offer_options")
+        interfaceOptions.unlockAll("stealing_creation_trade", "offer_options", 0 until 28)
+        interfaceOptions.send("trade_side", "offer")
+        interfaceOptions.unlockAll("trade_side", "offer", 0 until 28)
+    }
+
+    private fun sameTeam(player: Player, target: Player): Boolean {
+        val team = team(player) ?: return false
+        return controller(player) == controller(target) && team(target) == team
+    }
+
+    /**
+     * Takes a whole stack of one random item, fails against much better thieves but never stuns
+     */
+    private suspend fun Player.pickpocket(target: Player) {
+        val team = team(this) ?: return
+        val enemy = team(target)
+        if (enemy == null || enemy == team || controller(this) != controller(target)) {
+            return
+        }
+        if (inCombat || target.inCombat) {
+            message("You can't pickpocket while in combat.") // TODO proper message
+            return
+        }
+        if (safe(target) || target.hasClock("stealing_creation_kiln_protection")) {
+            message("You can't pickpocket that player at the moment.") // TODO proper message
+            return
+        }
+        if (inventory.isFull()) {
+            message("You don't have enough inventory space.") // TODO proper message
+            return
+        }
+        face(target)
+        anim("pick_pocket")
+        delay(2)
+        if (target.levels.get(Skill.Thieving) >= levels.get(Skill.Thieving) + THIEVING_GAP) {
+            message("You fail to pick their pocket.") // TODO proper message
+            return
+        }
+        val item = target.inventory.items.filter { it.isNotEmpty() }.randomOrNull(random)
+        if (item == null) {
+            message("They don't have anything worth taking.") // TODO proper message
+            return
+        }
+        target.inventory.moveToLimit(item.id, item.amount, inventory)
+        message("You pick ${target.name}'s pocket.")
+        target.message("Someone has picked your pocket!") // TODO proper message
+    }
+
+    companion object {
+        private const val THIEVING_GAP = 20
+    }
+}

@@ -1,0 +1,582 @@
+package content.minigame.stealing_creation
+
+import content.entity.combat.attackers
+import content.entity.combat.damageDealers
+import content.entity.effect.clearTransform
+import content.skill.prayer.praying
+import content.skill.summoning.dismissFamiliar
+import content.skill.summoning.follower
+import world.gregs.voidps.engine.Script
+import world.gregs.voidps.engine.client.clearHinted
+import world.gregs.voidps.engine.client.message
+import world.gregs.voidps.engine.client.ui.close
+import world.gregs.voidps.engine.client.ui.open
+import world.gregs.voidps.engine.client.variable.start
+import world.gregs.voidps.engine.data.Settings
+import world.gregs.voidps.engine.data.definition.Areas
+import world.gregs.voidps.engine.data.definition.Tables
+import world.gregs.voidps.engine.entity.character.move.tele
+import world.gregs.voidps.engine.entity.character.npc.NPC
+import world.gregs.voidps.engine.entity.character.npc.NPCs
+import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.name
+import world.gregs.voidps.engine.entity.item.Item
+import world.gregs.voidps.engine.entity.item.floor.FloorItems
+import world.gregs.voidps.engine.entity.obj.GameObjects
+import world.gregs.voidps.engine.get
+import world.gregs.voidps.engine.inv.add
+import world.gregs.voidps.engine.inv.beastOfBurden
+import world.gregs.voidps.engine.inv.clear
+import world.gregs.voidps.engine.inv.equipment
+import world.gregs.voidps.engine.inv.inventory
+import world.gregs.voidps.engine.map.instance.Instances
+import world.gregs.voidps.engine.map.zone.DynamicZones
+import world.gregs.voidps.engine.timer.Timer
+import world.gregs.voidps.engine.timer.epochSeconds
+import world.gregs.voidps.engine.timer.toTicks
+import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
+import world.gregs.voidps.type.Tile
+import world.gregs.voidps.type.Zone
+import world.gregs.voidps.type.random
+import java.util.concurrent.TimeUnit
+
+/**
+ * Runs games of Stealing Creation. Each game is built in its own instance and controlled by the mystic in the blue base,
+ * which holds the arena's plots, both teams and their stores of deposited items.
+ * https://runescape.wiki/w/Stealing_Creation?oldid=5087110
+ */
+class StealingCreation : Script {
+
+    init {
+        npcTimerStart("stealing_creation_game") { 1 }
+
+        npcTimerTick("stealing_creation_game") {
+            gameTick()
+        }
+
+        playerDeath { onDeath ->
+            val npc = controller(this) ?: return@playerDeath
+            val team = team(this) ?: return@playerDeath
+            onDeath.dropItems = false
+            onDeath.teleport = respawnTile(npc, team)
+            dropAll(npc)
+        }
+
+        playerDespawn {
+            if (controller(this) != null) {
+                leave(this, deserter = false)
+            }
+        }
+    }
+
+    private fun NPC.gameTick(): Int {
+        val ticks = inc("stealing_creation_ticks")
+        if (ticks % BARRIER_DECAY_TICKS == 0) {
+            StealingCreationBarriers.decay(this)
+        }
+        if (ticks >= this["stealing_creation_end_tick", gameTicks]) {
+            endGame(this)
+            return Timer.CANCEL
+        }
+        return Timer.CONTINUE
+    }
+
+    /**
+     * Drops everything carried where the player died, owned by whoever did the most damage.
+     * Protect Item keeps the single most valuable item and the team cape is never dropped.
+     * https://runescape.wiki/w/Stealing_Creation?oldid=5087110#Death
+     */
+    private fun Player.dropAll(npc: NPC) {
+        val killer = damageDealers.maxByOrNull { it.value }?.key as? Player
+        inc("stealing_creation_deaths")
+        if (killer != null && controller(killer) == npc) {
+            killer.inc("stealing_creation_kills")
+        }
+        val items = (inventory.items + equipment.items).filter { it.isNotEmpty() && !it.id.startsWith("cape_stealing_creation") }
+        val kept = if (praying("protect_item")) items.maxByOrNull { it.def.cost * it.amount } else null
+        for (item in items) {
+            if (item == kept) {
+                continue
+            }
+            FloorItems.add(tile, item.id, item.amount, owner = killer ?: this)
+        }
+        val cape = equipment[EquipSlot.Cape.index]
+        inventory.clear()
+        equipment.clear()
+        if (cape.isNotEmpty()) {
+            equipment.transaction { set(EquipSlot.Cape.index, cape) }
+        }
+        if (kept != null) {
+            inventory.add(kept.id, kept.amount)
+        }
+    }
+
+    companion object {
+        const val PLOTS = 64
+        const val PLOT_SIZE = 8
+        const val GRID = 8
+        const val START_CLAY = 60
+        private const val BARRIER_DECAY_TICKS = 64
+        private const val SKILL_PLOTS = 19
+        private const val OBSTACLE_PLOTS = 12
+        private const val DESERTER_MINUTES = 5L
+        private const val WIN_BONUS = 1.1
+        private val gameTicks: Int
+            get() = TimeUnit.MINUTES.toTicks(Settings["stealingCreation.gameMinutes", 20])
+
+        private val resources = listOf("rock", "tree", "pool", "swarm")
+        private val obstacles = listOf("rift", "wall", "fog", "large_rock", "altar")
+        private val mystics = listOf("stealing_creation_mystic", "stealing_creation_mystic_2", "stealing_creation_mystic_3", "stealing_creation_mystic_5")
+
+        /**
+         * Tiles a player can respawn on inside a barrier, local to its plot
+         */
+        private val entrances = listOf(2 to 2, 2 to 3, 2 to 4, 3 to 2, 3 to 4, 4 to 2, 4 to 4, 5 to 2, 5 to 3, 5 to 4)
+
+        /**
+         * Reward points per game by personal score, 1 per 1,000 points up to 20,000 then by bracket
+         * https://runescape.wiki/w/Stealing_Creation?oldid=5087110#Rewards
+         */
+        private val rewardBrackets = listOf(20_000, 22_000, 26_000, 34_000, 50_000, 82_000, 146_000)
+
+        fun controller(player: Player): NPC? = player.get<NPC>("stealing_creation_controller")?.takeIf { it.index != -1 }
+
+        /**
+         * The team [player] is playing for, null when not in a game
+         */
+        fun team(player: Player): String? {
+            if (controller(player) == null) {
+                return null
+            }
+            return player["stealing_creation_team", "none"].takeIf { it != "none" }
+        }
+
+        fun players(npc: NPC, team: String): MutableList<Player> = npc.getOrPut("stealing_creation_$team") { mutableListOf() }
+
+        fun origin(npc: NPC): Tile = Tile(npc["stealing_creation_arena_x", 0], npc["stealing_creation_arena_y", 0])
+
+        /**
+         * Index of the 8x8 plot [tile] is in, or -1 when outside the arena
+         */
+        fun plot(npc: NPC, tile: Tile): Int {
+            val origin = origin(npc)
+            if (tile.x < origin.x || tile.y < origin.y || tile.level != origin.level) {
+                return -1
+            }
+            val x = (tile.x - origin.x) / PLOT_SIZE
+            val y = (tile.y - origin.y) / PLOT_SIZE
+            if (x >= GRID || y >= GRID) {
+                return -1
+            }
+            return x + y * GRID
+        }
+
+        fun plotTile(npc: NPC, index: Int): Tile = origin(npc).add((index % GRID) * PLOT_SIZE, (index / GRID) * PLOT_SIZE)
+
+        /**
+         * What was placed on a plot: base, empty, kiln, altar, fog, rift, wall, large_rock, reserved_* or a resource and its class such as rock_3
+         */
+        fun plotType(npc: NPC, index: Int): String = npc.get<List<String>>("stealing_creation_plots")!![index]
+
+        /**
+         * The team which owns a plot, either their base or a barrier they've built, or "none"
+         */
+        fun plotOwner(npc: NPC, index: Int): String = npc.get<MutableList<String>>("stealing_creation_owners")!![index]
+
+        fun setPlotOwner(npc: NPC, index: Int, team: String) {
+            npc.get<MutableList<String>>("stealing_creation_owners")!![index] = team
+        }
+
+        /**
+         * Players can't be attacked or pickpocketed on a plot their team owns, either their base or inside a barrier they've built
+         * https://runescape.wiki/w/Stealing_Creation?oldid=5087110#Barriers
+         */
+        fun safe(player: Player): Boolean {
+            val npc = controller(player) ?: return false
+            val team = team(player) ?: return false
+            val index = plot(npc, player.tile)
+            if (index == -1 || plotOwner(npc, index) != team) {
+                return false
+            }
+            if (plotType(npc, index) == "base") {
+                return true
+            }
+            val origin = plotTile(npc, index)
+            return player.tile.x - origin.x in 2..5 && player.tile.y - origin.y in 2..5
+        }
+
+        /**
+         * Respawn inside the team's barrier closest to their base, or in the base when they have none
+         */
+        fun respawnTile(npc: NPC, team: String): Tile {
+            val base = baseIndex(team)
+            val baseTile = plotTile(npc, base)
+            val best = (0 until PLOTS)
+                .filter { it != base && plotOwner(npc, it) == team }
+                .minByOrNull { plotTile(npc, it).distanceTo(baseTile) }
+                ?: return spawnTile(baseTile, team)
+            val (x, y) = entrances.random(random)
+            return plotTile(npc, best).add(x, y)
+        }
+
+        fun baseIndex(team: String) = if (team == "blue") 0 else PLOTS - 1
+
+        /**
+         * Builds a new arena and moves both teams into it
+         */
+        fun start(blue: List<Player>, red: List<Player>) {
+            val region = Instances.small()
+            val origin = region.tile
+            val plots = MutableList(PLOTS) { "empty" }
+            val rotations = IntArray(PLOTS)
+            layout(plots, rotations)
+            val entries = mutableListOf<Triple<Zone, Zone, Int>>()
+            for (index in 0 until PLOTS) {
+                val template = plots[index]
+                val from = Zone(Tables.int("stealing_creation_plots.$template.zone_x"), Tables.int("stealing_creation_plots.$template.zone_y"), 0)
+                val to = origin.add((index % GRID) * PLOT_SIZE, (index / GRID) * PLOT_SIZE).zone
+                entries.add(Triple(from, to, rotations[index]))
+            }
+            get<DynamicZones>().copy(entries)
+            val blueBase = origin
+            val redBase = origin.add((GRID - 1) * PLOT_SIZE, (GRID - 1) * PLOT_SIZE)
+            val npc = NPCs.add(mystics.random(random), blueBase.add(4, 2))
+            val redMystic = NPCs.add(mystics.random(random), redBase.add(3, 5))
+            npc["stealing_creation_arena_x"] = origin.x
+            npc["stealing_creation_arena_y"] = origin.y
+            npc["stealing_creation_plots"] = plots.toList()
+            npc["stealing_creation_rotations"] = rotations
+            npc["stealing_creation_owners"] = MutableList(PLOTS) { "none" }.also {
+                it[baseIndex("blue")] = "blue"
+                it[baseIndex("red")] = "red"
+            }
+            npc["stealing_creation_clay"] = IntArray(PLOTS) { if (resourceClass(plots[it]) > 0) START_CLAY else 0 }
+            npc["stealing_creation_barrier_class"] = IntArray(PLOTS)
+            npc["stealing_creation_barrier_hp"] = IntArray(PLOTS)
+            npc["stealing_creation_mystic"] = true
+            redMystic["stealing_creation_mystic"] = true
+            redMystic["stealing_creation_game"] = npc
+            npc["stealing_creation_game"] = npc
+            placeDoors(blueBase, "blue")
+            placeDoors(redBase, "red")
+            for (player in blue) {
+                join(npc, player, "blue")
+            }
+            for (player in red) {
+                join(npc, player, "red")
+            }
+            npc.softTimers.start("stealing_creation_game")
+        }
+
+        /**
+         * Class of clay a resource plot type gives, 0 for anything else
+         */
+        fun resourceClass(type: String): Int {
+            val name = type.substringBeforeLast('_')
+            if (name !in resources) {
+                return 0
+            }
+            return type.substringAfterLast('_').toInt()
+        }
+
+        /**
+         * Places both bases in opposite corners with reserved plots in front of them, 19 resources of random class,
+         * 12 obstacles and one or two kilns in each half of the arena.
+         */
+        private fun layout(plots: MutableList<String>, rotations: IntArray) {
+            plots[0] = "base"
+            plots[index(0, 1)] = "reserved_0"
+            plots[index(1, 0)] = "reserved_1"
+            plots[index(1, 1)] = "reserved_2"
+            val red = baseIndex("red")
+            plots[red] = "base"
+            plots[index(7, 6)] = "reserved_0"
+            plots[index(6, 7)] = "reserved_1"
+            plots[index(6, 6)] = "reserved_2"
+            for (index in listOf(red, index(7, 6), index(6, 7), index(6, 6))) {
+                rotations[index] = 2
+            }
+            for (i in 0 until SKILL_PLOTS) {
+                // One resource of every game is the highest class
+                val tier = if (i == SKILL_PLOTS - 1) 5 else random.nextInt(5)
+                val type = if (tier == 0) "empty" else "${resources.random(random)}_$tier"
+                place(plots, rotations, type, 0 until GRID, 0 until GRID)
+            }
+            for (i in 0 until OBSTACLE_PLOTS) {
+                val type = obstacles.random(random)
+                val index = place(plots, rotations, type, 0 until GRID, 0 until GRID)
+                if (type == "fog" && index != -1) {
+                    rotations[index] = 3
+                }
+            }
+            repeat(random.nextInt(1, 3)) {
+                place(plots, rotations, "kiln", 0 until GRID / 2, 0 until GRID / 2)
+            }
+            repeat(random.nextInt(1, 3)) {
+                place(plots, rotations, "kiln", GRID / 2 until GRID, GRID / 2 until GRID)
+            }
+        }
+
+        private fun index(x: Int, y: Int) = x + y * GRID
+
+        /**
+         * Puts [type] on a random empty plot within [xRange] and [yRange], returns the plot or -1 if they're all taken
+         */
+        private fun place(plots: MutableList<String>, rotations: IntArray, type: String, xRange: IntRange, yRange: IntRange): Int {
+            val free = xRange.flatMap { x -> yRange.map { y -> index(x, y) } }.filter { plots[it] == "empty" }
+            if (free.isEmpty()) {
+                return -1
+            }
+            val index = free.random(random)
+            plots[index] = type
+            rotations[index] = random.nextInt(4)
+            return index
+        }
+
+        /**
+         * Swaps the base template's force fields for ones that only let [team] through
+         */
+        private fun placeDoors(base: Tile, team: String) {
+            for (x in 0 until PLOT_SIZE) {
+                for (y in 0 until PLOT_SIZE) {
+                    val tile = base.add(x, y)
+                    for (obj in GameObjects.at(tile)) {
+                        when (obj.id) {
+                            "force_field_stealing_creation" -> GameObjects.replace(obj, "stealing_creation_base_door_$team")
+                            "force_field_stealing_creation_2" -> GameObjects.replace(obj, "stealing_creation_base_door_${team}_2")
+                        }
+                    }
+                }
+            }
+        }
+
+        private fun spawnTile(base: Tile, team: String): Tile = if (team == "blue") base.add(4, 5) else base.add(3, 2)
+
+        private fun join(npc: NPC, player: Player, team: String) {
+            players(npc, team).add(player)
+            player["stealing_creation_controller"] = npc
+            player["stealing_creation_team"] = team
+            player["minigame_format"] = "stealing_creation"
+            player["in_multi_combat"] = true
+            player["in_pvp"] = true
+            for (key in scoreKeys) {
+                player.clear(key)
+            }
+            player.clear("stealing_creation_kills")
+            player.clear("stealing_creation_deaths")
+            player.equipment.transaction { set(EquipSlot.Cape.index, Item("cape_stealing_creation_$team")) }
+            player.tele(spawnTile(plotTile(npc, baseIndex(team)), team))
+            player.options.set(1, "Attack")
+            player.options.remove("Trade with")
+            player.options.set(4, "Give to")
+            player.options.set(5, "Pickpocket")
+            player["stealing_creation_ticks_left"] = npc["stealing_creation_end_tick", gameTicks] - npc["stealing_creation_ticks", 0]
+            player.open("stealing_creation_overlay")
+            player.message("The game has begun! Gather clay, process it and deposit it in your base.") // TODO proper message
+        }
+
+        private val scoreKeys = listOf(
+            "stealing_creation_gathered",
+            "stealing_creation_processed",
+            "stealing_creation_deposited",
+            "stealing_creation_withdrawn",
+            "stealing_creation_damage",
+        )
+
+        /**
+         * Personal score as shown on the game overlay, before any winning bonus
+         */
+        fun score(player: Player): Int = player["stealing_creation_gathered", 0] +
+            player["stealing_creation_processed", 0] +
+            player["stealing_creation_damage", 0] +
+            depositScore(player)
+
+        private fun depositScore(player: Player) = (player["stealing_creation_deposited", 0] - player["stealing_creation_withdrawn", 0]) * 2
+
+        /**
+         * Ends the game early once every resource has been used up
+         * https://runescape.wiki/w/Stealing_Creation?oldid=5087110#End_of_the_game
+         */
+        fun clayExhausted(npc: NPC) {
+            val ticks = npc["stealing_creation_ticks", 0]
+            val end = npc["stealing_creation_end_tick", gameTicks]
+            val minute = TimeUnit.MINUTES.toTicks(1)
+            if (end - ticks <= minute) {
+                return
+            }
+            npc["stealing_creation_end_tick"] = ticks + minute
+            for (player in players(npc, "blue") + players(npc, "red")) {
+                player.message("<red>All of the sacred clay has been gathered. The game will end in one minute!")
+                player["stealing_creation_ticks_left"] = minute
+                player.close("stealing_creation_overlay")
+                player.open("stealing_creation_overlay")
+            }
+        }
+
+        /**
+         * Removes [player] from their game, [deserter]s can't join another for five minutes.
+         * https://runescape.wiki/w/Stealing_Creation?oldid=5087110#Leaving_the_game
+         */
+        fun leave(player: Player, deserter: Boolean) {
+            val npc = controller(player) ?: return
+            val team = team(player)
+            if (team != null) {
+                players(npc, team).remove(player)
+            }
+            // Whatever the player carried appears in their team's base
+            if (team != null && !npc["stealing_creation_ended", false]) {
+                val items = player.inventory.items + player.equipment.items + player.beastOfBurden.items
+                for (item in items) {
+                    if (item.isNotEmpty() && !item.id.startsWith("cape_stealing_creation")) {
+                        BaseTables.store(player, item.id, item.amount)
+                    }
+                }
+                player.beastOfBurden.clear()
+            }
+            reset(player)
+            player.tele(Areas["stealing_creation_exit"].random())
+            if (deserter) {
+                player.start("stealing_creation_deserter", TimeUnit.MINUTES.toSeconds(DESERTER_MINUTES).toInt(), epochSeconds())
+            }
+            if (npc["stealing_creation_ended", false]) {
+                return
+            }
+            if (players(npc, "blue").isEmpty() || players(npc, "red").isEmpty()) {
+                endGame(npc)
+            }
+        }
+
+        private fun reset(player: Player) {
+            if (player.follower != null) {
+                player.dismissFamiliar()
+            }
+            player.clearTransform()
+            player.attackers.clear()
+            player.damageDealers.clear()
+            player.visuals.hits.clear()
+            player.clearHinted()
+            player.inventory.clear()
+            player.equipment.clear()
+            player.levels.clear()
+            player.clear("stealing_creation_controller")
+            player.clear("stealing_creation_team")
+            player.clear("minigame_format")
+            player.clear("in_multi_combat")
+            player.clear("in_pvp")
+            player.clear("stealing_creation_fog")
+            player.options.remove("Attack")
+            player.options.remove("Give to")
+            player.options.remove("Pickpocket")
+            player.options.set(4, "Trade with")
+            player.close("stealing_creation_overlay")
+            player.close("stealing_creation_kiln")
+        }
+
+        /**
+         * Scores both teams, rewards everyone still playing and sends them back to the camp
+         * https://runescape.wiki/w/Stealing_Creation?oldid=5087110#Scoring
+         */
+        fun endGame(npc: NPC) {
+            if (npc["stealing_creation_ended", false]) {
+                return
+            }
+            npc["stealing_creation_ended"] = true
+            npc.softTimers.stop("stealing_creation_game")
+            val blue = players(npc, "blue").toList()
+            val red = players(npc, "red").toList()
+            val blueTotal = blue.sumOf { score(it) }
+            val redTotal = red.sumOf { score(it) }
+            val winner = when {
+                blueTotal > redTotal -> "blue"
+                redTotal > blueTotal -> "red"
+                else -> "none"
+            }
+            val everyone = blue + red
+            val teams = everyone.associateWith { if (it in blue) "blue" else "red" }
+            val totals = everyone.associateWith { total(it, teams[it] == winner) }
+            for (player in everyone) {
+                val team = teams.getValue(player)
+                val total = totals.getValue(player)
+                showScores(player, team, winner, total, blueTotal, redTotal)
+                showAwards(player, teams, totals)
+                reset(player)
+                player.tele(Areas["stealing_creation_exit"].random())
+                val points = rewardPoints(total)
+                player.inc("stealing_creation_reward_points", points)
+                player.message("Blue team: $blueTotal. Red team: $redTotal.") // TODO proper message
+                player.message(
+                    when (winner) {
+                        team -> "Your team won the game!"
+                        "none" -> "The game was a draw."
+                        else -> "Your team lost the game."
+                    },
+                ) // TODO proper message
+                player.message("You scored $total points and earned $points reward points.") // TODO proper message
+                player.open("stealing_creation_victory")
+            }
+            players(npc, "blue").clear()
+            players(npc, "red").clear()
+            val redMystic: NPC? = npc["stealing_creation_red_mystic"]
+            NPCs.remove(redMystic)
+            NPCs.remove(npc)
+        }
+
+        private fun total(player: Player, won: Boolean): Int {
+            val score = score(player)
+            return if (won) (score * WIN_BONUS).toInt() else score
+        }
+
+        fun rewardPoints(total: Int): Int {
+            if (total < rewardBrackets.first()) {
+                return total / 1000
+            }
+            return 19 + rewardBrackets.count { total >= it }
+        }
+
+        private fun showScores(player: Player, team: String, winner: String, total: Int, blueTotal: Int, redTotal: Int) {
+            player["stealing_creation_score_team"] = if (team == "blue") 1 else 2
+            player["stealing_creation_score_winner"] = when (winner) {
+                "blue" -> 1
+                "red" -> 2
+                else -> 0
+            }
+            player["stealing_creation_score_gathered"] = player["stealing_creation_gathered", 0]
+            player["stealing_creation_score_processed"] = player["stealing_creation_processed", 0]
+            player["stealing_creation_score_deposited"] = depositScore(player)
+            player["stealing_creation_score_damage"] = player["stealing_creation_damage", 0]
+            player["stealing_creation_score_kills"] = player["stealing_creation_kills", 0]
+            player["stealing_creation_score_deaths"] = player["stealing_creation_deaths", 0]
+            player["stealing_creation_score_total"] = total
+            player["stealing_creation_score_blue_total"] = blueTotal
+            player["stealing_creation_score_red_total"] = redTotal
+        }
+
+        /**
+         * Shows who did the most of each activity across both teams
+         */
+        private fun showAwards(player: Player, teams: Map<Player, String>, totals: Map<Player, Int>) {
+            val everyone = teams.keys
+            val awards = listOf<Pair<String, (Player) -> Int>>(
+                "processed" to { it["stealing_creation_processed", 0] },
+                "gathered" to { it["stealing_creation_gathered", 0] },
+                "kills" to { it["stealing_creation_kills", 0] },
+                "deaths" to { it["stealing_creation_deaths", 0] },
+                "damage" to { it["stealing_creation_damage", 0] },
+                "deposited" to { depositScore(it) },
+                "best" to { totals.getValue(it) },
+            )
+            for ((award, value) in awards) {
+                val best = everyone.maxByOrNull(value) ?: continue
+                setAward(player, award, best, teams.getValue(best), value(best))
+            }
+            val worst = everyone.minByOrNull { totals.getValue(it) } ?: return
+            setAward(player, "worst", worst, teams.getValue(worst), totals.getValue(worst))
+        }
+
+        private fun setAward(player: Player, award: String, winner: Player, team: String, value: Int) {
+            player["stealing_creation_award_${award}_name"] = winner.name
+            player["stealing_creation_award_${award}_team"] = if (team == "blue") 1 else 2
+            player["stealing_creation_award_${award}_score"] = value
+        }
+    }
+}

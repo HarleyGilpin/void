@@ -12,8 +12,10 @@ import content.minigame.castle_wars.CastleWars
 import content.minigame.duel_arena.Duel
 import content.minigame.duel_arena.DuelStage
 import content.minigame.duel_arena.duel
+import content.minigame.stealing_creation.StealingCreation
 import content.skill.magic.spell.spell
 import content.skill.melee.weapon.combatStyle
+import content.skill.melee.weapon.fightStyle
 import content.skill.ranged.ammo
 import content.skill.slayer.categories
 import content.skill.summoning.isFamiliar
@@ -106,6 +108,9 @@ object Target {
             if (sourceTeam != null || targetTeam != null) {
                 return castleWarsAttackable(source, sourceTeam, targetTeam, message)
             }
+            if (StealingCreation.controller(source) != null || StealingCreation.controller(target) != null) {
+                return stealingCreationAttackable(source, target, message)
+            }
             if (!Settings["combat.pvp", true]) {
                 if (message) source.message("Player-vs-player has been disabled in this world.")
                 return false
@@ -192,6 +197,32 @@ object Target {
                 // https://youtu.be/UUiSohxhRuw?t=94
                 source.message("${sourceTeam.toTitleCase()} wants you to kill your enemies!")
             }
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Only the other team can be attacked, and not while they're safe in their own base or barriers, using a kiln, or hidden in fog from range
+     * https://runescape.wiki/w/Stealing_Creation?oldid=5087110#Combat
+     */
+    private fun stealingCreationAttackable(source: Player, target: Player, message: Boolean): Boolean {
+        val sourceTeam = StealingCreation.team(source)
+        val targetTeam = StealingCreation.team(target)
+        if (sourceTeam == null || targetTeam == null || StealingCreation.controller(source) != StealingCreation.controller(target)) {
+            if (message) source.message("You can only attack players taking part in the game.") // TODO proper message
+            return false
+        }
+        if (sourceTeam == targetTeam) {
+            if (message) source.message("You can't attack your own team.") // TODO proper message
+            return false
+        }
+        if (StealingCreation.safe(target) || target.hasClock("stealing_creation_kiln_protection")) {
+            if (message) source.message("That player is protected at the moment.") // TODO proper message
+            return false
+        }
+        if ((target["stealing_creation_fog", false] || source["stealing_creation_fog", false]) && source.fightStyle != "melee") {
+            if (message) source.message("You can't see your target through the fog.") // TODO proper message
             return false
         }
         return true

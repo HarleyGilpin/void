@@ -1,0 +1,252 @@
+package content.minigame.stealing_creation
+
+import content.bot.BotCommands
+import content.bot.BotManager
+import content.bot.isBot
+import content.skill.summoning.follower
+import world.gregs.voidps.engine.Script
+import world.gregs.voidps.engine.client.message
+import world.gregs.voidps.engine.client.ui.close
+import world.gregs.voidps.engine.client.ui.open
+import world.gregs.voidps.engine.client.variable.hasClock
+import world.gregs.voidps.engine.client.variable.remaining
+import world.gregs.voidps.engine.data.Settings
+import world.gregs.voidps.engine.data.definition.Areas
+import world.gregs.voidps.engine.entity.character.move.tele
+import world.gregs.voidps.engine.entity.character.npc.NPC
+import world.gregs.voidps.engine.entity.character.npc.NPCs
+import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.combatLevel
+import world.gregs.voidps.engine.entity.character.player.skill.Skill
+import world.gregs.voidps.engine.entity.obj.GameObject
+import world.gregs.voidps.engine.get
+import world.gregs.voidps.engine.inv.equipment
+import world.gregs.voidps.engine.inv.inventory
+import world.gregs.voidps.engine.timer.Timer
+import world.gregs.voidps.engine.timer.epochSeconds
+import world.gregs.voidps.engine.timer.toTicks
+import world.gregs.voidps.type.Tile
+import java.util.concurrent.TimeUnit
+
+/**
+ * The free-for-all waiting enclosures. A game starts two minutes after both teams have five players.
+ * https://runescape.wiki/w/Stealing_Creation?oldid=5087110#Joining_a_game
+ */
+class StealingCreationLobby : Script {
+
+    init {
+        objectOperate("Climb-over", "stealing_creation_stile,stealing_creation_stile_2") { (target) ->
+            val team = if (target.id == "stealing_creation_stile") "blue" else "red"
+            if (tile in Areas["stealing_creation_${team}_lobby"]) {
+                climb(target, inside = false)
+                return@objectOperate
+            }
+            if (!canJoin(team)) {
+                return@objectOperate
+            }
+            // Joined before climbing so players clicking at the same time are balanced
+            join(this, team)
+            climb(target, inside = true)
+        }
+
+        exited("stealing_creation_blue_lobby") {
+            leaveLobby("blue")
+        }
+
+        exited("stealing_creation_red_lobby") {
+            leaveLobby("red")
+        }
+
+        playerDespawn {
+            for (team in listOf("blue", "red")) {
+                if (tile in Areas["stealing_creation_${team}_lobby"]) {
+                    tele(Areas["stealing_creation_exit"].random())
+                    leaveLobby(team)
+                }
+            }
+        }
+
+        teleportTakeOff("*") {
+            if (tile in Areas["stealing_creation_blue_lobby"] || tile in Areas["stealing_creation_red_lobby"]) {
+                message("A magical force prevents you from teleporting from the waiting area.") // TODO proper message
+                return@teleportTakeOff false
+            }
+            true
+        }
+
+        npcTimerStart("stealing_creation_lobby") { 1 }
+
+        npcTimerTick("stealing_creation_lobby") {
+            countDown()
+        }
+    }
+
+    private suspend fun Player.climb(stile: GameObject, inside: Boolean) {
+        // Stiles face east, the enclosures are on the west side
+        val destination = if (inside) Tile(stile.tile.x - 1, tile.y) else Tile(stile.tile.x + 2, tile.y)
+        face(stile)
+        anim("climb_over_stile")
+        delay(2)
+        // A game can start mid-climb
+        if (StealingCreation.controller(this) == null) {
+            tele(destination)
+        }
+    }
+
+    companion object {
+        /**
+         * Puts [player] in the waiting area of the weaker team
+         */
+        fun assign(player: Player) {
+            val team = if (strength("blue") <= strength("red")) "blue" else "red"
+            if (!player.canJoin(team)) {
+                return
+            }
+            player.tele(Areas["stealing_creation_${team}_lobby"].random())
+            join(player, team)
+        }
+
+        /**
+         * Players must bring nothing with them and can't join the bigger team, or the stronger one when sizes are even
+         */
+        private fun Player.canJoin(team: String): Boolean {
+            if (hasClock("stealing_creation_deserter", epochSeconds())) {
+                val minutes = (remaining("stealing_creation_deserter", epochSeconds()) + 59) / 60
+                message("You have betrayed the mystics and must wait $minutes ${if (minutes == 1) "minute" else "minutes"}.") // TODO proper message
+                return false
+            }
+            if (!inventory.isEmpty() || !equipment.isEmpty() || follower != null) {
+                message("You may not take any items or followers into Stealing Creation. You can use the deposit box to store them.") // TODO proper message
+                return false
+            }
+            val enemy = if (team == "blue") "red" else "blue"
+            // Head count first so teams fill evenly, otherwise one strong player locks their team below the minimum
+            val size = waiting(team).size
+            val enemySize = waiting(enemy).size
+            if (size > enemySize || (size == enemySize && strength(team) > strength(enemy))) {
+                message("That team is too strong already, join the other team instead.") // TODO proper message
+                return false
+            }
+            return true
+        }
+
+        private fun strength(team: String) = waiting(team).sumOf { skillTotal(it) + combatTotal(it) }
+
+        private fun skillTotal(player: Player) = skillingSkills.sumOf { player.levels.get(it) }
+
+        private fun combatTotal(player: Player) = player.combatLevel
+
+        private fun join(player: Player, team: String) {
+            val list = waiting(team)
+            if (player in list) {
+                return
+            }
+            list.add(player)
+            player.open("stealing_creation")
+            refresh()
+            if (!player.isBot) {
+                topUp()
+            }
+            val mystic = headMystic()
+            if (enoughPlayers() && !mystic.softTimers.contains("stealing_creation_lobby")) {
+                mystic["stealing_creation_countdown"] = TimeUnit.MINUTES.toTicks(Settings["stealingCreation.lobbyMinutes", 2])
+                mystic.softTimers.start("stealing_creation_lobby")
+                refresh()
+            }
+        }
+
+        private fun Player.leaveLobby(team: String) {
+            if (!waiting(team).remove(this)) {
+                return
+            }
+            close("stealing_creation")
+            clear("stealing_creation_lobby_countdown")
+            if (!enoughPlayers()) {
+                val mystic = headMystic()
+                mystic.softTimers.stop("stealing_creation_lobby")
+                mystic.clear("stealing_creation_countdown")
+            }
+            refresh()
+        }
+
+        private fun NPC.countDown(): Int {
+            if (!enoughPlayers()) {
+                clear("stealing_creation_countdown")
+                refresh()
+                return Timer.CANCEL
+            }
+            val remaining = dec("stealing_creation_countdown")
+            if (remaining > 0) {
+                return Timer.CONTINUE
+            }
+            clear("stealing_creation_countdown")
+            val blue = waiting("blue").toList()
+            val red = waiting("red").toList()
+            waiting("blue").clear()
+            waiting("red").clear()
+            for (player in blue + red) {
+                player.close("stealing_creation")
+                player.clear("stealing_creation_lobby_countdown")
+            }
+            StealingCreation.start(blue, red)
+            return Timer.CANCEL
+        }
+
+        /**
+         * Shows both teams' combat and skill totals, their sizes and how long until the game starts
+         */
+        private fun refresh() {
+            val countdown = headMystic()["stealing_creation_countdown", 0]
+            for (team in listOf("blue", "red")) {
+                val enemy = if (team == "blue") "red" else "blue"
+                for (player in waiting(team)) {
+                    player.interfaces.sendText("stealing_creation", "team_skill", waiting(team).sumOf { skillTotal(it) }.toString())
+                    player.interfaces.sendText("stealing_creation", "team_combat", waiting(team).sumOf { combatTotal(it) }.toString())
+                    player.interfaces.sendText("stealing_creation", "enemy_skill", waiting(enemy).sumOf { skillTotal(it) }.toString())
+                    player.interfaces.sendText("stealing_creation", "enemy_combat", waiting(enemy).sumOf { combatTotal(it) }.toString())
+                    player.interfaces.sendText("stealing_creation", "team_waiting", (minimum - waiting(team).size).coerceAtLeast(0).toString())
+                    player.interfaces.sendText("stealing_creation", "enemy_waiting", (minimum - waiting(enemy).size).coerceAtLeast(0).toString())
+                    player["stealing_creation_lobby_team_size"] = waiting(team).size
+                    player["stealing_creation_lobby_enemy_size"] = waiting(enemy).size
+                    player["stealing_creation_lobby_countdown"] = countdown
+                }
+            }
+        }
+
+        /**
+         * Asks for enough bots to fill both teams when a player joins
+         */
+        private fun topUp() {
+            val waiting = waiting("blue").size + waiting("red").size
+            val arriving = get<BotManager>().bots.count { it.allocation == BOT_ALLOCATION && StealingCreation.controller(it.player) == null && it.player !in waiting("blue") && it.player !in waiting("red") }
+            val limit = Settings["bots.minigame.stealing_creation.max", minimum * 2]
+            val needed = (minimum * 2 - waiting - arriving - BotCommands.requested(BOT_ALLOCATION)).coerceAtMost(limit - arriving)
+            BotCommands.request(BOT_ALLOCATION, needed)
+        }
+
+        private const val BOT_ALLOCATION = "stealing_creation"
+
+        private fun enoughPlayers() = waiting("blue").size >= minimum && waiting("red").size >= minimum
+
+        private val minimum: Int
+            get() = Settings["stealingCreation.minTeamSize", 5].coerceAtLeast(1)
+
+        private val skillingSkills = listOf(
+            Skill.Woodcutting,
+            Skill.Mining,
+            Skill.Fishing,
+            Skill.Hunter,
+            Skill.Cooking,
+            Skill.Herblore,
+            Skill.Crafting,
+            Skill.Smithing,
+            Skill.Fletching,
+            Skill.Runecrafting,
+            Skill.Construction,
+        )
+
+        fun waiting(team: String): MutableList<Player> = headMystic().getOrPut("stealing_creation_${team}_waiting") { mutableListOf() }
+
+        private fun headMystic(): NPC = NPCs.findBySpawn(Tile(3134, 3633), "head_mystic")
+    }
+}
