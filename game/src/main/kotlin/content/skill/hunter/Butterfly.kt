@@ -34,7 +34,7 @@ class Butterfly : Script {
 
         npcOperate("Catch", "ruby_harvest,sapphire_glacialis,snowy_knight,black_warlock_feldip_hills") { (target) ->
             val butterfly = Rows.getOrNull("butterflies.${target.id}") ?: return@npcOperate
-            val net = weapon.id == "butterfly_net" || weapon.id == "magic_butterfly_net"
+            val net = weapon.id == "butterfly_net" || weapon.id == "magic_butterfly_net" || weapon.id.endsWith("_clay_butterfly_net")
             val level = if (net) butterfly.int("level") else butterfly.int("level_hands")
             if (!has(Skill.Hunter, level, message = if (net) " to catch this butterfly" else " to catch this butterfly barehanded")) {
                 return@npcOperate
@@ -47,7 +47,7 @@ class Butterfly : Script {
             sound("butterfly_net")
             delay(2)
             var chance = butterfly.intRange("chance")
-            if (weapon.id != "butterfly_net") { // Barehanded or magic net
+            if (weapon.id != "butterfly_net" && !weapon.id.endsWith("_clay_butterfly_net")) { // Barehanded or magic net
                 chance = (chance.first + 20..chance.last + 20)
             }
             if (!Level.success(levels.get(Skill.Hunter), chance)) {

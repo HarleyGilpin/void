@@ -20,7 +20,7 @@ import world.gregs.voidps.engine.queue.weakQueue
 class FletchUnfinished : Script {
 
     init {
-        itemOnItem("knife", "*logs*") { _, toItem ->
+        itemOnItem("knife,sacred_clay_fletching_knife,volatile_clay_fletching_knife", "*logs*") { _, toItem ->
             fletchLogDialog(toItem.id)
         }
     }
@@ -35,7 +35,7 @@ class FletchUnfinished : Script {
 fun Player.fletchLogDialog(
     logId: String,
     animate: Player.() -> Unit = { anim("fletching_log") },
-    hasTool: Player.() -> Boolean = { inventory.contains("knife") },
+    hasTool: Player.() -> Boolean = { inventory.contains("knife") || inventory.contains("sacred_clay_fletching_knife") || inventory.contains("volatile_clay_fletching_knife") },
     onMissingTool: Player.() -> Unit = { message("You need a knife to do that.") },
 ) {
     val displayItems = fletchableProducts(logId)
@@ -68,7 +68,7 @@ fun Player.fletchLog(
     logId: String,
     amount: Int,
     animate: Player.() -> Unit = { anim("fletching_log") },
-    hasTool: Player.() -> Boolean = { inventory.contains("knife") },
+    hasTool: Player.() -> Boolean = { inventory.contains("knife") || inventory.contains("sacred_clay_fletching_knife") || inventory.contains("volatile_clay_fletching_knife") },
     onMissingTool: Player.() -> Unit = { message("You need a knife to do that.") },
 ) {
     if (amount <= 0 || !inventory.contains(logId)) {
