@@ -100,18 +100,25 @@ class ClayGathering : Script {
     }
 
     /**
-     * Gathering is quick with a tool of the same class or higher, slower one class below and very slow beyond that
-     * Guessed values, the wiki only says sources two or more classes above the tool are very slow to gather from
+     * Success chance per attempt, one attempt every [GATHER_DELAY] ticks.
+     * Calibrated to clay gathered per minute with a tool of the same class or better (2010 guide statistics):
+     * class 1: 36, class 2-3 at 99: 35, class 4 at 99: 32-33, class 5 at 99: 26 and at 80: 22.
+     * A tool below the clay's class is slower; how much slower is guessed, the wiki only says two or more classes below is very slow.
+     * https://www.youtube.com/watch?v=1mlpFOF2Fqk&t=3047
      */
     private fun chance(clay: Int, tool: Int): IntRange {
-        if (clay == 1) {
-            return 255..255
+        val base = when (clay) {
+            1 -> return 184..184
+            2, 3 -> 39..178
+            4 -> 36..165
+            else -> 29..132
         }
-        return when (clay - tool) {
-            in Int.MIN_VALUE..0 -> 128..255
-            1 -> 64..160
-            else -> 16..64
+        val slower = when (clay - tool) {
+            in Int.MIN_VALUE..0 -> 1
+            1 -> 2
+            else -> 4
         }
+        return base.first / slower..base.last / slower
     }
 
     private fun remaining(npc: NPC, index: Int) = npc.get<IntArray>("stealing_creation_clay")!![index]
@@ -146,7 +153,7 @@ class ClayGathering : Script {
     }
 
     companion object {
-        private const val GATHER_DELAY = 3
+        private const val GATHER_DELAY = 2
         private const val POINTS_PER_CLASS = 15
 
         private fun level(clay: Int) = (clay - 1) * 20

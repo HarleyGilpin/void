@@ -156,6 +156,28 @@ internal class StealingCreationTest : WorldTest() {
     }
 
     @Test
+    fun `Clay is gathered at most once every two ticks`() {
+        val (blue, _) = start()
+        val npc = StealingCreation.controller(blue)!!
+        val index = (0 until StealingCreation.PLOTS).first { StealingCreation.resourceClass(StealingCreation.plotType(npc, it)) == 5 }
+        val type = StealingCreation.plotType(npc, index).substringBeforeLast('_')
+        val skill = mapOf("rock" to Skill.Mining, "tree" to Skill.Woodcutting, "pool" to Skill.Fishing, "swarm" to Skill.Hunter).getValue(type)
+        blue.levels.set(skill, 99)
+        val spot = StealingCreation.plotTile(npc, index).add(3, 3)
+        blue.tele(spot.add(-1, 0))
+        setRandom(object : FakeRandom() {
+            override fun nextInt(until: Int) = 0
+        })
+
+        blue.objectOption(GameObjects.at(spot).first { it.id.startsWith("stealing_creation_$type") }, "Collect")
+        tickIf(10) { !blue.inventory.contains("sacred_clay_class_5") }
+        val first = blue.inventory.count("sacred_clay_class_5")
+        tick(20)
+
+        assertEquals(first + 10, blue.inventory.count("sacred_clay_class_5"))
+    }
+
+    @Test
     fun `Depositing items scores their value`() {
         val (blue, _) = start()
         val npc = StealingCreation.controller(blue)!!
