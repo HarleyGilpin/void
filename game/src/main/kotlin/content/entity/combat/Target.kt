@@ -217,7 +217,11 @@ object Target {
             if (message) source.message("You can't attack your own team.") // TODO proper message
             return false
         }
-        if (StealingCreation.safe(target) || target.hasClock("stealing_creation_kiln_protection")) {
+        if (target.hasClock("stealing_creation_kiln_protection")) {
+            if (message) source.message("The power of the creation kiln is protecting the player.")
+            return false
+        }
+        if (StealingCreation.safe(target)) {
             if (message) source.message("That player is protected at the moment.") // TODO proper message
             return false
         }

@@ -124,7 +124,7 @@ class StealingCreationLobby : Script {
             val size = waiting(team).size
             val enemySize = waiting(enemy).size
             if (size > enemySize || (size == enemySize && strength(team) > strength(enemy))) {
-                message("That team is too strong already, join the other team instead.") // TODO proper message
+                message("This team is too strong for you to join at present.")
                 return false
             }
             return true

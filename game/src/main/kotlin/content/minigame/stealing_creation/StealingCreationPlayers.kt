@@ -145,24 +145,28 @@ class StealingCreationPlayers : Script {
             return
         }
         if (inCombat || target.inCombat) {
-            message("You can't pickpocket while in combat.") // TODO proper message
+            message("You can't do this while you're under combat.")
             return
         }
-        if (safe(target) || target.hasClock("stealing_creation_kiln_protection")) {
+        if (target.hasClock("stealing_creation_kiln_protection")) {
+            message("The power of the creation kiln is protecting the player.")
+            return
+        }
+        if (safe(target)) {
             message("You can't pickpocket that player at the moment.") // TODO proper message
             return
         }
         if (inventory.isFull()) {
-            message("You don't have enough inventory space.") // TODO proper message
+            message("You don't have enough space in your inventory to steal from your target.")
+            return
+        }
+        if (target.levels.get(Skill.Thieving) > levels.get(Skill.Thieving) + THIEVING_GAP) {
+            message("You need a Thieving level within $THIEVING_GAP levels of your target's to pickpocket them.") // TODO proper message
             return
         }
         face(target)
         anim("pick_pocket")
         delay(2)
-        if (target.levels.get(Skill.Thieving) >= levels.get(Skill.Thieving) + THIEVING_GAP) {
-            message("You fail to pick their pocket.") // TODO proper message
-            return
-        }
         val item = target.inventory.items.filter { it.isNotEmpty() }.randomOrNull(random)
         if (item == null) {
             message("They don't have anything worth taking.") // TODO proper message

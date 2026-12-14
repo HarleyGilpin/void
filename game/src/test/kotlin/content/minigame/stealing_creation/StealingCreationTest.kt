@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import playerOption
@@ -83,7 +84,7 @@ internal class StealingCreationTest : WorldTest() {
         tick(4)
 
         assertFalse(player.tile in Areas["stealing_creation_blue_lobby"])
-        assertTrue(player.containsMessage("That team is too strong already"))
+        assertTrue(player.containsMessage("This team is too strong for you to join"))
     }
 
     @Test
@@ -97,7 +98,7 @@ internal class StealingCreationTest : WorldTest() {
         tick(4)
 
         assertEquals(2, StealingCreationLobby.waiting("blue").size)
-        assertTrue(player.containsMessage("That team is too strong already"))
+        assertTrue(player.containsMessage("This team is too strong for you to join"))
     }
 
     @Test
@@ -199,6 +200,57 @@ internal class StealingCreationTest : WorldTest() {
         assertEquals(0, blue.inventory.count("sacred_clay_class_1"))
         assertEquals(3, teammate.inventory.count("sacred_clay_class_1"))
         assertFalse(blue.interfaces.contains("stealing_creation_trade"))
+    }
+
+    @Test
+    fun `Pickpocket an enemy within twenty thieving levels`() {
+        val (blue, red) = start()
+        val npc = StealingCreation.controller(blue)!!
+        val tile = StealingCreation.plotTile(npc, 27).add(4, 4)
+        blue.tele(tile)
+        red.tele(tile.addY(1))
+        blue.levels.set(Skill.Thieving, 30)
+        red.levels.set(Skill.Thieving, 51)
+        red.inventory.add("sacred_clay_class_2", 4)
+
+        blue.playerOption(red, "Pickpocket")
+        tick(4)
+        assertTrue(blue.containsMessage("You need a Thieving level within 20"))
+        assertEquals(4, red.inventory.count("sacred_clay_class_2"))
+
+        red.levels.set(Skill.Thieving, 50)
+        blue.playerOption(red, "Pickpocket")
+        tick(4)
+        assertEquals(3, red.inventory.count("sacred_clay_class_2"))
+        assertEquals(1, blue.inventory.count("sacred_clay_class_2"))
+    }
+
+    @Test
+    fun `Rifts are jumped across their line from whichever end the player arrives`() {
+        val (blue, _) = start()
+        val npc = StealingCreation.controller(blue)!!
+        val index = (0 until StealingCreation.PLOTS).firstOrNull { StealingCreation.plotType(npc, it) == "rift" }
+        assumeTrue(index != null)
+        val origin = StealingCreation.plotTile(npc, index!!)
+        val rifts = (0 until StealingCreation.PLOT_SIZE).flatMap { x -> (0 until StealingCreation.PLOT_SIZE).map { y -> origin.add(x, y) } }
+            .filter { tile -> GameObjects.at(tile).any { it.id == "stealing_creation_rift" } }
+        val northSouth = rifts.map { it.x }.distinct().size < rifts.map { it.y }.distinct().size
+        val rift = rifts.first()
+        // Stand past the end of the line, as walking up to it would
+        blue.tele(if (northSouth) rifts.minBy { it.y }.addY(-1) else rifts.minBy { it.x }.addX(-1))
+        blue.levels.set(Skill.Agility, 40)
+
+        blue.objectOption(GameObjects.at(rift).first { it.id == "stealing_creation_rift" }, "Jump")
+        tick(12)
+
+        assertTrue(GameObjects.at(blue.tile).none { it.id == "stealing_creation_rift" })
+        if (northSouth) {
+            assertEquals(rift.y, blue.tile.y)
+            assertTrue(rifts.all { it.x < blue.tile.x } || rifts.all { it.x > blue.tile.x })
+        } else {
+            assertEquals(rift.x, blue.tile.x)
+            assertTrue(rifts.all { it.y < blue.tile.y } || rifts.all { it.y > blue.tile.y })
+        }
     }
 
     @Test

@@ -69,7 +69,7 @@ class StealingCreationBarriers : Script {
         val centre = plotTile(npc, index).add(3, 3)
         val enemy = if (team == "blue") "red" else "blue"
         if (players(npc, enemy).any { it.tile.within(centre, 2) }) {
-            message("You can't build a barrier while an enemy is in the way.") // TODO proper message
+            message("You cannot build a barrier while players from the other team are near the pallet.")
             return
         }
         if (!inventory.remove("barrier_class_$tier", BUILD_COST)) {
@@ -95,7 +95,7 @@ class StealingCreationBarriers : Script {
         val tier = npc.get<IntArray>("stealing_creation_barrier_class")!![index]
         val hp = npc.get<IntArray>("stealing_creation_barrier_hp")!!
         if (hp[index] >= tier * HP_PER_CLASS) {
-            message("The barrier doesn't need repairing.") // TODO proper message
+            message("This barrier doesn't need any repairing.")
             return
         }
         val plank = (tier..5).firstOrNull { inventory.contains("barrier_class_$it") && has(Skill.Construction, level(it)) }

@@ -17,6 +17,7 @@ import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.has
 import world.gregs.voidps.engine.entity.obj.GameObject
+import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.type.Direction
 import world.gregs.voidps.type.Tile
 
@@ -29,11 +30,11 @@ class StealingCreationArena : Script {
 
     init {
         objectOperate("Jump", "stealing_creation_rift") { (target) ->
-            cross(target, Skill.Agility, RIFT_LEVEL, "wild_ditch_jump", RIFT_DISTANCE, delay = 60, startDelay = 33)
+            cross(target, Skill.Agility, RIFT_LEVEL, "wild_ditch_jump", delay = 60, startDelay = 33)
         }
 
         objectOperate("Climb", "stealing_creation_wall*") { (target) ->
-            cross(target, Skill.Agility, WALL_LEVEL, "stealing_creation_climb_wall", WALL_DISTANCE)
+            cross(target, Skill.Agility, WALL_LEVEL, "stealing_creation_climb_wall")
         }
 
         objectOperate("Pray", "stealing_creation_altar") {
@@ -82,23 +83,45 @@ class StealingCreationArena : Script {
     }
 
     /**
-     * Jumps or climbs across an obstacle to the opposite side from where the player stands
+     * Jumps or climbs across an obstacle from the side the player is on to the other side.
+     * Obstacles are lines of locs, so they are crossed at right angles to the line whichever end the player came from.
      */
-    private suspend fun Player.cross(target: GameObject, skill: Skill, level: Int, animation: String, distance: Int, delay: Int = distance * 30, startDelay: Int = 0) {
+    private suspend fun Player.cross(target: GameObject, skill: Skill, level: Int, animation: String, delay: Int? = null, startDelay: Int = 0) {
         if (controller(this) == null || !has(skill, level, message = true)) {
             return
         }
-        val direction = Direction.cardinal.minByOrNull { target.tile.add(it).distanceTo(tile) }?.inverse() ?: return
-        val destination = Tile(tile.x + direction.delta.x * distance, tile.y + direction.delta.y * distance, tile.level)
+        val type = target.id.removeSuffix("_2").removeSuffix("_3").removeSuffix("_4")
+        // Locs can be bigger than a tile and are only found on their south-west tile
+        val blocked = { tile: Tile ->
+            (0 until target.width).any { dx ->
+                (0 until target.height).any { dy ->
+                    GameObjects.at(tile.add(-dx, -dy)).any { it.id.startsWith(type) && tile.x < it.tile.x + it.width && tile.y < it.tile.y + it.height }
+                }
+            }
+        }
+        val northSouth = blocked(target.tile.addY(target.height)) || blocked(target.tile.addY(-1))
+        val side = when {
+            northSouth -> if (tile.x <= target.tile.x) Direction.WEST else Direction.EAST
+            else -> if (tile.y <= target.tile.y) Direction.SOUTH else Direction.NORTH
+        }
+        var start = target.tile
+        while (blocked(start)) start = start.add(side)
+        var destination = target.tile
+        while (blocked(destination)) destination = destination.add(side.inverse())
+        if (tile != start) {
+            walkToDelay(start)
+            if (tile != start) {
+                return
+            }
+        }
+        val direction = side.inverse()
         face(direction)
         anim(animation)
-        exactMoveDelay(destination, delay, direction, startDelay)
+        exactMoveDelay(destination, delay ?: start.distanceTo(destination) * 30, direction, startDelay)
     }
 
     companion object {
         private const val RIFT_LEVEL = 40
-        private const val RIFT_DISTANCE = 3
         private const val WALL_LEVEL = 60
-        private const val WALL_DISTANCE = 2
     }
 }
