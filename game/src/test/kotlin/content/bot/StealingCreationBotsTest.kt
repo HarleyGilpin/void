@@ -1,0 +1,117 @@
+package content.bot
+
+import WorldTest
+import content.bot.allocation.BotProvisioner
+import content.bot.allocation.BotSpawns
+import content.minigame.stealing_creation.StealingCreation
+import content.minigame.stealing_creation.StealingCreationLobby
+import objectOption
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.koin.test.get
+import world.gregs.voidps.engine.data.Settings
+import world.gregs.voidps.engine.data.definition.Areas
+import world.gregs.voidps.engine.data.definition.MapDefinitions
+import world.gregs.voidps.engine.entity.character.npc.NPC
+import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.equip.equipped
+import world.gregs.voidps.engine.entity.obj.GameObjects
+import world.gregs.voidps.engine.inv.equipment
+import world.gregs.voidps.engine.inv.inventory
+import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
+import world.gregs.voidps.type.Tile
+import world.gregs.voidps.type.Zone
+import world.gregs.voidps.type.setRandom
+import kotlin.random.Random
+
+class StealingCreationBotsTest : WorldTest() {
+
+    private lateinit var mystic: NPC
+    private lateinit var manager: BotManager
+    private lateinit var provisioner: BotProvisioner
+    private val configured = listOf("stealingCreation.lobbyMinutes", "stealingCreation.minTeamSize").associateWith { Settings[it, ""] }
+
+    @BeforeEach
+    fun setup() {
+        val maps = get<MapDefinitions>()
+        for (x in 3112..3152 step 8) {
+            for (y in 3608..3648 step 8) {
+                val zone = Zone(x shr 3, y shr 3, 0)
+                maps.loadZone(zone, zone, 0)
+            }
+        }
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2"))
+        mystic = createNPC("head_mystic", Tile(3134, 3633))
+        manager = scripts.filterIsInstance<BotCommands>().single().manager
+        provisioner = BotProvisioner(manager::activity)
+    }
+
+    @AfterEach
+    fun restore() {
+        Settings.load(configured)
+    }
+
+    @Test
+    fun `A player joining asks for bots to fill both teams`() {
+        val player = createPlayer(Tile(3133, 3627))
+        player.objectOption(GameObjects.find(Tile(3131, 3627), "stealing_creation_stile"), "Climb-over")
+        tickIf(10) { player !in StealingCreationLobby.waiting("blue") }
+
+        assertEquals(listOf(player), StealingCreationLobby.waiting("blue"))
+        assertEquals(3, BotCommands.requested("stealing_creation"))
+    }
+
+    @Test
+    fun `Bots join both teams, skillers deposit clay and player-killers fight`() {
+        setRandom(Random(4))
+        val bots = listOf(spawn("stealing_creation_skiller"), spawn("stealing_creation_skiller"), spawn("stealing_creation_pk"), spawn("stealing_creation_pk"))
+        until(60, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 4 }
+        mystic["stealing_creation_countdown"] = 1
+        until(10, bots) { bots.any { StealingCreation.controller(it) == null } }
+
+        val skillers = bots.take(2)
+        until(1500, bots) { skillers.none { it["stealing_creation_deposited", 0] > 0 } }
+
+        assertTrue(skillers.any { it["stealing_creation_gathered", 0] > 0 })
+        assertTrue(skillers.any { it["stealing_creation_processed", 0] > 0 })
+        val killers = bots.drop(2)
+        until(1500, bots) { killers.none { it["stealing_creation_damage", 0] > 0 } }
+        // Clay gets pickpocketed, so not every player-killer gets to arm themselves
+        assertTrue(killers.any { it.equipped(EquipSlot.Weapon).id.startsWith("scimitar_class_") }) { describe(bots) }
+    }
+
+    private fun spawn(roleId: String): Player {
+        val allocation = BotSpawns.get("stealing_creation")
+        val role = allocation.role(roleId)!!
+        val player = createPlayer(Areas["stealing_creation_exit"].random(), name = "sc_bot_${count++}")
+        val bot = Bot(player)
+        player["bot"] = bot
+        bot.allocation = allocation.id
+        bot.role = role.id
+        provisioner.provision(bot, role, allocation.config.starterItems)
+        manager.add(bot)
+        bot.pinned = role.activity
+        bot.available.clear()
+        bot.available.add(role.activity)
+        manager.assign(bot, role.activity)
+        return player
+    }
+
+    private fun until(limit: Int, bots: List<Player>, block: () -> Boolean) {
+        var remaining = limit
+        while (block()) {
+            check(remaining-- > 0) { "Exceeded tick limit $limit\n${describe(bots)}" }
+            tick()
+        }
+    }
+
+    private fun describe(bots: List<Player>) = bots.joinToString("\n") { player ->
+        val bot = player.bot
+        "${player.accountName} ${player.tile} team=${player["stealing_creation_team", "none"]} inv=${player.inventory.items.filter { it.isNotEmpty() }.groupingBy { it.id }.eachCount()} gathered=${player["stealing_creation_gathered", 0]} processed=${player["stealing_creation_processed", 0]} deposited=${player["stealing_creation_deposited", 0]} kills=${player["stealing_creation_kills", 0]} deaths=${player["stealing_creation_deaths", 0]} eq=${player.equipment.items.filter { it.isNotEmpty() }.map { it.id }} frames=${bot.frames.map { "${it.behaviour.id}[${it.index}]=${it.state}" }}"
+    }
+
+    private var count = 0
+}

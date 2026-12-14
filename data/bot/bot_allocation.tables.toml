@@ -60,6 +60,17 @@ roles = [
     "bot_roles.clan_wars_dangerous_hybrid",
 ]
 
+# Only spawned on request when a player is waiting for Stealing Creation
+[.stealing_creation]
+mode = "weighted"
+spawn_seconds = 1
+spawn_areas = ["stealing_creation_exit"]
+restock_on_death = false
+roles = [
+    "bot_roles.stealing_creation_skiller",
+    "bot_roles.stealing_creation_pk",
+]
+
 [.castle_wars]
 mode = "weighted"
 count_setting = "bots.minigame.castle_wars.count"

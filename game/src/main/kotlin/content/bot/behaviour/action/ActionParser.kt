@@ -385,6 +385,11 @@ sealed class ActionParser {
         }
     }
 
+    object StealingCreationParser : ActionParser() {
+        override val required = setOf("role")
+        override fun parse(map: Map<String, Any>) = BotStealingCreation(map["role"] as String)
+    }
+
     object EnterParser : ActionParser() {
         override val optional = setOf("int", "string")
         override fun parse(map: Map<String, Any>) = when {
@@ -488,6 +493,7 @@ sealed class ActionParser {
             "enter" to EnterParser,
             "firemaking" to Firemaking,
             "fletch_logs" to FletchLogsParser,
+            "stealing_creation" to StealingCreationParser,
         )
     }
 }

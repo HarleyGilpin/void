@@ -474,6 +474,17 @@ weight = 3
 builds = [["bot_builds.ranged_low", 1], ["bot_builds.ranged_mid", 3], ["bot_builds.ranged_high", 4], ["bot_builds.ranged_elite", 2]]
 combat_style = "rapid"
 
+[.stealing_creation_skiller]
+activity = "stealing_creation_skiller"
+weight = 3
+builds = [["bot_builds.stealing_creation_skiller_low", 1], ["bot_builds.stealing_creation_skiller_mid", 2], ["bot_builds.stealing_creation_skiller_high", 2]]
+
+[.stealing_creation_pk]
+activity = "stealing_creation_pk"
+weight = 2
+builds = [["bot_builds.stealing_creation_pk_mid", 2], ["bot_builds.stealing_creation_pk_high", 1]]
+combat_style = "slash"
+
 [bot_builds]
 # Unique id of the build row.
 row_id = "string"
@@ -678,3 +689,60 @@ defence = [70, 99]
 constitution = [85, 99]
 prayer = [70, 99]
 summoning = [92, 99]
+
+[.stealing_creation_skiller_low]
+mining = [20, 45]
+woodcutting = [20, 45]
+fishing = [20, 45]
+hunter = [20, 45]
+crafting = [20, 45]
+cooking = [20, 45]
+construction = [20, 45]
+fletching = [20, 45]
+smithing = [20, 45]
+
+[.stealing_creation_skiller_mid]
+mining = [45, 70]
+woodcutting = [45, 70]
+fishing = [45, 70]
+hunter = [45, 70]
+crafting = [40, 65]
+cooking = [40, 65]
+construction = [40, 65]
+fletching = [40, 65]
+smithing = [40, 65]
+thieving = [30, 60]
+
+[.stealing_creation_skiller_high]
+mining = [80, 99]
+woodcutting = [80, 99]
+fishing = [80, 99]
+hunter = [80, 99]
+crafting = [70, 90]
+cooking = [70, 90]
+construction = [60, 85]
+fletching = [70, 90]
+smithing = [70, 90]
+thieving = [50, 80]
+
+[.stealing_creation_pk_mid]
+attack = [40, 65]
+strength = [45, 70]
+defence = [40, 65]
+constitution = [50, 70]
+mining = [20, 45]
+woodcutting = [20, 45]
+smithing = [40, 65]
+cooking = [30, 50]
+thieving = [40, 65]
+
+[.stealing_creation_pk_high]
+attack = [80, 99]
+strength = [80, 99]
+defence = [80, 99]
+constitution = [80, 99]
+mining = [40, 60]
+woodcutting = [40, 60]
+smithing = [80, 99]
+cooking = [60, 80]
+thieving = [60, 85]

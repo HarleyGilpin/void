@@ -1,0 +1,19 @@
+# Stealing Creation bots: join the waiting area with the fewest players, play one game then leave the world.
+# Only spawned to fill both teams when a player is waiting, see StealingCreationLobby.
+[stealing_creation_skiller]
+timeout = 3000
+actions = [
+    { stealing_creation = { role = "skiller" } },
+]
+reactive = [
+    { eat = { heal_percent = 50 } },
+]
+
+[stealing_creation_pk]
+timeout = 3000
+actions = [
+    { stealing_creation = { role = "pk" } },
+]
+reactive = [
+    { eat = { heal_percent = 50 } },
+]
