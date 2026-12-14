@@ -3,6 +3,7 @@ package content.skill.summoning
 import WorldTest
 import containsMessage
 import itemOption
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -51,5 +52,19 @@ class SummoningSpaceTest : WorldTest() {
 
         assertNotNull(player.follower)
         assertTrue(player.containsMessage("will be placed on the floor"))
+    }
+
+    @Test
+    fun `Summoning a familiar that carries nothing gives no warning`() {
+        val player = createPlayer(Tile(2523, 3056))
+        player.experience.set(Skill.Summoning, 14_000_000.0)
+        player.levels.set(Skill.Summoning, 99)
+        player.inventory.add("spirit_wolf_pouch")
+
+        player.itemOption("Summon", "spirit_wolf_pouch")
+        tick(3)
+
+        assertNotNull(player.follower)
+        assertFalse(player.containsMessage("will be placed on the floor"))
     }
 }

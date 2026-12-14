@@ -370,7 +370,7 @@ class Summoning : Script {
                 return@itemOption
             }
             summonFamiliar(familiar, false)
-            if (familiar["summoning_beast_of_burden", 0] == 1) {
+            if (familiar["summoning_beast_of_burden_capacity", 0] > 0) {
                 message("Note: anything your familiar is carrying when it disappears will be placed on the floor.")
             }
             inventory.remove(option.item.id)

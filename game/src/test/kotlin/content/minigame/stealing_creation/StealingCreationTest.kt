@@ -366,6 +366,7 @@ internal class StealingCreationTest : WorldTest() {
         assertNotNull(blue.follower)
         // The arena is a PvP area so familiars take the form enemies can attack
         assertEquals("clay_familiar_class_1_familiar_combat", blue.follower!!.transform)
+        assertTrue(blue.containsMessage("will be placed on the floor"))
         blue.beastOfBurden.add("sacred_clay_class_2", 3)
         blue.castFamiliarSpecial { FamiliarSpecialMoves.instant.getValue("clay_familiar_class_1_familiar").invoke(blue) }
 
