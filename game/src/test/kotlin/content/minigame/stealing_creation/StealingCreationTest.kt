@@ -343,6 +343,34 @@ internal class StealingCreationTest : WorldTest() {
         assertEquals(26, StealingCreation.rewardPoints(146_000))
     }
 
+    @Test
+    fun `Players are warned when two and one minutes are left`() {
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.gameMinutes" to "3", "stealingCreation.minTeamSize" to "1", "bots.minigame.stealing_creation.max" to "0"))
+        val (blue, red) = start()
+
+        tick(TimeUnit.MINUTES.toTicks(1))
+
+        assertTrue(blue.containsMessage("TWO minutes left"))
+        assertTrue(red.containsMessage("TWO minutes left"))
+        assertFalse(blue.containsMessage("One minute left"))
+
+        tick(TimeUnit.MINUTES.toTicks(1))
+
+        assertTrue(blue.containsMessage("One minute left"))
+        assertTrue(red.containsMessage("One minute left"))
+    }
+
+    @Test
+    fun `Can't rest while hidden in fog`() {
+        val (blue, _) = start()
+        blue["stealing_creation_fog"] = true
+
+        blue.interfaceOption("energy_orb", "run_background", "Rest")
+
+        assertTrue(blue.containsMessage("You cannot rest in this form"))
+        assertEquals("walk", blue["movement", "walk"])
+    }
+
     private fun join(team: String): Player {
         val player = createPlayer(Tile(3133, if (team == "blue") 3627 else 3620), name = "$team${StealingCreationLobby.waiting(team).size}")
         val stile = if (team == "blue") blueStile else redStile

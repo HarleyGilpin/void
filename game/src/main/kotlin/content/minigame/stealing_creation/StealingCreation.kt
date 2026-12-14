@@ -74,11 +74,21 @@ class StealingCreation : Script {
         if (ticks % BARRIER_DECAY_TICKS == 0) {
             StealingCreationBarriers.decay(this)
         }
+        when (this["stealing_creation_end_tick", gameTicks] - ticks) {
+            TimeUnit.MINUTES.toTicks(2) -> warn("TWO minutes left")
+            TimeUnit.MINUTES.toTicks(1) -> warn("One minute left")
+        }
         if (ticks >= this["stealing_creation_end_tick", gameTicks]) {
             endGame(this)
             return Timer.CANCEL
         }
         return Timer.CONTINUE
+    }
+
+    private fun NPC.warn(message: String) {
+        for (player in players(this, "blue") + players(this, "red")) {
+            player.message(message)
+        }
     }
 
     /**
