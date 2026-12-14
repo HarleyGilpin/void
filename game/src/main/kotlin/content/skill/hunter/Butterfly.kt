@@ -61,7 +61,9 @@ class Butterfly : Script {
             target.tele(target.get<Tile>("spawn_tile")!!)
             target.softTimers.start("reveal_butterfly")
             if (net) {
+                set("clay_tool_used", true)
                 exp(Skill.Hunter, butterfly.int("xp") / 10.0)
+                clear("clay_tool_used")
                 message("You manage to catch the butterfly and place it in a jar.")
                 return@npcOperate
             }

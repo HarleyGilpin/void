@@ -139,7 +139,10 @@ class ItemOnItems(val itemOnItemDefs: ItemOnItemDefinitions) : Script {
                 player.message(def.message, ChatType.Filter)
             }
             if (skill != null) {
+                // Recipes made with a tool earn bonus experience from sacred clay versions of it
+                player["clay_tool_used"] = def.requiresOne.isNotEmpty()
                 player.exp(skill, def.xp)
+                player.clear("clay_tool_used")
             }
             Items.craft(player, def)
         } else {

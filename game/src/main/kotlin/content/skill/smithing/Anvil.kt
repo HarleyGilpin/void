@@ -193,7 +193,9 @@ class Anvil : Script {
             when (inventory.transaction.error) {
                 is TransactionError.Deficient -> message("You do not have enough bars to smith this item.")
                 TransactionError.None -> {
+                    set("clay_tool_used", true)
                     exp(Skill.Smithing, row.int("xp") / 10.0)
+                    clear("clay_tool_used")
                     smith(metal, bars, quantity, type, row, count - 1, false)
                     val name = type.removeSuffix("_unf").replace("_", " ")
                     message("You hammer the $metal and make${name.an()} $name.")

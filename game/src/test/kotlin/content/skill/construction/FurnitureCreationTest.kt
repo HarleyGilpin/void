@@ -75,7 +75,7 @@ class FurnitureCreationTest : WorldTest() {
     fun `Build furniture with a sacred clay hammer`() {
         val player = createBuilder()
         player.inventory.remove("hammer")
-        player.inventory.add("sacred_clay_hammer")
+        player.inventory.set(0, "sacred_clay_hammer", 24450)
         player.inventory.add("plank", 2)
         player.inventory.add("bronze_nails", 2)
         player.enterPortal(2)
@@ -84,6 +84,8 @@ class FurnitureCreationTest : WorldTest() {
 
         assertEquals(1, player.objects("crude_wooden_chair").size)
         assertEquals(0, player.inventory.count("plank"))
+        // Double experience for building with the hammer
+        assertEquals(116.0, player.experience.get(Skill.Construction))
     }
 
     @Test

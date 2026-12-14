@@ -39,6 +39,7 @@ class SacredClayRewardsTest : WorldTest() {
     fun `Sacred clay tool doubles experience using its charge`() {
         val player = createPlayer(Tile(3142, 3635))
         player.inventory.set(0, "sacred_clay_hammer", 24450)
+        player["clay_tool_used"] = true
 
         player.exp(Skill.Smithing, 100.0)
 
@@ -47,9 +48,22 @@ class SacredClayRewardsTest : WorldTest() {
     }
 
     @Test
+    fun `Sacred clay tool gives no bonus for actions which don't use it`() {
+        val player = createPlayer(Tile(3142, 3635))
+        player.inventory.set(0, "sacred_clay_hammer", 24450)
+
+        // Smelting earns Smithing experience without a hammer
+        player.exp(Skill.Smithing, 100.0)
+
+        assertEquals(100.0, player.experience.get(Skill.Smithing))
+        assertEquals(24450, player.inventory.charges(player, 0))
+    }
+
+    @Test
     fun `Volatile tool reverts once a tenth of its charge is used`() {
         val player = createPlayer(Tile(3142, 3635))
         player.inventory.set(0, "volatile_clay_needle", 29340)
+        player["clay_tool_used"] = true
 
         player.exp(Skill.Crafting, 2500.0)
 

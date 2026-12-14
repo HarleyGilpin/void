@@ -156,8 +156,16 @@ class SacredClayRewards : Script {
         experience.set(skill, experience.direct(skill) + bonus)
     }
 
+    /**
+     * Bonus experience is only earned by actions which use the tool, such as smithing at an anvil but not smelting.
+     * The best pickaxe or hatchet carried is always the one used, other skills mark their tool actions.
+     * https://runescape.wiki/w/Sacred_clay_hammer?oldid=6469391
+     */
     private fun Player.toolBonus(skill: Skill, gained: Int) {
-        val tool = tools.entries.firstOrNull { it.value == skill }?.key ?: return
+        val tool = if (skill == Skill.Construction) "hammer" else tools.entries.firstOrNull { it.value == skill }?.key ?: return
+        if (skill != Skill.Mining && skill != Skill.Woodcutting && !get("clay_tool_used", false)) {
+            return
+        }
         val (inv, index) = heldTool(skill, tool) ?: return
         val item = inv[index]
         val volatile = item.id.startsWith("volatile")

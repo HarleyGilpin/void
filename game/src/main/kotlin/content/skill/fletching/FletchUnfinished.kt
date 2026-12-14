@@ -95,7 +95,9 @@ fun Player.fletchLog(
         val itemCreated = getFletched(addItem)
         message("You carefully cut the wood into $itemCreated.", ChatType.Game)
         val xp = unf.int("xp") / 10.0
+        set("clay_tool_used", true)
         exp(Skill.Fletching, xp)
+        clear("clay_tool_used")
         animate()
         fletchLog(addItem, unf, logId, amount - 1, animate, hasTool, onMissingTool)
     }

@@ -103,11 +103,13 @@ class Impling(val dropTables: DropTables) : Script {
                 inventory.add(row.item("jar"))
                 message("You manage to catch the impling and squeeze it into a jar.", ChatType.Filter)
             }
+            set("clay_tool_used", net)
             if (puroPuro) {
                 exp(Skill.Hunter, row.int("xp_puro") / 10.0)
             } else {
                 exp(Skill.Hunter, row.int("xp") / 10.0)
             }
+            clear("clay_tool_used")
         }
 
         npcTimerStart("reveal_impling") { TimeUnit.MINUTES.toTicks(Settings["hunter.impling.revealMinutes", 2]) }

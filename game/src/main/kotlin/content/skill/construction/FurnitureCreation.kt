@@ -260,7 +260,9 @@ class FurnitureCreation : Script {
             return
         }
         anim("construction_build")
+        set("clay_tool_used", true)
         exp(Skill.Construction, row.int("xp") / 10.0)
+        clear("clay_tool_used")
     }
 
     private suspend fun Player.build(target: GameObject, furniture: String) {
@@ -333,7 +335,9 @@ class FurnitureCreation : Script {
             moveToEdge()
         }
         if (!freeBuild && !packed) {
+            set("clay_tool_used", true)
             exp(Skill.Construction, row.int("xp") / 10.0)
+            clear("clay_tool_used")
         }
     }
 
