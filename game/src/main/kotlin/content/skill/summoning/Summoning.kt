@@ -338,7 +338,7 @@ class Summoning : Script {
             renewSummoningPoints(target)
         }
 
-        itemOption("Summon", "*_pouch") { option ->
+        itemOption("Summon", "*_pouch,sacred_clay_pouch_class_*") { option ->
             val blocked: String? = get("no_summoning_message")
             if (blocked != null) {
                 message(blocked)
