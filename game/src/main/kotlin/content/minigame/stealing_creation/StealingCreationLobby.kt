@@ -3,6 +3,8 @@ package content.minigame.stealing_creation
 import content.bot.BotCommands
 import content.bot.BotManager
 import content.bot.isBot
+import content.entity.player.dialogue.Neutral
+import content.entity.player.dialogue.type.npc
 import content.skill.summoning.follower
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
@@ -39,6 +41,10 @@ class StealingCreationLobby : Script {
             val team = if (target.id == "stealing_creation_stile") "blue" else "red"
             if (tile in Areas["stealing_creation_${team}_lobby"]) {
                 climb(target, inside = false)
+                return@objectOperate
+            }
+            if (!inventory.isEmpty() || !equipment.isEmpty() || follower != null) {
+                npc<Neutral>("head_mystic", "You must free yourself of all wordly attachments before you can walk the path between worlds.")
                 return@objectOperate
             }
             if (!canJoin(team)) {

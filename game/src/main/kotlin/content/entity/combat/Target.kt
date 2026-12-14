@@ -69,6 +69,11 @@ object Target {
                     if (message) source.message("${team.toTitleCase()} wants you to kill your enemies' familiars instead!")
                     return false
                 }
+                val creationTeam = StealingCreation.team(source)
+                if (creationTeam != null && owner != null && StealingCreation.team(owner) == creationTeam) {
+                    if (message) source.message("That familiar is on your side! You can't attack it!")
+                    return false
+                }
             }
             if ((source.spell == "bind" || source.spell == "snare" || source.spell == "entangle") && target.id.endsWith("_impling")) {
                 return true
@@ -214,7 +219,7 @@ object Target {
             return false
         }
         if (sourceTeam == targetTeam) {
-            if (message) source.message("You can't attack your own team.") // TODO proper message
+            if (message) source.message("That player is on your team, you cannot attack them.")
             return false
         }
         if (target.hasClock("stealing_creation_kiln_protection")) {

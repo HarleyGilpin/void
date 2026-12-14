@@ -46,7 +46,7 @@ class Equipping : Script {
                 return@itemOption
             }
             if (item.id.startsWith("cape_stealing_creation") && StealingCreation.controller(this) != null) {
-                message("You can't remove your team's colours.")
+                message("You can not take this object off during the minigame.")
                 return@itemOption
             }
             if (item.id.startsWith("saradomin_team")) {

@@ -41,11 +41,12 @@ internal class StealingCreationTest : WorldTest() {
 
     private val blueStile = Tile(3131, 3627)
     private val redStile = Tile(3131, 3620)
-    private val configured = listOf("stealingCreation.lobbyMinutes", "stealingCreation.gameMinutes", "stealingCreation.minTeamSize").associateWith { Settings[it, ""] }
+    private val configured = listOf("stealingCreation.lobbyMinutes", "stealingCreation.gameMinutes", "stealingCreation.minTeamSize", "bots.minigame.stealing_creation.max").associateWith { Settings[it, ""] }
 
     @BeforeEach
     fun setup() {
-        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.gameMinutes" to "20", "stealingCreation.minTeamSize" to "1"))
+        // No bot top-up: bots spawn on the game dispatcher, racing players created by the test
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.gameMinutes" to "20", "stealingCreation.minTeamSize" to "1", "bots.minigame.stealing_creation.max" to "0"))
         createNPC("head_mystic", Tile(3134, 3633))
     }
 
@@ -63,7 +64,7 @@ internal class StealingCreationTest : WorldTest() {
         tick(4)
 
         assertFalse(player.tile in Areas["stealing_creation_blue_lobby"])
-        assertTrue(player.containsMessage("You may not take any items"))
+        assertTrue((1..4).any { player.interfaces.contains("dialogue_npc_chat$it") })
     }
 
     @Test

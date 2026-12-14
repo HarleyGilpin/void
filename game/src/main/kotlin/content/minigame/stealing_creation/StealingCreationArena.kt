@@ -66,7 +66,7 @@ class StealingCreationArena : Script {
             if (controller(this) == null) {
                 return@npcOperate
             }
-            npc<Neutral>("Do you wish to leave the game? You won't be able to join another game for five minutes.") // TODO proper message
+            npc<Neutral>("If you leave the game early you will not score any points for that game, and you will be unable to join a new game for five minutes.")
             choice {
                 option("Yes, I want to leave.") {
                     StealingCreation.leave(this, deserter = true)
