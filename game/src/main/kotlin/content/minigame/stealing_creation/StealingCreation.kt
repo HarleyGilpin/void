@@ -416,7 +416,7 @@ class StealingCreation : Script {
             }
             npc["stealing_creation_end_tick"] = ticks + minute
             for (player in players(npc, "blue") + players(npc, "red")) {
-                player.message("<red>All of the sacred clay has been gathered. The game will end in one minute!")
+                player.message("The last clay has been exhausted. The game will end in one minute.")
                 player["stealing_creation_ticks_left"] = minute
                 player.close("stealing_creation_overlay")
                 player.open("stealing_creation_overlay")
