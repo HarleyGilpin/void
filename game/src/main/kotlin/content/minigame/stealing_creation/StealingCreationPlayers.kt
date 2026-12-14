@@ -13,6 +13,7 @@ import world.gregs.voidps.engine.client.ui.menu
 import world.gregs.voidps.engine.client.ui.open
 import world.gregs.voidps.engine.client.variable.hasClock
 import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.isAdmin
 import world.gregs.voidps.engine.entity.character.player.male
 import world.gregs.voidps.engine.entity.character.player.name
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
@@ -149,6 +150,11 @@ class StealingCreationPlayers : Script {
         val team = team(this) ?: return
         val enemy = team(target)
         if (enemy == null || enemy == team || controller(this) != controller(target)) {
+            return
+        }
+        // Admins can spawn items, so one wandering into a game must never be a source of loot
+        if (target.isAdmin()) {
+            message("You can't pickpocket that player.")
             return
         }
         if (inCombat || target.inCombat) {
