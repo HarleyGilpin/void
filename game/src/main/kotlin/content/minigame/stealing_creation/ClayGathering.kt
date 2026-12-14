@@ -61,7 +61,7 @@ class ClayGathering : Script {
                 break
             }
             if (inventory.isFull()) {
-                message("Your inventory is too full to hold any more clay.") // TODO proper message
+                message("You don't have any room in your inventory for the sacred clay.")
                 break
             }
             face(target)
@@ -76,6 +76,10 @@ class ClayGathering : Script {
             inc("stealing_creation_gathered", POINTS_PER_CLASS * clay)
             if (random.nextInt(clay + 1) == 0) {
                 deplete(npc, index, resource, clay)
+                if (remaining(npc, index) <= 0) {
+                    message("You take the last of the clay at this location.")
+                    break
+                }
             }
         }
         clearAnim()

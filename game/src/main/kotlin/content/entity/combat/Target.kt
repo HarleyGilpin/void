@@ -71,7 +71,7 @@ object Target {
                 }
                 val creationTeam = StealingCreation.team(source)
                 if (creationTeam != null && owner != null && StealingCreation.team(owner) == creationTeam) {
-                    if (message) source.message("That familiar is on your side! You can't attack it!")
+                    if (message) source.message("This clay familiar is on your team! You can't attack it!")
                     return false
                 }
             }
@@ -219,7 +219,7 @@ object Target {
             return false
         }
         if (sourceTeam == targetTeam) {
-            if (message) source.message("That player is on your team, you cannot attack them.")
+            if (message) source.message("That player is on your side. Don't attack them!")
             return false
         }
         if (target.hasClock("stealing_creation_kiln_protection")) {
@@ -230,7 +230,11 @@ object Target {
             if (message) source.message("That player is protected at the moment.") // TODO proper message
             return false
         }
-        if ((target["stealing_creation_fog", false] || source["stealing_creation_fog", false]) && source.fightStyle != "melee") {
+        if (source["stealing_creation_fog", false] && source.fightStyle != "melee") {
+            if (message) source.message("You can't attack from a hiding area. It would give your position away.")
+            return false
+        }
+        if (target["stealing_creation_fog", false] && source.fightStyle != "melee") {
             if (message) source.message("You can't see your target through the fog.") // TODO proper message
             return false
         }

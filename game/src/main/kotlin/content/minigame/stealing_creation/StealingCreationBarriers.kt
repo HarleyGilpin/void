@@ -63,7 +63,7 @@ class StealingCreationBarriers : Script {
         }
         val tier = (5 downTo 1).firstOrNull { inventory.count("barrier_class_$it") >= BUILD_COST && has(Skill.Construction, level(it)) }
         if (tier == null) {
-            message("You need $BUILD_COST barriers of a class you have the Construction level to build.") // TODO proper message
+            message("You do not have enough barriers that you have the Construction level to use.")
             return
         }
         val centre = plotTile(npc, index).add(3, 3)

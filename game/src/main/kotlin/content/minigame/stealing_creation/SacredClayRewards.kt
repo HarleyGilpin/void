@@ -58,7 +58,7 @@ class SacredClayRewards : Script {
 
         itemOption("Count-charges", "sacred_clay_*,volatile_clay_*,proto_tool") { (item) ->
             val percent = item.charges() * 100 / item.def["charges", 1]
-            message("Your ${item.def.name.lowercase()} has $percent% of its charge left.") // TODO proper message
+            message("This item has $percent% of its charges remaining.")
         }
 
         itemOption("Transform", "sacred_clay_*") { (item, slot) ->

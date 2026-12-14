@@ -13,6 +13,7 @@ import world.gregs.voidps.engine.client.ui.menu
 import world.gregs.voidps.engine.client.ui.open
 import world.gregs.voidps.engine.client.variable.hasClock
 import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.male
 import world.gregs.voidps.engine.entity.character.player.name
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.inv.inventory
@@ -76,7 +77,7 @@ class StealingCreationPlayers : Script {
                 return@interfaceOption
             }
             if (items.isNotEmpty()) {
-                target.message("$name has given you some items.") // TODO proper message
+                target.message("$name has given you an item.")
             }
             close("stealing_creation_trade")
         }
@@ -100,7 +101,7 @@ class StealingCreationPlayers : Script {
                 message("They don't have enough inventory space.") // TODO proper message
                 return@itemOnPlayerOperate
             }
-            target.message("$name has given you ${item.def.name.lowercase()}.") // TODO proper message
+            target.message("$name has given you an item.")
         }
 
         combatAttack { attack ->
@@ -153,7 +154,7 @@ class StealingCreationPlayers : Script {
             return
         }
         if (safe(target)) {
-            message("You can't pickpocket that player at the moment.") // TODO proper message
+            message("You can't seem to access ${target.name}'s pockets. ${if (target.male) "He" else "She"} seems to be doing an action that prevents you reaching them.")
             return
         }
         if (inventory.isFull()) {
@@ -165,16 +166,18 @@ class StealingCreationPlayers : Script {
             return
         }
         face(target)
+        message("You attempt to pick ${target.name}'s pocket.")
         anim("pick_pocket")
         delay(2)
         val item = target.inventory.items.filter { it.isNotEmpty() }.randomOrNull(random)
         if (item == null) {
-            message("They don't have anything worth taking.") // TODO proper message
+            message("${target.name} doesn't seem to have anything in ${if (target.male) "his" else "her"} pockets.")
             return
         }
         target.inventory.moveToLimit(item.id, item.amount, inventory)
         message("You pick ${target.name}'s pocket.")
-        target.message("Someone has picked your pocket!") // TODO proper message
+        message("You have successfully pickpocketed an item from ${target.name}'s pockets!")
+        target.message("You have been pickpocketed by $name!")
     }
 
     companion object {

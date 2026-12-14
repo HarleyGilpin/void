@@ -513,15 +513,14 @@ class StealingCreation : Script {
                 player.tele(Areas["stealing_creation_exit"].random())
                 val points = rewardPoints(total)
                 player.inc("stealing_creation_reward_points", points)
-                player.message("Blue team: $blueTotal. Red team: $redTotal.") // TODO proper message
-                player.message(
-                    when (winner) {
-                        team -> "Your team won the game!"
-                        "none" -> "The game was a draw."
-                        else -> "Your team lost the game."
-                    },
-                ) // TODO proper message
-                player.message("You scored $total points and earned $points reward points.") // TODO proper message
+                player.message("Team 1's score (blue team): $blueTotal - Team 2's score (red team): $redTotal")
+                when (winner) {
+                    team -> player.message("Your team, Team ${if (team == "blue") 1 else 2}, is victorious! You gain a 10% bonus to your score!")
+                    "none" -> player.message("The game was a draw.") // TODO proper message
+                    else -> player.message("Your team lost the game.") // TODO proper message
+                }
+                player.message("YOUR TOTAL SCORE: $total points.")
+                player.message("You earn: $points reward points.")
                 player.open("stealing_creation_victory")
             }
             players(npc, "blue").clear()

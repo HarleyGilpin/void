@@ -78,7 +78,7 @@ class CreationKiln : Script {
      */
     private fun Player.make(product: String, clay: Int, amount: Int) {
         if (amount <= 0) {
-            message("You don't have any class $clay clay.") // TODO proper message
+            message("You have no clay to process.")
             return
         }
         val row = Rows.get("stealing_creation_kiln_products.$product")

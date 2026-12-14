@@ -26,7 +26,7 @@ class ClayFamiliars : Script {
             for (item in items) {
                 BaseTables.store(this, item.id, item.amount)
             }
-            message("Your familiar deposits its load at your base.") // TODO proper message
+            message("Your familiar has deposited his inventory back to the base.")
             true
         }
     }
