@@ -10,6 +10,7 @@ import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.clearHinted
 import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.client.ui.close
+import world.gregs.voidps.engine.client.ui.closeInterfaces
 import world.gregs.voidps.engine.client.ui.open
 import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.data.Settings
@@ -106,9 +107,10 @@ class StealingCreation : Script {
         }
         val items = (inventory.items + equipment.items).filter { it.isNotEmpty() && !it.id.startsWith("cape_stealing_creation") }
         val kept = if (praying("protect_item")) items.maxByOrNull { it.def.cost * it.amount } else null
-        for (item in items) {
+        val keptIndex = items.indexOf(kept)
+        for ((index, item) in items.withIndex()) {
             // Admins can spawn items, so nothing they carry is ever dropped for others
-            if (item == kept || isAdmin()) {
+            if (index == keptIndex || isAdmin()) {
                 continue
             }
             FloorItems.add(tile, item.id, item.amount, owner = killer ?: this)
@@ -269,6 +271,7 @@ class StealingCreation : Script {
             npc["stealing_creation_mystic"] = true
             redMystic["stealing_creation_mystic"] = true
             redMystic["stealing_creation_game"] = npc
+            npc["stealing_creation_red_mystic"] = redMystic
             npc["stealing_creation_game"] = npc
             placeDoors(blueBase, "blue")
             placeDoors(redBase, "red")
@@ -436,6 +439,8 @@ class StealingCreation : Script {
             if (team != null) {
                 players(npc, team).remove(player)
             }
+            // Items offered on the give screen go back to the inventory first so they are stored with the rest
+            player.closeInterfaces()
             // Whatever the player carried appears in their team's base
             if (team != null && !npc["stealing_creation_ended", false]) {
                 val items = player.inventory.items + player.equipment.items + player.beastOfBurden.items
@@ -460,6 +465,8 @@ class StealingCreation : Script {
         }
 
         private fun reset(player: Player) {
+            // Closing the give screen returns its items, so it has to happen before the inventory is emptied
+            player.closeInterfaces()
             if (player.follower != null) {
                 player.dismissFamiliar()
             }

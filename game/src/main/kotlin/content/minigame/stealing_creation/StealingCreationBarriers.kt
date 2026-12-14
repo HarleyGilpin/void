@@ -72,12 +72,10 @@ class StealingCreationBarriers : Script {
             message("You cannot build a barrier while players from the other team are near the pallet.")
             return
         }
-        if (!inventory.remove("barrier_class_$tier", BUILD_COST)) {
-            return
-        }
         anim("stealing_creation_build_barrier")
         delay(1)
-        if (plotOwner(npc, index) != "none") {
+        // Someone else may have built here in the meantime
+        if (plotOwner(npc, index) != "none" || !inventory.remove("barrier_class_$tier", BUILD_COST)) {
             return
         }
         npc.get<IntArray>("stealing_creation_barrier_class")!![index] = tier

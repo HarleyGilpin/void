@@ -9,6 +9,7 @@ import content.entity.effect.transform
 import content.skill.summoning.FamiliarSpecialMoves
 import content.skill.summoning.castFamiliarSpecial
 import content.skill.summoning.follower
+import content.social.trade.offer
 import interfaceOption
 import itemOption
 import objectOption
@@ -25,7 +26,9 @@ import playerOption
 import world.gregs.voidps.engine.client.ui.open
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.definition.Areas
+import world.gregs.voidps.engine.entity.Despawn
 import world.gregs.voidps.engine.entity.character.move.tele
+import world.gregs.voidps.engine.entity.character.npc.NPC
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.PlayerRights
 import world.gregs.voidps.engine.entity.character.player.rights
@@ -37,6 +40,7 @@ import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.beastOfBurden
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
+import world.gregs.voidps.engine.inv.moveAll
 import world.gregs.voidps.engine.timer.toTicks
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Tile
@@ -453,6 +457,34 @@ internal class StealingCreationTest : WorldTest() {
         player.objectOption(GameObjects.find(stile, if (team == "blue") "stealing_creation_stile" else "stealing_creation_stile_2"), "Climb-over")
         tick(4)
         return player
+    }
+
+    @Test
+    fun `Items offered on the give screen don't leave the game`() {
+        val (blue, red) = start()
+        val npc = StealingCreation.controller(blue)!!
+        val redMystic: NPC = npc["stealing_creation_red_mystic"]!!
+        blue.inventory.add("sacred_clay_class_5", 3)
+        blue["stealing_creation_give_target"] = red
+        blue.open("stealing_creation_trade")
+        blue.inventory.moveAll(blue.offer)
+
+        StealingCreation.endGame(npc)
+        tick(2)
+
+        assertEquals(0, blue.inventory.count("sacred_clay_class_5"))
+        assertEquals(0, blue.offer.count("sacred_clay_class_5"))
+        assertEquals(-1, redMystic.index)
+    }
+
+    @Test
+    fun `Logging out while climbing in leaves the waiting list`() {
+        val player = createPlayer(Tile(3133, 3627))
+        StealingCreationLobby.waiting("blue").add(player)
+
+        Despawn.player(player)
+
+        assertFalse(player in StealingCreationLobby.waiting("blue"))
     }
 
     private fun start(): Pair<Player, Player> {

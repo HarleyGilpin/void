@@ -67,6 +67,9 @@ class StealingCreationLobby : Script {
             for (team in listOf("blue", "red")) {
                 if (tile in Areas["stealing_creation_${team}_lobby"]) {
                     tele(Areas["stealing_creation_exit"].random())
+                }
+                // Players are listed before they finish climbing in, so leave whichever side of the stile they're on
+                if (NPCs.findBySpawnOrNull(HEAD_MYSTIC, "head_mystic") != null) {
                     leaveLobby(team)
                 }
             }
@@ -253,6 +256,8 @@ class StealingCreationLobby : Script {
 
         fun waiting(team: String): MutableList<Player> = headMystic().getOrPut("stealing_creation_${team}_waiting") { mutableListOf() }
 
-        private fun headMystic(): NPC = NPCs.findBySpawn(Tile(3134, 3633), "head_mystic")
+        private val HEAD_MYSTIC = Tile(3134, 3633)
+
+        private fun headMystic(): NPC = NPCs.findBySpawn(HEAD_MYSTIC, "head_mystic")
     }
 }
