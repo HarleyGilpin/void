@@ -186,6 +186,13 @@ class ItemOnItems(val itemOnItemDefs: ItemOnItemDefinitions) : Script {
                 }
             }
         }
+        if (def.requiresOne.isNotEmpty() && def.requiresOne.none { inventory.contains(it.id, it.amount) }) {
+            val first = def.requiresOne.first()
+            error = TransactionError.Deficient(first.amount)
+            return def.requiresMessage.ifEmpty {
+                "You need a ${first.def.name.lowercase()} to ${def.type} this."
+            }
+        }
         for (item in def.remove) {
             remove(item.id, item.amount)
             if (failed) {

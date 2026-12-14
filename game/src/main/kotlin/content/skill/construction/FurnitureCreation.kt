@@ -61,6 +61,7 @@ import world.gregs.voidps.type.Zone
 class FurnitureCreation : Script {
     private val combatRings = setOf("boxing_ring", "fencing_ring", "combat_ring", "ranging_pedestals", "balance_beam")
     private val nailTypes = listOf("bronze_nails", "iron_nails", "steel_nails", "black_nails", "mithril_nails", "adamant_nails", "rune_nails")
+    private val hammers = listOf("hammer", "sacred_clay_hammer", "volatile_clay_hammer")
 
     init {
         objectOperate("Build", "*_space*") { (target) ->
@@ -243,7 +244,7 @@ class FurnitureCreation : Script {
         if (!has(Skill.Construction, row.int("level"), message = true)) {
             return
         }
-        if (!inventory.contains("hammer", "saw")) {
+        if (!inventory.contains("saw") || hammers.none { inventory.contains(it) }) {
             message("You need a saw and a hammer in order to make furniture.")
             return
         }
@@ -378,7 +379,7 @@ class FurnitureCreation : Script {
         if (flatpack != null && inventory.contains(flatpack)) {
             return true
         }
-        if (!inventory.contains("hammer", "saw")) {
+        if (!inventory.contains("saw") || hammers.none { inventory.contains(it) }) {
             message("You need a saw and a hammer in order to make furniture.")
             return false
         }
