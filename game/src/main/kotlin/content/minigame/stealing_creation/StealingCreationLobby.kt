@@ -27,6 +27,7 @@ import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.timer.Timer
 import world.gregs.voidps.engine.timer.epochSeconds
 import world.gregs.voidps.engine.timer.toTicks
+import world.gregs.voidps.type.Direction
 import world.gregs.voidps.type.Tile
 import java.util.concurrent.TimeUnit
 
@@ -91,15 +92,19 @@ class StealingCreationLobby : Script {
     }
 
     private suspend fun Player.climb(stile: GameObject, inside: Boolean) {
-        // Stiles face east, the enclosures are on the west side
-        val destination = if (inside) Tile(stile.tile.x - 1, tile.y) else Tile(stile.tile.x + 2, tile.y)
-        face(stile)
-        anim("climb_over_stile")
-        delay(2)
+        // Stiles are two tiles deep with the enclosures on their west side
+        val outside = Tile(stile.tile.x + 2, stile.tile.y)
+        val within = Tile(stile.tile.x - 1, stile.tile.y)
+        walkOverDelay(if (inside) outside else within)
+        val direction = if (inside) Direction.WEST else Direction.EAST
+        face(direction)
+        delay()
         // A game can start mid-climb
-        if (StealingCreation.controller(this) == null) {
-            tele(destination)
+        if (StealingCreation.controller(this) != null) {
+            return
         }
+        anim("rocks_pile_climb")
+        exactMoveDelay(if (inside) within else outside, 60, direction)
     }
 
     companion object {
