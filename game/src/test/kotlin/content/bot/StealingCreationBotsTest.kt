@@ -33,6 +33,7 @@ import world.gregs.voidps.engine.entity.character.player.equip.equipped
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.inv.add
+import world.gregs.voidps.engine.inv.beastOfBurden
 import world.gregs.voidps.engine.inv.clear
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
@@ -49,7 +50,7 @@ class StealingCreationBotsTest : WorldTest() {
     private lateinit var mystic: NPC
     private lateinit var manager: BotManager
     private lateinit var provisioner: BotProvisioner
-    private val configured = listOf("stealingCreation.lobbyMinutes", "stealingCreation.minTeamSize", "stealingCreation.botTeamSize", "stealingCreation.botDifficulty", "stealingCreation.gameMinutes").associateWith { Settings[it, ""] }
+    private val configured = listOf("stealingCreation.lobbyMinutes", "stealingCreation.minTeamSize", "stealingCreation.botTeamSize", "stealingCreation.botDifficulty", "stealingCreation.gameMinutes", "summoning.beastOfBurden.maxValue").associateWith { Settings[it, ""] }
 
     @BeforeEach
     fun setup() {
@@ -597,6 +598,32 @@ class StealingCreationBotsTest : WorldTest() {
             bot.levels.set(Skill.Constitution, bot.levels.get(Skill.Constitution).coerceAtMost(600))
             bot["autocast_spell", ""] != "blood_barrage" || bot.levels.get(Skill.Constitution) <= 300
         }
+    }
+
+    @Test
+    fun `Bots walk a haul home when their familiar won't take it`() {
+        // No familiar will carry anything worth more than this
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "2", "summoning.beastOfBurden.maxValue" to "-1"))
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_pk") }
+        val (npc, bot) = startAlone(bots)
+        val team = StealingCreation.team(bot)!!
+        max(bot, Skill.Summoning)
+        bot["stealing_creation_bot_difficulty"] = 1
+        bot.inventory.clear()
+        bot.equipment.set(EquipSlot.Weapon.index, "scimitar_class_1")
+        bot.tele(StealingCreation.plotTile(npc, StealingCreation.baseIndex(npc, team)).add(4, 12))
+        bot.inventory.add("sacred_clay_pouch_class_5")
+        bot.itemOption("Summon", "sacred_clay_pouch_class_5")
+        tick(2)
+        bot.inventory.add("clay_deposit_scroll")
+        bot.inventory.add("barrier_class_1", 12)
+        val deposited = bot["stealing_creation_deposited", 0]
+
+        until(120, bots) { bot["stealing_creation_deposited", 0] == deposited }
+
+        assertEquals(StealingCreation.baseIndex(npc, team), StealingCreation.plot(npc, bot.tile))
+        assertTrue(bot.beastOfBurden.isEmpty())
     }
 
     /**

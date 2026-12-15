@@ -114,6 +114,11 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             player.mode = EmptyMode
         }
         player.clear("stealing_creation_bot_collecting")
+        // Bots rob once and then fight, so two teams don't stand picking each other's pockets. Counted from the attempt, not the walk to it
+        if (player["stealing_creation_bot_robbing", false]) {
+            player.clear("stealing_creation_bot_robbing")
+            player.start("stealing_creation_bot_stole", STEAL_DELAY)
+        }
         equip(bot, world)?.let { return it }
         escape(world, player, npc)?.let { return it }
         // Keeps the best thing carried through a death. Not a reactive row: the pray action can't tell this prayer from the curse of the same name
@@ -414,8 +419,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             return null
         }
         val carrier = targets.firstOrNull { !it.inCombat && it.inventory.items.any { item -> item.id.startsWith("sacred_clay_class_") && classOf(item.id) >= worth } && player.levels.get(Skill.Thieving) + 20 > it.levels.get(Skill.Thieving) } ?: return null
-        // Bots rob once and then fight, so two teams don't stand picking each other's pockets
-        player.start("stealing_creation_bot_stole", STEAL_DELAY)
+        player["stealing_creation_bot_robbing"] = true
         return interact(world, player, carrier, "Pickpocket")
     }
 
@@ -466,9 +470,11 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
     private fun spell(player: Player): Pair<String, String>? {
         val level = player.levels.get(Skill.Magic)
         val hurt = player.levels.get(Skill.Constitution) * 100 / player.levels.getMax(Skill.Constitution).coerceAtLeast(1) < BLOOD_HEALTH_PERCENT
-        val ancient = (if (hurt) bloodSpells else iceSpells).firstOrNull { level >= (SpellRunes.magicLevel(ANCIENT_SPELLBOOK, it) ?: Int.MAX_VALUE) }
-        if (ancient != null) {
-            return ancient to ANCIENT_SPELLBOOK
+        // Every blood spell comes a couple of levels before its ice spell, so a bot with one never has to swap books mid-fight
+        val ice = iceSpells.firstOrNull { level >= (SpellRunes.magicLevel(ANCIENT_SPELLBOOK, it) ?: Int.MAX_VALUE) }
+        if (ice != null) {
+            val blood = bloodSpells.firstOrNull { level >= (SpellRunes.magicLevel(ANCIENT_SPELLBOOK, it) ?: Int.MAX_VALUE) }
+            return (if (hurt && blood != null) blood else ice) to ANCIENT_SPELLBOOK
         }
         val modern = MODERN_ATTACKS.firstOrNull { level >= (SpellRunes.magicLevel(MODERN_SPELLBOOK, it) ?: Int.MAX_VALUE) } ?: return null
         return modern to MODERN_SPELLBOOK
@@ -694,27 +700,56 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         if (difficulty(player) == 0 || player.beastOfBurdenCapacity < SCROLL_CAPACITY || !player.inventory.contains(SCROLL) || player.underAttack) {
             return null
         }
+        if (player.hasClock("stealing_creation_bot_send_failed")) {
+            return null
+        }
         val carried = player.beastOfBurden.items.count { it.isNotEmpty() }
+        val open = player.hasOpen("beast_of_burden")
+        // A familiar that can't be reached or won't take something is given up on, and the haul walked home
+        val progress = player.inventory.count * SLOTS * 2 + carried * 2 + if (open) 1 else 0
+        val tries = if (player["stealing_creation_bot_send_progress", -1] == progress) player["stealing_creation_bot_send_tries", 0] + 1 else 0
+        player["stealing_creation_bot_send_progress"] = progress
+        player["stealing_creation_bot_send_tries"] = tries
+        if (tries >= SEND_TRIES) {
+            player.start("stealing_creation_bot_send_failed", SEND_RETRY)
+            if (open) {
+                world.execute(player, InterfaceClosedInstruction)
+            }
+            return null
+        }
         val slot = player.inventory.items.indexOfFirst { it.isNotEmpty() && !isTool(it.id) && !wearable(player, it.id) && !kept(it.id) }
         if (slot != -1 && carried < player.beastOfBurdenCapacity) {
             // Its inventory takes everything of a kind at once, far quicker than handing items over one by one
-            if (!player.hasOpen("beast_of_burden")) {
+            if (!open) {
                 world.execute(player, InteractNPC(familiar.index, familiar.def(player).options.indexOf("Store") + 1))
-                return BehaviourState.Wait(1, BehaviourState.Running)
+            } else {
+                click(world, player, "summoning_side", "inventory", "Store-All", player.inventory[slot].def.id, slot)
             }
-            world.execute(player, InteractInterface(STORE_INTERFACE, 0, player.inventory[slot].def.id, slot, STORE_ALL))
             return BehaviourState.Wait(1, BehaviourState.Running)
         }
-        if (player.hasOpen("beast_of_burden")) {
+        if (open) {
             world.execute(player, InterfaceClosedInstruction)
         }
         if (carried == 0) {
             return null
         }
-        val def = InterfaceDefinitions.getOrNull("summoning_orb") ?: return null
-        val component = InterfaceDefinitions.getComponentId("summoning_orb", "cast_clay_deposit") ?: return null
-        world.execute(player, InteractInterface(def.id, component, -1, -1, 0))
+        click(world, player, "summoning_orb", "cast_clay_deposit", "Cast")
         return BehaviourState.Wait(3, BehaviourState.Running)
+    }
+
+    /**
+     * Clicks [option] of an interface component, the first option when the component doesn't name any
+     */
+    private fun click(world: BotWorld, player: Player, id: String, component: String, option: String, item: Int = -1, slot: Int = -1): Boolean {
+        val def = InterfaceDefinitions.getOrNull(id) ?: return false
+        val componentId = InterfaceDefinitions.getComponentId(id, component) ?: return false
+        val componentDef = InterfaceDefinitions.getComponent(id, component) ?: return false
+        val options: Array<String?>? = componentDef.options ?: componentDef.getOrNull("options")
+        val index = options?.indexOf(option) ?: 0
+        if (index == -1) {
+            return false
+        }
+        return world.execute(player, InteractInterface(def.id, componentId, item, slot, index))
     }
 
     /**
@@ -1039,8 +1074,9 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         private const val BLOOD_HEALTH_PERCENT = 70
         private const val SCROLL = "clay_deposit_scroll"
         private const val SCROLL_CAPACITY = 6
-        private const val STORE_INTERFACE = 722
-        private const val STORE_ALL = 3
+        private const val SEND_TRIES = 6
+        private const val SEND_RETRY = 100
+        private const val SLOTS = 28
         private const val LOAD = 10
         private const val FOOD = 5
         private const val BUILD = 0
