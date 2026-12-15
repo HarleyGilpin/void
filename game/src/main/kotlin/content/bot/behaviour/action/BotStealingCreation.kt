@@ -65,7 +65,12 @@ data class BotStealingCreation(val role: String) : BotAction {
         if (npc == null) {
             return outside(bot, world)
         }
-        player["stealing_creation_bot_played"] = true
+        if (!player["stealing_creation_bot_played", false]) {
+            player["stealing_creation_bot_played"] = true
+            // The prayer from the waiting pen is switched off on arrival
+            player.removeVarbit(player.getActivePrayerVarKey(), "redemption")
+            player.removeVarbit(player.getActivePrayerVarKey(), "retribution")
+        }
         if (player.hasOpen("stealing_creation_kiln")) {
             return kiln(bot, world)
         }

@@ -87,6 +87,8 @@ class StealingCreationBotsTest : WorldTest() {
         assertTrue(bots.any { it.praying("redemption") || it.praying("retribution") }) { describe(bots) }
         mystic["stealing_creation_countdown"] = 1
         until(10, bots) { bots.any { StealingCreation.controller(it) == null } }
+        tick(2)
+        assertTrue(bots.none { it.praying("redemption") || it.praying("retribution") }) { describe(bots) }
 
         val skillers = bots.take(2)
         until(1500, bots) { skillers.none { it["stealing_creation_deposited", 0] > 0 } }
