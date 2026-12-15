@@ -579,6 +579,8 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
      */
     private fun bestResource(player: Player, npc: NPC, team: String, highest: Int = 5): Int? {
         val clay = npc.get<IntArray>("stealing_creation_clay") ?: return null
+        // Easy bots leave the best clay for everyone else
+        val limit = if (difficulty(player) == 0) highest.coerceAtMost(EASY_CLASS) else highest
         return (0 until StealingCreation.PLOTS)
             .filter { clay[it] > 0 && StealingCreation.plotOwner(npc, it).let { owner -> owner == "none" || owner == team } }
             .filter {
@@ -587,7 +589,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
                 val skill = if (tier == 1) Skill.Hunter else resourceSkills[type.substringBeforeLast('_')] ?: return@filter false
                 // Player-killers start with clay they can make a weapon from
                 val wieldable = role != "pk" || player.equipped(EquipSlot.Weapon).id.contains("_class_") || player.levels.get(styleSkills.getValue(style(player))) >= (tier - 1) * 20
-                tier in 1..highest && wieldable && player.levels.get(skill) >= (tier - 1) * 20
+                tier in 1..limit && wieldable && player.levels.get(skill) >= (tier - 1) * 20
             }
             .maxWithOrNull(compareBy<Int> { worth(player, StealingCreation.resourceClass(StealingCreation.plotType(npc, it))) }.thenByDescending { StealingCreation.plotTile(npc, it).distanceTo(player.tile) })
     }
@@ -829,6 +831,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         private const val PEN_FENCE_X = 3131
         private const val LOW_SUPPLIES = 30
         private const val HARD = 2
+        private const val EASY_CLASS = 3
         private const val LOOT_RADIUS = 8
         private const val LAST_DEPOSIT_TICKS = 100
         private const val STEAL_RADIUS = 3
