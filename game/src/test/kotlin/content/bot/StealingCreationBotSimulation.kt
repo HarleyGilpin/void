@@ -66,7 +66,7 @@ class StealingCreationBotSimulation : WorldTest() {
         val size = args["size"]?.toInt() ?: 16
         val matches = (args["games"] ?: "hard:hard").split(",")
         val challengers = (args["challenger"] ?: "").split(",")
-        val killers = args["killers"]?.toInt() ?: (size * 3 / 16)
+        val killers = args["killers"]?.toInt() ?: (size * 14 / 16)
         val challengerKillers = args["challenger_killers"]?.toInt() ?: killers
         setRandom(Random(args["seed"]?.toLong() ?: 1L))
         Settings.load(mapOf("stealingCreation.botDifficulty" to "hard", "stealingCreation.gameMinutes" to (args["minutes"] ?: "20")))
@@ -159,7 +159,7 @@ class StealingCreationBotSimulation : WorldTest() {
     }
 
     /**
-     * Skillers with [killers] player-killers split between the three styles, by default the three in sixteen the role weights give
+     * Skillers with [killers] player-killers split between the three styles, by default the fourteen in sixteen the role weights give
      */
     private fun team(size: Int, killers: Int): List<Player> = List(size) { index ->
         spawn(if (index >= killers) "stealing_creation_skiller" else listOf("stealing_creation_pk", "stealing_creation_pk_ranged", "stealing_creation_pk_magic")[index % 3])

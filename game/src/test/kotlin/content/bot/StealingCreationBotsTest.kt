@@ -12,6 +12,7 @@ import objectOption
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -249,6 +250,7 @@ class StealingCreationBotsTest : WorldTest() {
         setRandom(Random(4))
         val bots = List(4) { spawn("stealing_creation_pk") }
         val (npc, bot) = startAlone(bots)
+        fight(npc)
         val team = StealingCreation.team(bot)!!
         val enemy = if (team == "blue") "red" else "blue"
         val middle = StealingCreation.origin(npc).add(20, 20)
@@ -340,8 +342,7 @@ class StealingCreationBotsTest : WorldTest() {
     }
 
     @Test
-    fun `Hard bots hand in what they carry before the game ends`() {
-        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "2", "stealingCreation.botDifficulty" to "hard"))
+    fun `Bots hand in what they carry before the game ends`() {
         setRandom(Random(4))
         val bots = List(4) { spawn("stealing_creation_skiller") }
         val (npc, skiller) = startAlone(bots)
@@ -389,6 +390,82 @@ class StealingCreationBotsTest : WorldTest() {
         }
         // Let the bots finish logging out, or they take the next test's players with them
         tick(5)
+    }
+
+    @Test
+    fun `While building up player-killers only fight over the best clay`() {
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_pk") }
+        val (npc, bot) = startAlone(bots)
+        val enemy = if (StealingCreation.team(bot) == "blue") "red" else "blue"
+        fun source(classes: IntRange) = StealingCreation.plotTile(npc, (0 until StealingCreation.PLOTS).first { StealingCreation.resourceClass(StealingCreation.plotType(npc, it)) in classes })
+        bot.inventory.clear()
+        bot.equipment.set(EquipSlot.Weapon.index, "scimitar_class_1")
+
+        // An enemy on ordinary clay is left alone
+        val ordinary = source(1..3)
+        val victim = member(npc, enemy, ordinary.add(0, 1))
+        bot.tele(ordinary.add(0, 0))
+        tick(15)
+        assertNotEquals(victim, bot.target)
+
+        // One on class four or five clay isn't
+        val best = source(4..5)
+        victim.tele(best.add(0, 1))
+        bot.tele(best.add(0, 0))
+        until(30, bots) { bot.target != victim }
+    }
+
+    @Test
+    fun `In the fighting phase player-killers break down the same enemy barrier together`() {
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_pk") }
+        val (npc, bot) = startAlone(bots)
+        val team = StealingCreation.team(bot)!!
+        val enemy = if (team == "blue") "red" else "blue"
+        val mate = bots.first { it != bot && StealingCreation.team(it) == team }
+        // An enemy walls off a source
+        val index = (0 until StealingCreation.PLOTS).first { StealingCreation.resourceClass(StealingCreation.plotType(npc, it)) in 1..3 }
+        val origin = StealingCreation.plotTile(npc, index)
+        val builder = member(npc, enemy, origin.add(0, 0))
+        max(builder, Skill.Construction)
+        builder.inventory.add("barrier_class_5", 4)
+        builder.objectOption(GameObjects.at(origin.add(1, 2)).first { it.id == "stealing_creation_barrier_space" }, "Build")
+        tickIf(10) { StealingCreation.plotOwner(npc, index) != enemy }
+        assertEquals(enemy, StealingCreation.plotOwner(npc, index))
+        val hp = npc.get<IntArray>("stealing_creation_barrier_hp")!!
+        val full = hp[index]
+        for (fighter in listOf(bot, mate)) {
+            fighter.inventory.clear()
+            fighter.equipment.set(EquipSlot.Weapon.index, "scimitar_class_1")
+        }
+        bot.tele(origin.add(0, 7))
+        mate.tele(origin.add(7, 0))
+
+        // Left alone while everyone is building up
+        tick(20)
+        assertEquals(full, hp[index])
+
+        fight(npc)
+        val home = StealingCreation.plotTile(npc, StealingCreation.baseIndex(npc, enemy)).add(4, 4)
+        until(120, bots) {
+            // Nobody else about to fight or rob instead
+            for (other in bots.filter { StealingCreation.team(it) == enemy }) {
+                other.tele(home)
+            }
+            for (fighter in listOf(bot, mate)) {
+                fighter.inventory.clear()
+            }
+            hp[index] > full - 3
+        }
+        assertEquals(index, npc["stealing_creation_raid_$team", -1])
+    }
+
+    /**
+     * Moves a game on to its fighting phase
+     */
+    private fun fight(npc: NPC) {
+        npc["stealing_creation_ticks"] = TimeUnit.MINUTES.toTicks(Settings["stealingCreation.gameMinutes", 20]) / 2 + 1
     }
 
     /**
