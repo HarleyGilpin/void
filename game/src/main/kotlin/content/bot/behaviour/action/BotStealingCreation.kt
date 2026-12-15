@@ -106,6 +106,10 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         player.clear("stealing_creation_bot_collecting")
         equip(bot, world)?.let { return it }
         escape(world, player, npc)?.let { return it }
+        // Keeps the best thing carried through a death. Not a reactive row: the pray action can't tell this prayer from the curse of the same name
+        if (difficulty(player) > 0 && role == "pk" && player.hasMax(Skill.Prayer, PROTECT_ITEM_LEVEL) && player.has(Skill.Prayer, 1) && !player.isCurses()) {
+            player.addVarbit(player.getActivePrayerVarKey(), "protect_item")
+        }
         if (difficulty(player) > 0) {
             loot(world, player, npc)?.let { return it }
         }
@@ -985,6 +989,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         private const val STEAL_RADIUS = 3
         private const val GIVE_RADIUS = 6
         private const val PROTECTION_PRAYER_LEVEL = 37
+        private const val PROTECT_ITEM_LEVEL = 25
         private const val MAKE_ONE = 0
         private const val MAKE_FIVE = 1
         private const val MAKE_ALL = 3

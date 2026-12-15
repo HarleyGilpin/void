@@ -238,6 +238,7 @@ class StealingCreationBotsTest : WorldTest() {
             summoned = summoned || bot.follower != null
             !prayed || !boosted || !summoned
         }
+        assertTrue(bot.praying("protect_item")) { describe(bots) }
     }
 
     @Test
