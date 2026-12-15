@@ -10,6 +10,7 @@ import content.bot.isBot
 import content.entity.combat.Target
 import content.entity.combat.inCombat
 import content.entity.combat.target
+import content.entity.combat.underAttack
 import content.minigame.stealing_creation.StealingCreation
 import content.minigame.stealing_creation.StealingCreationLobby
 import content.skill.magic.spell.SpellRunes
@@ -172,8 +173,8 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             return goTo(world, player, npc, StealingCreation.plotTile(npc, StealingCreation.baseIndex(npc, team)).add(4, 4))
         }
         val clay = clayCount(player)
-        // Skillers run home with what they carry when an armed enemy comes close
-        if (role != "pk" && threatened(player, npc, team)) {
+        // Skillers only run once they're attacked, armed enemies are often just gathering too
+        if (role != "pk" && player.underAttack) {
             if (StealingCreation.safe(player)) {
                 // Behind a barrier there's still clay to collect while the attacker waits outside
                 val here = StealingCreation.plot(npc, player.tile)
@@ -297,6 +298,10 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             operate(world, player, barrier, "Attack")
             return BehaviourState.Wait(4, BehaviourState.Running)
         }
+        // With nobody to fight there are more points in clay than in wandering
+        if (bestResource(player, npc, team) != null || clayCount(player) > 0) {
+            return gather(bot, world, npc)
+        }
         // Wander between the resources the other team gathers from
         val index = (0 until StealingCreation.PLOTS).filter { StealingCreation.resourceClass(StealingCreation.plotType(npc, it)) > 1 }.randomOrNull(random) ?: return BehaviourState.Running
         return goTo(world, player, npc, StealingCreation.plotTile(npc, index).add(random.nextInt(1, 7), random.nextInt(1, 7)))
@@ -389,11 +394,11 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
     }
 
     private fun product(player: Player, tier: Int): Pair<String, Int>? {
-        val skill = mainSkill(player)
+        val skill = toolSkill(player)
         val tool = tools.getValue(skill)
         val bestTool = (5 downTo 1).firstOrNull { player.inventory.contains("${tool}_class_$it") || player.equipped(EquipSlot.Weapon).id == "${tool}_class_$it" } ?: 0
         val usable = (tier - 1) * 20
-        if (role != "pk" && bestTool < tier && player.levels.get(skill) >= usable && canMake(player, tool, usable)) {
+        if ((role != "pk" || armed(player)) && bestTool < tier && player.levels.get(skill) >= usable && canMake(player, tool, usable)) {
             return tool to MAKE_ONE
         }
         if (role == "pk") {
@@ -541,13 +546,12 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
      */
     private fun bestResource(player: Player, npc: NPC, team: String, highest: Int = 5): Int? {
         val clay = npc.get<IntArray>("stealing_creation_clay") ?: return null
-        val skills = mapOf("rock" to Skill.Mining, "tree" to Skill.Woodcutting, "pool" to Skill.Fishing, "swarm" to Skill.Hunter)
         return (0 until StealingCreation.PLOTS)
             .filter { clay[it] > 0 && StealingCreation.plotOwner(npc, it).let { owner -> owner == "none" || owner == team } }
             .filter {
                 val type = StealingCreation.plotType(npc, it)
                 val tier = StealingCreation.resourceClass(type)
-                val skill = if (tier == 1) Skill.Hunter else skills[type.substringBeforeLast('_')] ?: return@filter false
+                val skill = if (tier == 1) Skill.Hunter else resourceSkills[type.substringBeforeLast('_')] ?: return@filter false
                 // Player-killers start with clay they can make a weapon from
                 val wieldable = role != "pk" || player.equipped(EquipSlot.Weapon).id.contains("_class_") || player.levels.get(styleSkills.getValue(style(player))) >= (tier - 1) * 20
                 tier in 1..highest && wieldable && player.levels.get(skill) >= (tier - 1) * 20
@@ -717,11 +721,6 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
      */
     private fun remaining(npc: NPC) = npc["stealing_creation_end_tick", TimeUnit.MINUTES.toTicks(Settings["stealingCreation.gameMinutes", 20])] - npc["stealing_creation_ticks", 0]
 
-    private fun threatened(player: Player, npc: NPC, team: String): Boolean {
-        val enemy = if (team == "blue") "red" else "blue"
-        return StealingCreation.players(npc, enemy).any { it.tile.within(player.tile, THREAT_RADIUS) && it.equipped(EquipSlot.Weapon).id.contains("_class_") }
-    }
-
     private fun lowHealth(player: Player) = player.levels.get(Skill.Constitution) * 100 / player.levels.getMax(Skill.Constitution).coerceAtLeast(1) < LOW_HEALTH_PERCENT
 
     private fun hasFood(player: Player) = player.inventory.items.any { it.id.startsWith("food_class_") }
@@ -729,6 +728,16 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
     private fun clayCount(player: Player) = (1..5).sumOf { player.inventory.count("sacred_clay_class_$it") }
 
     private fun isTool(id: String) = tools.values.any { id.startsWith("${it}_class_") }
+
+    /**
+     * The skill of the resource the bot is collecting from, gathering with the wrong tool is as slow as with none
+     */
+    private fun toolSkill(player: Player): Skill {
+        val npc = StealingCreation.controller(player) ?: return mainSkill(player)
+        val team = StealingCreation.team(player) ?: return mainSkill(player)
+        val index = bestResource(player, npc, team) ?: return mainSkill(player)
+        return resourceSkills[StealingCreation.plotType(npc, index).substringBeforeLast('_')] ?: mainSkill(player)
+    }
 
     /**
      * The gathering skill the bot is best at
@@ -739,7 +748,6 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         private const val CLAY_TO_PROCESS = 20
         private const val PK_CLAY = 6
         private const val HUNT_RADIUS = 20
-        private const val THREAT_RADIUS = 10
         private const val LOW_HEALTH_PERCENT = 30
         private const val BARRIER_COST = 4
         private const val BARRIER_HP_PER_CLASS = 4
@@ -756,6 +764,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         private const val MAKE_FIVE = 1
         private const val MAKE_ALL = 3
         private const val EQUIP_OPTION = 1
+        private val resourceSkills = mapOf("rock" to Skill.Mining, "tree" to Skill.Woodcutting, "pool" to Skill.Fishing, "swarm" to Skill.Hunter)
         private val tools = mapOf(Skill.Mining to "pickaxe", Skill.Woodcutting to "hatchet", Skill.Fishing to "harpoon", Skill.Hunter to "butterfly_net")
         private val difficulties = listOf("easy", "normal", "hard")
         private val runes = listOf("elemental_rune", "catalytic_rune")

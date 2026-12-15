@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.koin.test.get
+import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.MapDefinitions
@@ -278,7 +279,7 @@ class StealingCreationBotsTest : WorldTest() {
         val (npc, skiller) = startAlone(bots)
         val team = StealingCreation.team(skiller)!!
         val enemy = if (team == "blue") "red" else "blue"
-        // A barrier of the skiller's team, with them and an armed enemy just outside it
+        // A barrier of the skiller's team, with them under attack just outside it
         skiller.inventory.clear()
         skiller.inventory.add("barrier_class_1", 4)
         fun walled() = (0 until StealingCreation.PLOTS).firstOrNull { StealingCreation.plotType(npc, it) != "base" && StealingCreation.plotOwner(npc, it) == team }
@@ -287,10 +288,12 @@ class StealingCreationBotsTest : WorldTest() {
         val origin = StealingCreation.plotTile(npc, index)
         npc.get<IntArray>("stealing_creation_barrier_hp")!![index] = 100
         skiller.tele(origin.add(7, 0))
-        val attacker = member(npc, enemy, origin.add(0, 7))
-        attacker.equipment.set(EquipSlot.Weapon.index, "scimitar_class_1")
+        member(npc, enemy, origin.add(0, 7))
 
-        until(40, bots) { !StealingCreation.safe(skiller) }
+        until(40, bots) {
+            skiller.start("under_attack", 8)
+            !StealingCreation.safe(skiller)
+        }
         assertEquals(index, StealingCreation.plot(npc, skiller.tile))
 
         // With no barrier to hide behind, fog is the next best thing
@@ -303,9 +306,11 @@ class StealingCreationBotsTest : WorldTest() {
         val patch = StealingCreation.plotTile(npc, fog)
         skiller.inventory.clear()
         skiller.tele(patch.add(7, 0))
-        attacker.tele(patch.add(0, 7))
 
-        until(40, bots) { skiller.tile != patch.add(4, 4) }
+        until(40, bots) {
+            skiller.start("under_attack", 8)
+            skiller.tile != patch.add(4, 4)
+        }
     }
 
     @Test
