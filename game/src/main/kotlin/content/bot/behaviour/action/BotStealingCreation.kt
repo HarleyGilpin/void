@@ -380,6 +380,11 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         if (targets.isNotEmpty() && walled(npc, player.tile, team) != -1) {
             return goTo(world, player, npc, targets.minBy { it.tile.distanceTo(player.tile) }.tile)
         }
+        // Anyone attacking the bot is fought back before anything else
+        val attacker = targets.firstOrNull { it.target == player }
+        if (attacker != null) {
+            return interact(world, player, attacker, "Attack")
+        }
         // Gatherers carrying clay are worth more robbed than fought
         steal(world, player, targets)?.let { return it }
         // Hard bots gang up: whoever a team-mate is already fighting, weakest first
@@ -418,7 +423,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         if (player.inCombat || player.inventory.isFull() || player.hasClock("stealing_creation_bot_stole")) {
             return null
         }
-        val carrier = targets.firstOrNull { !it.inCombat && it.inventory.items.any { item -> item.id.startsWith("sacred_clay_class_") && classOf(item.id) >= worth } && player.levels.get(Skill.Thieving) + 20 > it.levels.get(Skill.Thieving) } ?: return null
+        val carrier = targets.firstOrNull { !it.inCombat && !it["stealing_creation_fog", false] && it.inventory.items.any { item -> item.id.startsWith("sacred_clay_class_") && classOf(item.id) >= worth } && player.levels.get(Skill.Thieving) + 20 > it.levels.get(Skill.Thieving) } ?: return null
         player["stealing_creation_bot_robbing"] = true
         return interact(world, player, carrier, "Pickpocket")
     }

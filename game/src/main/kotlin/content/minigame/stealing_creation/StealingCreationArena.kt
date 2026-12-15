@@ -12,7 +12,6 @@ import content.minigame.stealing_creation.StealingCreation.Companion.plot
 import content.minigame.stealing_creation.StealingCreation.Companion.plotType
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
-import world.gregs.voidps.engine.client.ui.open
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.has
@@ -84,7 +83,7 @@ class StealingCreationArena : Script {
             }
             choice {
                 option("Show me the remaining clay.") {
-                    open("stealing_creation_clay_status")
+                    StealingCreation.showClay(this)
                 }
                 option("I want to quit!") {
                     npc<Neutral>("If you leave the game early you will not score any points for that game, and you will be unable to join a new game for five minutes.")
@@ -100,9 +99,7 @@ class StealingCreationArena : Script {
         }
 
         npcOperate("Show-clay", "stealing_creation_mystic*") {
-            if (controller(this) != null) {
-                open("stealing_creation_clay_status")
-            }
+            StealingCreation.showClay(this)
         }
     }
 
