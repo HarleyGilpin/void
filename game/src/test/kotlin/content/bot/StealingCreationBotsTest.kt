@@ -5,9 +5,11 @@ import content.bot.allocation.BotProvisioner
 import content.bot.allocation.BotSpawns
 import content.minigame.stealing_creation.StealingCreation
 import content.minigame.stealing_creation.StealingCreationLobby
+import content.skill.prayer.praying
 import objectOption
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -76,6 +78,13 @@ class StealingCreationBotsTest : WorldTest() {
         tick(12)
         // They spread out rather than standing where they climbed in
         assertEquals(4, bots.map { it.tile }.distinct().size) { describe(bots) }
+        // Those with the level pray their team's overhead, redemption for blue and retribution for red
+        for (bot in bots) {
+            val blue = bot in StealingCreationLobby.waiting("blue")
+            assertEquals(bot.levels.getMax(Skill.Prayer) >= if (blue) 49 else 46, bot.praying(if (blue) "redemption" else "retribution")) { describe(bots) }
+            assertFalse(bot.praying(if (blue) "retribution" else "redemption"))
+        }
+        assertTrue(bots.any { it.praying("redemption") || it.praying("retribution") }) { describe(bots) }
         mystic["stealing_creation_countdown"] = 1
         until(10, bots) { bots.any { StealingCreation.controller(it) == null } }
 

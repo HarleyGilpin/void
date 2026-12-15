@@ -11,12 +11,15 @@ import content.entity.combat.Target
 import content.entity.combat.inCombat
 import content.minigame.stealing_creation.StealingCreation
 import content.minigame.stealing_creation.StealingCreationLobby
+import content.skill.prayer.getActivePrayerVarKey
+import content.skill.prayer.isCurses
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.ui.close
 import world.gregs.voidps.engine.client.ui.hasOpen
 import world.gregs.voidps.engine.data.AccountManager
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.InterfaceDefinitions
+import world.gregs.voidps.engine.data.definition.PrayerDefinitions
 import world.gregs.voidps.engine.data.definition.Rows
 import world.gregs.voidps.engine.entity.World
 import world.gregs.voidps.engine.entity.character.mode.EmptyMode
@@ -24,6 +27,8 @@ import world.gregs.voidps.engine.entity.character.npc.NPC
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.equip.equipped
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
+import world.gregs.voidps.engine.entity.character.player.skill.level.Level.has
+import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasMax
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasRequirementsToUse
 import world.gregs.voidps.engine.entity.item.slot
 import world.gregs.voidps.engine.entity.obj.GameObject
@@ -94,6 +99,12 @@ data class BotStealingCreation(val role: String) : BotAction {
                 val slots = Areas["stealing_creation_${team}_lobby"].toList().filter { it.x < PEN_FENCE_X && (it.x + it.y) % 2 == 0 }.sortedBy { it.x }
                 val slot = slots[index % slots.size]
                 world.execute(player, Walk(slot.x, slot.y))
+                // Players of the time lit up the pens with their team's overhead prayer
+                val prayer = if (team == "blue") "redemption" else "retribution"
+                val level = get<PrayerDefinitions>().getOrNull(prayer)?.level
+                if (level != null && player.hasMax(Skill.Prayer, level) && player.has(Skill.Prayer, 1) && !player.isCurses()) {
+                    player.addVarbit(player.getActivePrayerVarKey(), prayer)
+                }
             }
             return BehaviourState.Running
         }
