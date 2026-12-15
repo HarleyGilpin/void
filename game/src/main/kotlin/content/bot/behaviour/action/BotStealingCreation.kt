@@ -15,6 +15,7 @@ import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.ui.close
 import world.gregs.voidps.engine.client.ui.hasOpen
 import world.gregs.voidps.engine.data.AccountManager
+import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.InterfaceDefinitions
 import world.gregs.voidps.engine.data.definition.Rows
 import world.gregs.voidps.engine.entity.World
@@ -79,10 +80,21 @@ data class BotStealingCreation(val role: String) : BotAction {
             logout(bot)
             return BehaviourState.Success
         }
-        if (player in StealingCreationLobby.waiting("blue") || player in StealingCreationLobby.waiting("red")) {
+        if (bot.mode !is EmptyMode) {
             return BehaviourState.Running
         }
-        if (bot.mode !is EmptyMode) {
+        for (team in listOf("blue", "red")) {
+            val index = StealingCreationLobby.waiting(team).indexOf(player)
+            if (index == -1) {
+                continue
+            }
+            // Spread out over every other tile, furthest from the stile first, rather than crowding where they climbed in
+            if (!player["stealing_creation_bot_spread", false]) {
+                player["stealing_creation_bot_spread"] = true
+                val slots = Areas["stealing_creation_${team}_lobby"].toList().filter { it.x < PEN_FENCE_X && (it.x + it.y) % 2 == 0 }.sortedBy { it.x }
+                val slot = slots[index % slots.size]
+                world.execute(player, Walk(slot.x, slot.y))
+            }
             return BehaviourState.Running
         }
         // Bots climb on the same tick, so count teams other bots have already picked as well as who's waiting
@@ -542,6 +554,7 @@ data class BotStealingCreation(val role: String) : BotAction {
         private const val BARRIER_HP_PER_CLASS = 4
         private val BARRIER_INSIDE = 2..5
         private const val STEP = 14
+        private const val PEN_FENCE_X = 3131
         private const val MAKE_ONE = 0
         private const val MAKE_ALL = 3
         private const val EQUIP_OPTION = 1

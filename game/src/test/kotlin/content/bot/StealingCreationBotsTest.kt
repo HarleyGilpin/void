@@ -73,6 +73,9 @@ class StealingCreationBotsTest : WorldTest() {
         setRandom(Random(4))
         val bots = listOf(spawn("stealing_creation_skiller"), spawn("stealing_creation_skiller"), spawn("stealing_creation_pk"), spawn("stealing_creation_pk"))
         until(60, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 4 }
+        tick(12)
+        // They spread out rather than standing where they climbed in
+        assertEquals(4, bots.map { it.tile }.distinct().size) { describe(bots) }
         mystic["stealing_creation_countdown"] = 1
         until(10, bots) { bots.any { StealingCreation.controller(it) == null } }
 
