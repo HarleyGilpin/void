@@ -186,6 +186,10 @@ class StealingCreationLobby : Script {
             }
             val remaining = dec("stealing_creation_countdown")
             if (remaining > 0) {
+                // The overlay shows whole minutes, worked out by the client from the ticks it was last sent
+                if (remaining % TimeUnit.MINUTES.toTicks(1) == 0) {
+                    refresh()
+                }
                 return Timer.CONTINUE
             }
             clear("stealing_creation_countdown")
@@ -213,11 +217,14 @@ class StealingCreationLobby : Script {
                     player.interfaces.sendText("stealing_creation", "team_combat", waiting(team).sumOf { combatTotal(it) }.toString())
                     player.interfaces.sendText("stealing_creation", "enemy_skill", waiting(enemy).sumOf { skillTotal(it) }.toString())
                     player.interfaces.sendText("stealing_creation", "enemy_combat", waiting(enemy).sumOf { combatTotal(it) }.toString())
-                    player.interfaces.sendText("stealing_creation", "team_waiting", (minimum - waiting(team).size).coerceAtLeast(0).toString())
-                    player.interfaces.sendText("stealing_creation", "enemy_waiting", (minimum - waiting(enemy).size).coerceAtLeast(0).toString())
                     player["stealing_creation_lobby_team_size"] = waiting(team).size
                     player["stealing_creation_lobby_enemy_size"] = waiting(enemy).size
                     player["stealing_creation_lobby_countdown"] = countdown
+                    // The overlay only redraws when it receives these, and zeros aren't sent by default.
+                    // The countdown goes last, the client reads the team sizes when it arrives.
+                    player.variables.send("stealing_creation_lobby_team_size")
+                    player.variables.send("stealing_creation_lobby_enemy_size")
+                    player.variables.send("stealing_creation_lobby_countdown")
                 }
             }
         }

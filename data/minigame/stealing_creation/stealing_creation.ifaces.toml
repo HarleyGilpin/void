@@ -14,12 +14,6 @@ id = 6
 [.enemy_skill]
 id = 7
 
-[.team_waiting]
-id = 33
-
-[.enemy_waiting]
-id = 34
-
 [stealing_creation_trade]
 id = 805
 type = "main_screen"
