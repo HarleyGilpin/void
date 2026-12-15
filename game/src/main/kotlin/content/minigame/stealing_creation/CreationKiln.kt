@@ -5,7 +5,6 @@ import content.minigame.stealing_creation.StealingCreation.Companion.controller
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.client.sendScript
-import world.gregs.voidps.engine.client.ui.closeMenu
 import world.gregs.voidps.engine.client.ui.open
 import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.client.variable.stop
@@ -98,7 +97,9 @@ class CreationKiln : Script {
             return
         }
         inc("stealing_creation_processed", POINTS_PER_CLASS * clay * amount)
-        closeMenu()
+        // Stays open for the next item, moving on to the best clay left when this class runs out
+        val left = (5 downTo 1).filter { inventory.contains("sacred_clay_class_$it") }
+        select(if (clay in left) clay else left.firstOrNull() ?: clay)
     }
 
     companion object {

@@ -483,6 +483,23 @@ internal class StealingCreationTest : WorldTest() {
     }
 
     @Test
+    fun `Kiln stays open after making an item`() {
+        val (blue, _) = start()
+        blue.levels.set(Skill.Smithing, 99)
+        blue.inventory.add("sacred_clay_class_5")
+        blue.inventory.add("sacred_clay_class_1")
+        blue.open("stealing_creation_kiln")
+        blue["stealing_creation_kiln_class"] = 5
+
+        blue.interfaceOption("stealing_creation_kiln", "hatchet", "Make 1", optionIndex = 0)
+        tick()
+
+        assertTrue(blue.inventory.contains("hatchet_class_5"))
+        assertTrue(blue.interfaces.contains("stealing_creation_kiln"))
+        assertEquals(1, blue["stealing_creation_kiln_class", 0])
+    }
+
+    @Test
     fun `Items offered on the give screen don't leave the game`() {
         val (blue, red) = start()
         val npc = StealingCreation.controller(blue)!!
