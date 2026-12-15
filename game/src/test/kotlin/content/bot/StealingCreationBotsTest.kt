@@ -154,17 +154,37 @@ class StealingCreationBotsTest : WorldTest() {
     @Test
     fun `Ranged and magic player-killers arm themselves and fight in their style`() {
         setRandom(Random(4))
-        val rangers = List(2) { spawn("stealing_creation_pk_ranged") }
-        val mages = List(2) { spawn("stealing_creation_pk_magic") }
-        val bots = rangers + mages
-        until(60, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 4 }
-        mystic["stealing_creation_countdown"] = 1
-        until(10, bots) { bots.any { StealingCreation.controller(it) == null } }
+        val ranger = spawn("stealing_creation_pk_ranged")
+        val mage = spawn("stealing_creation_pk_magic")
+        val bots = listOf(ranger, mage)
+        StealingCreation.start(listOf(ranger), listOf(mage))
+        val npc = StealingCreation.controller(ranger)!!
 
-        fun fought(players: List<Player>, weapon: String) = players.any { it["stealing_creation_damage", 0] > 0 && it.equipped(EquipSlot.Weapon).id.startsWith(weapon) }
-        until(1900, bots) { !fought(rangers, "bow_class_") || !fought(mages, "staff_class_") }
-
-        assertTrue(mages.any { it.contains("autocast") }) { describe(bots) }
+        until(1500, bots) {
+            !ranger.equipped(EquipSlot.Weapon).id.startsWith("bow_class_") ||
+                !ranger.equipped(EquipSlot.Ammo).id.startsWith("arrows_class_") ||
+                !mage.equipped(EquipSlot.Weapon).id.startsWith("staff_class_") ||
+                !mage.inventory.contains("elemental_rune") ||
+                !mage.inventory.contains("catalytic_rune")
+        }
+        // Bring them together, they'd otherwise mostly keep to their own halves
+        val middle = StealingCreation.origin(npc).add(20, 20)
+        var ranged = false
+        var cast = false
+        until(300, bots) {
+            if (!ranger.tile.within(middle, 12) || !mage.tile.within(middle, 12)) {
+                ranger.tele(middle)
+                mage.tele(middle.add(3, 0))
+            }
+            // Runes are a favourite of pickpockets
+            if (!mage.inventory.contains("elemental_rune") || !mage.inventory.contains("catalytic_rune")) {
+                mage.inventory.add("elemental_rune", 50)
+                mage.inventory.add("catalytic_rune", 50)
+            }
+            ranged = ranged || (ranger["stealing_creation_damage", 0] > 0 && ranger.equipped(EquipSlot.Weapon).id.startsWith("bow_class_"))
+            cast = cast || (mage["stealing_creation_damage", 0] > 0 && mage.contains("autocast"))
+            !ranged || !cast
+        }
     }
 
     @Test
@@ -351,19 +371,13 @@ class StealingCreationBotsTest : WorldTest() {
         StealingCreation.start(blue, red)
         val npc = StealingCreation.controller(blue.first())!!
 
-        var scores = bots.associateWith { 0 }
-        until(450, bots) {
-            if (npc.index != -1) {
-                scores = bots.associateWith { StealingCreation.score(it) }
-            }
-            npc.index != -1
-        }
+        until(450, bots) { npc.index != -1 }
 
-        val blueTotal = blue.sumOf { scores.getValue(it) }
-        val redTotal = red.sumOf { scores.getValue(it) }
+        // The scoreboard keeps each player's final score
+        val scores = bots.associateWith { bot -> listOf("gathered", "processed", "deposited", "damage").sumOf { bot["stealing_creation_score_$it", 0] } }
         assertTrue(scores.values.any { it >= 1000 }) { "$scores" }
         for (bot in bots) {
-            val won = if (bot in blue) blueTotal > redTotal else redTotal > blueTotal
+            val won = bot["stealing_creation_score_team", 0] == bot["stealing_creation_score_winner", -1]
             val total = if (won) (scores.getValue(bot) * 1.1).toInt() else scores.getValue(bot)
             assertEquals(StealingCreation.rewardPoints(total), bot["stealing_creation_reward_points", 0])
         }

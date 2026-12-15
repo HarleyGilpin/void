@@ -359,7 +359,8 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             return false
         }
         return when (style) {
-            "ranged" -> player.equipped(EquipSlot.Ammo).id.startsWith("arrows_class_")
+            // A bow can't shoot arrows of a higher class than itself
+            "ranged" -> classOf(player.equipped(EquipSlot.Ammo).id) in 1..classOf(player.equipped(EquipSlot.Weapon).id)
             "magic" -> runes.all { player.inventory.contains(it) }
             else -> true
         }
@@ -413,7 +414,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
                 // Arrows and runes are used up, everything else is only made once
                 val wanted = when {
                     item in runes -> player.inventory.count(item) < LOW_SUPPLIES
-                    item == "arrows" -> player.inventory.items.plus(player.equipped(EquipSlot.Ammo)).filter { it.id.startsWith("arrows_class_") }.sumOf { it.amount } < LOW_SUPPLIES
+                    item == "arrows" -> tier <= bow(player) && player.inventory.items.plus(player.equipped(EquipSlot.Ammo)).filter { it.id.startsWith("arrows_class_") && classOf(it.id) <= bow(player) }.sumOf { it.amount } < LOW_SUPPLIES
                     else -> !player.inventory.items.any { it.id.startsWith("${item}_class_") } && !player.equipment.items.any { it.id.startsWith("${item}_class_") }
                 }
                 if (wanted) {
@@ -497,6 +498,9 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             if (slot == EquipSlot.None || classOf(player.equipped(slot).id) >= classOf(item.id)) {
                 continue
             }
+            if (slot == EquipSlot.Ammo && classOf(item.id) > bow(player)) {
+                continue
+            }
             if (!player.hasRequirementsToUse(item)) {
                 continue
             }
@@ -539,6 +543,11 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         }
         return gear.getValue(style(player)).any { id.startsWith("${it}_class_") }
     }
+
+    /**
+     * Class of the bow the bot is wielding or about to, which is also the best arrows it can shoot
+     */
+    private fun bow(player: Player) = (player.inventory.items + player.equipped(EquipSlot.Weapon)).filter { it.id.startsWith("bow_class_") }.maxOfOrNull { classOf(it.id) } ?: 0
 
     private fun classOf(id: String) = id.substringAfterLast("_class_", "").toIntOrNull() ?: 0
 
