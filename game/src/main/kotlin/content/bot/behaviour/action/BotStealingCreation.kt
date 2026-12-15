@@ -101,6 +101,10 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         if (player.hasOpen("stealing_creation_kiln")) {
             return kiln(bot, world)
         }
+        // Kept up to date through a fight, so a hurt bot swaps to a blood spell
+        if (role == "pk" && style(player) == "magic") {
+            spell(player)?.let { (spell, book) -> ensureAutocast(player, spell, book) }
+        }
         if (bot.mode !is EmptyMode) {
             // Collecting carries on until the inventory is full, unless something more pressing comes up
             if (!player["stealing_creation_bot_collecting", false] || !pressing(player, npc)) {
@@ -378,9 +382,6 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         val target = targets.filter { it.inventory.count >= LOAD }.maxByOrNull { it.inventory.count }
             ?: targets.filter { it in focused }.minByOrNull { it.levels.get(Skill.Constitution) } ?: targets.minByOrNull { it.tile.distanceTo(player.tile) + it.combatLevel() }
         if (target != null) {
-            if (style(player) == "magic") {
-                ensureAutocast(player, spell(player), MODERN_SPELLBOOK)
-            }
             return interact(world, player, target, "Attack")
         }
         val barrier = if (phase == FIGHT) raid(npc, team, enemy, player) else null
@@ -458,9 +459,19 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
     }
 
     /**
-     * The strongest spell the bot has the level to autocast, clay runes stand in for any others
+     * The spell to autocast and its book, clay runes stand in for any others. Ancient ice spells hold a target where it stands
+     * and blood spells heal once the bot is hurt, with the strongest modern spell for those without the level for either
      */
-    private fun spell(player: Player) = MODERN_ATTACKS.firstOrNull { player.levels.get(Skill.Magic) >= (SpellRunes.magicLevel(MODERN_SPELLBOOK, it) ?: Int.MAX_VALUE) }
+    private fun spell(player: Player): Pair<String, String>? {
+        val level = player.levels.get(Skill.Magic)
+        val hurt = player.levels.get(Skill.Constitution) * 100 / player.levels.getMax(Skill.Constitution).coerceAtLeast(1) < BLOOD_HEALTH_PERCENT
+        val ancient = (if (hurt) bloodSpells else iceSpells).firstOrNull { level >= (SpellRunes.magicLevel(ANCIENT_SPELLBOOK, it) ?: Int.MAX_VALUE) }
+        if (ancient != null) {
+            return ancient to ANCIENT_SPELLBOOK
+        }
+        val modern = MODERN_ATTACKS.firstOrNull { level >= (SpellRunes.magicLevel(MODERN_SPELLBOOK, it) ?: Int.MAX_VALUE) } ?: return null
+        return modern to MODERN_SPELLBOOK
+    }
 
     private fun Player.combatLevel() = levels.get(Skill.Attack) + levels.get(Skill.Strength) + levels.get(Skill.Defence)
 
@@ -1016,6 +1027,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         private const val LOW_SUPPLIES = 30
         private const val HARD = 2
         private const val STEAL_DELAY = 25
+        private const val BLOOD_HEALTH_PERCENT = 70
         private const val SCROLL = "clay_deposit_scroll"
         private const val SCROLL_CAPACITY = 6
         private const val INVENTORY = 149
@@ -1042,6 +1054,8 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         private val staples = listOf("food", "barrier", "arrows")
         private val difficulties = listOf("easy", "normal", "hard")
         private val runes = listOf("elemental_rune", "catalytic_rune")
+        private val iceSpells = listOf("ice_barrage", "ice_blitz", "ice_burst", "ice_rush")
+        private val bloodSpells = listOf("blood_barrage", "blood_blitz", "blood_burst", "blood_rush")
 
         /**
          * What a player-killer makes for itself by style, weapon first

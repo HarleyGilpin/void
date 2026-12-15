@@ -5,6 +5,7 @@ import content.bot.allocation.BotProvisioner
 import content.bot.allocation.BotSpawns
 import content.entity.combat.attackers
 import content.entity.combat.target
+import content.entity.effect.frozen
 import content.minigame.stealing_creation.StealingCreation
 import content.minigame.stealing_creation.StealingCreationLobby
 import content.skill.prayer.praying
@@ -559,6 +560,40 @@ class StealingCreationBotsTest : WorldTest() {
 
         assertNotEquals(StealingCreation.baseIndex(npc, team), StealingCreation.plot(npc, bot.tile))
         assertEquals(0, bot.inventory.count("clay_deposit_scroll"))
+    }
+
+    @Test
+    fun `Magic player-killers freeze with ancient ice spells and heal with blood spells when hurt`() {
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_pk_magic") }
+        val (npc, bot) = startAlone(bots)
+        fight(npc)
+        max(bot, Skill.Magic)
+        bot.experience.set(Skill.Constitution, 14_000_000.0)
+        bot.levels.set(Skill.Constitution, 990)
+        val enemy = if (StealingCreation.team(bot) == "blue") "red" else "blue"
+        val centre = StealingCreation.origin(npc).add(20, 20)
+        val middle = (0..7).map { centre.add(it, it) }.first { GameObjects.at(it).isEmpty() && GameObjects.at(it.add(3, 0)).isEmpty() }
+        val victim = member(npc, enemy, middle.add(3, 0))
+        victim.experience.set(Skill.Constitution, 14_000_000.0)
+        bot.inventory.clear()
+        bot.equipment.set(EquipSlot.Weapon.index, "staff_class_5")
+        bot.inventory.add("elemental_rune", 500)
+        bot.inventory.add("catalytic_rune", 500)
+        bot.tele(middle)
+
+        until(40, bots) {
+            victim.levels.set(Skill.Constitution, 990)
+            !victim.frozen
+        }
+        assertEquals("ice_barrage", bot["autocast_spell", ""])
+
+        bot.levels.set(Skill.Constitution, 300)
+        until(40, bots) {
+            victim.levels.set(Skill.Constitution, 990)
+            bot.levels.set(Skill.Constitution, bot.levels.get(Skill.Constitution).coerceAtMost(600))
+            bot["autocast_spell", ""] != "blood_barrage" || bot.levels.get(Skill.Constitution) <= 300
+        }
     }
 
     /**
