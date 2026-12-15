@@ -886,6 +886,13 @@ internal class StealingCreationTest : WorldTest() {
         assertEquals(1, npc.get<MutableMap<String, Int>>("stealing_creation_blue_stock")!!["pickaxe_class_3"])
     }
 
+    @Test
+    fun `The arena plays and unlocks the Stealing Creation track`() {
+        val (blue, _) = start()
+
+        assertTrue(blue.containsVarbit("unlocked_music_19", "stealing_creation"))
+    }
+
     private fun start(): Pair<Player, Player> {
         val blue = join("blue")
         val red = join("red")
