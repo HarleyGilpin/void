@@ -52,10 +52,11 @@ import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.timer.toTicks
 import world.gregs.voidps.network.client.instruction.InteractFloorItem
 import world.gregs.voidps.network.client.instruction.InteractInterface
-import world.gregs.voidps.network.client.instruction.InteractInterfaceNPC
 import world.gregs.voidps.network.client.instruction.InteractInterfacePlayer
+import world.gregs.voidps.network.client.instruction.InteractNPC
 import world.gregs.voidps.network.client.instruction.InteractObject
 import world.gregs.voidps.network.client.instruction.InteractPlayer
+import world.gregs.voidps.network.client.instruction.InterfaceClosedInstruction
 import world.gregs.voidps.network.client.instruction.Walk
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Tile
@@ -552,7 +553,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             return "sacred_clay_pouch"
         }
         // A scroll to send the familiar's load home with
-        if (difficulty(player) == HARD && player.follower != null && player.beastOfBurdenCapacity >= SCROLL_CAPACITY && !player.inventory.contains(SCROLL) && canMake(player, SCROLL, usable)) {
+        if (difficulty(player) > 0 && player.follower != null && player.beastOfBurdenCapacity >= SCROLL_CAPACITY && !player.inventory.contains(SCROLL) && canMake(player, SCROLL, usable)) {
             return SCROLL
         }
         if (role != "pk") {
@@ -686,18 +687,26 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
     }
 
     /**
-     * Hard bots load a clay familiar with what they would hand in and have it sent to the base with a deposit scroll, saving the walk
+     * Loads a clay familiar with what the bot would hand in and has it sent to the base with a deposit scroll, saving the walk
      */
     private fun send(world: BotWorld, player: Player): BehaviourState? {
         val familiar = player.follower ?: return null
-        if (difficulty(player) < HARD || player.beastOfBurdenCapacity < SCROLL_CAPACITY || !player.inventory.contains(SCROLL) || player.underAttack) {
+        if (difficulty(player) == 0 || player.beastOfBurdenCapacity < SCROLL_CAPACITY || !player.inventory.contains(SCROLL) || player.underAttack) {
             return null
         }
         val carried = player.beastOfBurden.items.count { it.isNotEmpty() }
         val slot = player.inventory.items.indexOfFirst { it.isNotEmpty() && !isTool(it.id) && !wearable(player, it.id) && !kept(it.id) }
         if (slot != -1 && carried < player.beastOfBurdenCapacity) {
-            world.execute(player, InteractInterfaceNPC(familiar.index, INVENTORY, 0, player.inventory[slot].def.id, slot))
+            // Its inventory takes everything of a kind at once, far quicker than handing items over one by one
+            if (!player.hasOpen("beast_of_burden")) {
+                world.execute(player, InteractNPC(familiar.index, familiar.def(player).options.indexOf("Store") + 1))
+                return BehaviourState.Wait(1, BehaviourState.Running)
+            }
+            world.execute(player, InteractInterface(STORE_INTERFACE, 0, player.inventory[slot].def.id, slot, STORE_ALL))
             return BehaviourState.Wait(1, BehaviourState.Running)
+        }
+        if (player.hasOpen("beast_of_burden")) {
+            world.execute(player, InterfaceClosedInstruction)
         }
         if (carried == 0) {
             return null
@@ -1030,7 +1039,8 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         private const val BLOOD_HEALTH_PERCENT = 70
         private const val SCROLL = "clay_deposit_scroll"
         private const val SCROLL_CAPACITY = 6
-        private const val INVENTORY = 149
+        private const val STORE_INTERFACE = 722
+        private const val STORE_ALL = 3
         private const val LOAD = 10
         private const val FOOD = 5
         private const val BUILD = 0

@@ -539,13 +539,13 @@ class StealingCreationBotsTest : WorldTest() {
     }
 
     @Test
-    fun `Hard bots send a haul home through their clay familiar with a deposit scroll`() {
+    fun `Bots send a haul home through their clay familiar with a deposit scroll`() {
         setRandom(Random(4))
         val bots = List(4) { spawn("stealing_creation_pk") }
         val (npc, bot) = startAlone(bots)
         val team = StealingCreation.team(bot)!!
         max(bot, Skill.Summoning)
-        bot["stealing_creation_bot_difficulty"] = 2
+        bot["stealing_creation_bot_difficulty"] = 1
         bot.inventory.clear()
         bot.equipment.set(EquipSlot.Weapon.index, "scimitar_class_1")
         bot.tele(StealingCreation.origin(npc).add(20, 20))
@@ -554,9 +554,12 @@ class StealingCreationBotsTest : WorldTest() {
         tick(2)
         bot.inventory.add("clay_deposit_scroll")
         bot.inventory.add("barrier_class_1", 12)
+        bot.inventory.add("food_class_2", 8)
         val deposited = bot["stealing_creation_deposited", 0]
 
-        until(60, bots) { bot["stealing_creation_deposited", 0] == deposited }
+        // Whole stacks go in at once, so this takes a handful of ticks however much is carried
+        until(12, bots) { bot["stealing_creation_deposited", 0] == deposited }
+        assertEquals(0, bot.inventory.count("barrier_class_1"))
 
         assertNotEquals(StealingCreation.baseIndex(npc, team), StealingCreation.plot(npc, bot.tile))
         assertEquals(0, bot.inventory.count("clay_deposit_scroll"))
