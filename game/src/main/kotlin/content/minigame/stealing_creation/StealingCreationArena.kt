@@ -130,10 +130,9 @@ class StealingCreationArena : Script {
         }
         val direction = side.inverse()
         face(direction)
-        // The client is still walking the last step when the server arrives
-        delay()
-        anim(animation)
-        exactMoveDelay(destination, delay ?: start.distanceTo(destination) * 30, direction, startDelay)
+        // The client is still walking when the server arrives, it glides to the start tile before the crossing begins
+        anim(animation, delay = ARRIVE)
+        exactMoveDelay(destination, ARRIVE + (delay ?: (start.distanceTo(destination) * 30)), direction, ARRIVE + startDelay)
     }
 
     /**
@@ -147,6 +146,7 @@ class StealingCreationArena : Script {
 
     companion object {
         private const val FOG_SIZE = 4
+        private const val ARRIVE = 30
         private const val RIFT_LEVEL = 40
         private const val WALL_LEVEL = 60
     }
