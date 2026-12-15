@@ -6,11 +6,10 @@ import containsMessage
 import content.entity.combat.Target
 import content.entity.combat.hit.damage
 import content.entity.effect.transform
-import content.skill.summoning.FamiliarSpecialMoves
-import content.skill.summoning.castFamiliarSpecial
 import content.skill.summoning.follower
 import content.social.trade.offer
 import interfaceOption
+import itemOnNpc
 import itemOption
 import objectOption
 import org.junit.jupiter.api.AfterEach
@@ -444,11 +443,16 @@ internal class StealingCreationTest : WorldTest() {
         // The arena is a PvP area so familiars take the form enemies can attack
         assertEquals("clay_familiar_class_1_familiar_combat", blue.follower!!.transform)
         assertTrue(blue.containsMessage("will be placed on the floor"))
-        blue.beastOfBurden.add("sacred_clay_class_2", 3)
-        blue.castFamiliarSpecial { FamiliarSpecialMoves.instant.getValue("clay_familiar_class_1_familiar").invoke(blue) }
+        blue.inventory.add("sacred_clay_class_2")
+        blue.itemOnNpc(blue.follower!!, blue.inventory.indexOf("sacred_clay_class_2"))
+        tick(3)
+        assertEquals(1, blue.beastOfBurden.count("sacred_clay_class_2"))
+        blue.interfaceOption("summoning_orb", "cast_clay_deposit", "Cast")
+        tick(2)
 
         assertTrue(blue.beastOfBurden.isEmpty())
-        assertEquals(3, npc.get<MutableMap<String, Int>>("stealing_creation_blue_stock")!!["sacred_clay_class_2"])
+        assertEquals(0, blue.inventory.count("clay_deposit_scroll"))
+        assertEquals(1, npc.get<MutableMap<String, Int>>("stealing_creation_blue_stock")!!["sacred_clay_class_2"])
     }
 
     @Test

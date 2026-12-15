@@ -847,6 +847,7 @@ interacts = false
 
 [clay_familiar_class_1_familiar]
 id = 8240
+summoning_beast_of_burden = 1
 hitpoints = 100
 att = 22
 str = 22
@@ -858,6 +859,7 @@ interacts = false
 
 [clay_familiar_class_2_familiar]
 id = 8242
+summoning_beast_of_burden = 1
 hitpoints = 250
 att = 32
 str = 32
@@ -869,6 +871,7 @@ interacts = false
 
 [clay_familiar_class_3_familiar]
 id = 8244
+summoning_beast_of_burden = 1
 hitpoints = 500
 att = 50
 str = 50
@@ -880,6 +883,7 @@ interacts = false
 
 [clay_familiar_class_4_familiar]
 id = 8246
+summoning_beast_of_burden = 1
 hitpoints = 750
 att = 81
 str = 81
@@ -891,6 +895,7 @@ interacts = false
 
 [clay_familiar_class_5_familiar]
 id = 8248
+summoning_beast_of_burden = 1
 hitpoints = 1000
 att = 121
 str = 121
