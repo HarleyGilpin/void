@@ -16,6 +16,7 @@ import content.minigame.stealing_creation.StealingCreationLobby
 import content.skill.magic.spell.SpellRunes
 import content.skill.prayer.getActivePrayerVarKey
 import content.skill.prayer.isCurses
+import content.skill.summoning.beastOfBurdenCapacity
 import content.skill.summoning.follower
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.ui.close
@@ -45,11 +46,13 @@ import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.entity.obj.ObjectShape
 import world.gregs.voidps.engine.get
+import world.gregs.voidps.engine.inv.beastOfBurden
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.timer.toTicks
 import world.gregs.voidps.network.client.instruction.InteractFloorItem
 import world.gregs.voidps.network.client.instruction.InteractInterface
+import world.gregs.voidps.network.client.instruction.InteractInterfaceNPC
 import world.gregs.voidps.network.client.instruction.InteractInterfacePlayer
 import world.gregs.voidps.network.client.instruction.InteractObject
 import world.gregs.voidps.network.client.instruction.InteractPlayer
@@ -114,6 +117,10 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         }
         if (difficulty(player) > 0) {
             loot(world, player, npc)?.let { return it }
+        }
+        // A familiar that's been given part of a haul is loaded up and sent before anything else
+        if (player.follower != null && !player.beastOfBurden.isEmpty()) {
+            send(world, player)?.let { return it }
         }
         return if (role == "pk") hunt(bot, world, npc) else gather(bot, world, npc)
     }
@@ -533,6 +540,10 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         if (level != null && player.follower == null && !carried && canMake(player, "sacred_clay_pouch", usable) && player.hasMax(Skill.Summoning, level) && player.has(Skill.Summoning, 1)) {
             return "sacred_clay_pouch"
         }
+        // A scroll to send the familiar's load home with
+        if (difficulty(player) == HARD && player.follower != null && player.beastOfBurdenCapacity >= SCROLL_CAPACITY && !player.inventory.contains(SCROLL) && canMake(player, SCROLL, usable)) {
+            return SCROLL
+        }
         if (role != "pk") {
             // A piece to mend one of the team's barriers with
             val npc = StealingCreation.controller(player)
@@ -608,7 +619,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
     /**
      * Supplies a bot holds on to rather than handing in
      */
-    private fun kept(id: String) = id.startsWith("sacred_clay_pouch_class_") || (role == "pk" && (id.startsWith("food_class_") || id in runes || id.contains("_potion_stealing_creation_")))
+    private fun kept(id: String) = id == SCROLL || id.startsWith("sacred_clay_pouch_class_") || (role == "pk" && (id.startsWith("food_class_") || id in runes || id.contains("_potion_stealing_creation_")))
 
     /**
      * Picks up what a kill dropped, it all scores once handed in
@@ -653,6 +664,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
     }
 
     private fun deposit(world: BotWorld, player: Player, npc: NPC, team: String): BehaviourState {
+        send(world, player)?.let { return it }
         val tile = StealingCreation.plotTile(npc, StealingCreation.baseIndex(npc, team)).add(3, 3)
         if (StealingCreation.plot(npc, player.tile) != StealingCreation.baseIndex(npc, team)) {
             return goTo(world, player, npc, tile)
@@ -660,6 +672,29 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         val table = GameObjects.at(tile).firstOrNull { it.id == "stealing_creation_deposit_table" } ?: return BehaviourState.Running
         operate(world, player, table, "Deposit-all")
         return BehaviourState.Wait(2, BehaviourState.Running)
+    }
+
+    /**
+     * Hard bots load a clay familiar with what they would hand in and have it sent to the base with a deposit scroll, saving the walk
+     */
+    private fun send(world: BotWorld, player: Player): BehaviourState? {
+        val familiar = player.follower ?: return null
+        if (difficulty(player) < HARD || player.beastOfBurdenCapacity < SCROLL_CAPACITY || !player.inventory.contains(SCROLL) || player.underAttack) {
+            return null
+        }
+        val carried = player.beastOfBurden.items.count { it.isNotEmpty() }
+        val slot = player.inventory.items.indexOfFirst { it.isNotEmpty() && !isTool(it.id) && !wearable(player, it.id) && !kept(it.id) }
+        if (slot != -1 && carried < player.beastOfBurdenCapacity) {
+            world.execute(player, InteractInterfaceNPC(familiar.index, INVENTORY, 0, player.inventory[slot].def.id, slot))
+            return BehaviourState.Wait(1, BehaviourState.Running)
+        }
+        if (carried == 0) {
+            return null
+        }
+        val def = InterfaceDefinitions.getOrNull("summoning_orb") ?: return null
+        val component = InterfaceDefinitions.getComponentId("summoning_orb", "cast_clay_deposit") ?: return null
+        world.execute(player, InteractInterface(def.id, component, -1, -1, 0))
+        return BehaviourState.Wait(3, BehaviourState.Running)
     }
 
     /**
@@ -981,6 +1016,9 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         private const val LOW_SUPPLIES = 30
         private const val HARD = 2
         private const val STEAL_DELAY = 25
+        private const val SCROLL = "clay_deposit_scroll"
+        private const val SCROLL_CAPACITY = 6
+        private const val INVENTORY = 149
         private const val LOAD = 10
         private const val FOOD = 5
         private const val BUILD = 0

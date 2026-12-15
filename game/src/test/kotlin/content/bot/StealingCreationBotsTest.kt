@@ -9,6 +9,7 @@ import content.minigame.stealing_creation.StealingCreation
 import content.minigame.stealing_creation.StealingCreationLobby
 import content.skill.prayer.praying
 import content.skill.summoning.follower
+import itemOption
 import objectOption
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -534,6 +535,30 @@ class StealingCreationBotsTest : WorldTest() {
             bot.target != carrier
         }
         assertTrue(robbed) { describe(listOf(bot)) }
+    }
+
+    @Test
+    fun `Hard bots send a haul home through their clay familiar with a deposit scroll`() {
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_pk") }
+        val (npc, bot) = startAlone(bots)
+        val team = StealingCreation.team(bot)!!
+        max(bot, Skill.Summoning)
+        bot["stealing_creation_bot_difficulty"] = 2
+        bot.inventory.clear()
+        bot.equipment.set(EquipSlot.Weapon.index, "scimitar_class_1")
+        bot.tele(StealingCreation.origin(npc).add(20, 20))
+        bot.inventory.add("sacred_clay_pouch_class_5")
+        bot.itemOption("Summon", "sacred_clay_pouch_class_5")
+        tick(2)
+        bot.inventory.add("clay_deposit_scroll")
+        bot.inventory.add("barrier_class_1", 12)
+        val deposited = bot["stealing_creation_deposited", 0]
+
+        until(60, bots) { bot["stealing_creation_deposited", 0] == deposited }
+
+        assertNotEquals(StealingCreation.baseIndex(npc, team), StealingCreation.plot(npc, bot.tile))
+        assertEquals(0, bot.inventory.count("clay_deposit_scroll"))
     }
 
     /**
