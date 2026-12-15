@@ -6,6 +6,7 @@ import content.bot.allocation.BotSpawns
 import content.minigame.stealing_creation.StealingCreation
 import content.minigame.stealing_creation.StealingCreationLobby
 import content.skill.prayer.praying
+import content.skill.summoning.follower
 import objectOption
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -38,7 +39,7 @@ class StealingCreationBotsTest : WorldTest() {
     private lateinit var mystic: NPC
     private lateinit var manager: BotManager
     private lateinit var provisioner: BotProvisioner
-    private val configured = listOf("stealingCreation.lobbyMinutes", "stealingCreation.minTeamSize", "stealingCreation.botTeamSize").associateWith { Settings[it, ""] }
+    private val configured = listOf("stealingCreation.lobbyMinutes", "stealingCreation.minTeamSize", "stealingCreation.botTeamSize", "stealingCreation.botDifficulty").associateWith { Settings[it, ""] }
 
     @BeforeEach
     fun setup() {
@@ -74,8 +75,11 @@ class StealingCreationBotsTest : WorldTest() {
     fun `Bots join both teams and player-killers fight`() {
         setRandom(Random(4))
         val bots = listOf(spawn("stealing_creation_skiller"), spawn("stealing_creation_skiller"), spawn("stealing_creation_pk"), spawn("stealing_creation_pk"))
+        // Builds roll their Prayer level, make sure one can use either team's prayer
+        bots.first().levels.set(Skill.Prayer, 60)
         until(60, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 4 }
-        tick(12)
+        until(40, bots) { bots.any { !it["stealing_creation_bot_spread", false] } }
+        tick(10)
         // They spread out rather than standing where they climbed in
         assertEquals(4, bots.map { it.tile }.distinct().size) { describe(bots) }
         // Those with the level pray their team's overhead, redemption for blue and retribution for red
@@ -157,6 +161,55 @@ class StealingCreationBotsTest : WorldTest() {
         until(1900, bots) { !fought(rangers, "bow_class_") || !fought(mages, "staff_class_") }
 
         assertTrue(mages.any { it.contains("autocast") }) { describe(bots) }
+    }
+
+    @Test
+    fun `Bots pray against their attacker, drink potions and summon clay familiars`() {
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_pk") }
+        for (bot in bots) {
+            bot.levels.set(Skill.Prayer, 70)
+            bot.levels.set(Skill.Herblore, 99)
+            bot.levels.set(Skill.Summoning, 99)
+        }
+        until(60, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 4 }
+        mystic["stealing_creation_countdown"] = 1
+        until(10, bots) { bots.any { StealingCreation.controller(it) == null } }
+
+        var prayed = false
+        var boosted = false
+        var summoned = false
+        until(1900, bots) {
+            prayed = prayed || bots.any { it.praying("protect_from_melee") }
+            boosted = boosted || bots.any { it.levels.get(Skill.Attack) > it.levels.getMax(Skill.Attack) || it.levels.get(Skill.Strength) > it.levels.getMax(Skill.Strength) }
+            summoned = summoned || bots.any { it.follower != null }
+            !prayed || !boosted || !summoned
+        }
+    }
+
+    @Test
+    fun `Easy bots fight with melee and use no prayers, potions or familiars`() {
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "2", "stealingCreation.botDifficulty" to "easy"))
+        setRandom(Random(4))
+        val bots = List(2) { spawn("stealing_creation_pk_ranged") } + List(2) { spawn("stealing_creation_pk_magic") }
+        for (bot in bots) {
+            bot.levels.set(Skill.Prayer, 70)
+            bot.levels.set(Skill.Herblore, 99)
+            bot.levels.set(Skill.Summoning, 99)
+            bot.levels.set(Skill.Attack, 60)
+            bot.levels.set(Skill.Smithing, 60)
+        }
+        until(60, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 4 }
+        mystic["stealing_creation_countdown"] = 1
+        until(10, bots) { bots.any { StealingCreation.controller(it) == null } }
+
+        until(1900, bots) {
+            assertTrue(bots.none { it.praying("protect_from_melee") || it.follower != null }) { describe(bots) }
+            bots.none { it["stealing_creation_damage", 0] > 0 }
+        }
+
+        assertTrue(bots.any { it.equipped(EquipSlot.Weapon).id.startsWith("scimitar_class_") }) { describe(bots) }
+        assertTrue(bots.none { it.equipped(EquipSlot.Weapon).id.startsWith("bow_class_") || it.equipped(EquipSlot.Weapon).id.startsWith("staff_class_") }) { describe(bots) }
     }
 
     private fun spawn(roleId: String): Player {

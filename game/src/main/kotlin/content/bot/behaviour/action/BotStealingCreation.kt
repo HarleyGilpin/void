@@ -14,12 +14,14 @@ import content.minigame.stealing_creation.StealingCreationLobby
 import content.skill.magic.spell.SpellRunes
 import content.skill.prayer.getActivePrayerVarKey
 import content.skill.prayer.isCurses
+import content.skill.summoning.follower
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.ui.close
 import world.gregs.voidps.engine.client.ui.hasOpen
 import world.gregs.voidps.engine.data.AccountManager
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.definition.Areas
+import world.gregs.voidps.engine.data.definition.EnumDefinitions
 import world.gregs.voidps.engine.data.definition.InterfaceDefinitions
 import world.gregs.voidps.engine.data.definition.PrayerDefinitions
 import world.gregs.voidps.engine.data.definition.Rows
@@ -189,8 +191,9 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             operate(world, player, damaged, "Repair")
             return BehaviourState.Wait(2, BehaviourState.Running)
         }
-        val products = player.inventory.items.count { it.isNotEmpty() && !it.id.startsWith("sacred_clay") && !isTool(it.id) && !wearable(player, it.id) && (role != "pk" || !(it.id.startsWith("food_class_") || it.id in runes)) }
-        if (products > 0 && (clay == 0 || player.inventory.isFull())) {
+        val products = player.inventory.items.count { it.isNotEmpty() && !it.id.startsWith("sacred_clay") && !isTool(it.id) && !wearable(player, it.id) && !kept(it.id) }
+        // Nothing more can be gathered with a full inventory, even one of only supplies
+        if ((products > 0 && (clay == 0 || player.inventory.isFull())) || (clay == 0 && player.inventory.isFull())) {
             return deposit(world, player, npc, team)
         }
         if (clay >= CLAY_TO_PROCESS || (clay > 0 && player.inventory.isFull())) {
@@ -344,6 +347,9 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
                 }
             }
         }
+        if (player["stealing_creation_bot_difficulty", 1] > 0) {
+            extras(player, tier, usable)?.let { return it to MAKE_ONE }
+        }
         if (role != "pk" && canMake(player, "barrier", usable) && wantsBarriers(player, tier)) {
             return "barrier" to MAKE_ONE
         }
@@ -352,6 +358,25 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             return null
         }
         return options[player["stealing_creation_bot_made", 0] % options.size].also { player.inc("stealing_creation_bot_made") } to MAKE_ALL
+    }
+
+    /**
+     * A clay familiar pouch when the bot has no familiar, then for player-killers a potion of each kind that helps their style
+     */
+    private fun extras(player: Player, tier: Int, usable: Int): String? {
+        val pouch = Rows.getOrNull("stealing_creation_kiln_products.sacred_clay_pouch")?.itemList("items")?.get(tier - 1)
+        val level = if (pouch == null) null else EnumDefinitions.intOrNull("summoning_pouch_levels", Item(pouch).def.id)
+        val carried = player.inventory.items.any { it.id.startsWith("sacred_clay_pouch_class_") }
+        if (level != null && player.follower == null && !carried && canMake(player, "sacred_clay_pouch", usable) && player.hasMax(Skill.Summoning, level) && player.has(Skill.Summoning, 1)) {
+            return "sacred_clay_pouch"
+        }
+        if (role != "pk") {
+            return null
+        }
+        val prayer = if (player.hasMax(Skill.Prayer, PROTECTION_PRAYER_LEVEL)) listOf("prayer") else emptyList()
+        return (potions.getValue(style(player)) + prayer)
+            .map { "${it}_potion" }
+            .firstOrNull { potion -> canMake(player, potion, usable) && player.inventory.items.none { it.id.startsWith("${potion}_stealing_creation_") } }
     }
 
     /**
@@ -404,6 +429,11 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         }
         return null
     }
+
+    /**
+     * Supplies a bot holds on to rather than handing in
+     */
+    private fun kept(id: String) = id.startsWith("sacred_clay_pouch_class_") || (role == "pk" && (id.startsWith("food_class_") || id in runes || id.contains("_potion_stealing_creation_")))
 
     private fun wearable(player: Player, id: String): Boolean {
         if (role != "pk") {
@@ -613,6 +643,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         private const val STEP = 14
         private const val PEN_FENCE_X = 3131
         private const val LOW_SUPPLIES = 30
+        private const val PROTECTION_PRAYER_LEVEL = 37
         private const val MAKE_ONE = 0
         private const val MAKE_FIVE = 1
         private const val MAKE_ALL = 3
@@ -629,6 +660,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             "ranged" to listOf("bow", "arrows", "leather_body", "chaps", "coif"),
             "magic" to listOf("staff", "elemental_rune", "catalytic_rune", "robe_top", "robe_bottom", "hat"),
         )
+        private val potions = mapOf("melee" to listOf("super_attack", "super_strength", "defence"), "ranged" to listOf("ranging", "defence"), "magic" to listOf("magic", "defence"))
         private val styleSkills = mapOf("melee" to Skill.Attack, "ranged" to Skill.Ranged, "magic" to Skill.Magic)
     }
 }
