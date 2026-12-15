@@ -30,10 +30,12 @@ import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.clear
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
+import world.gregs.voidps.engine.timer.toTicks
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Tile
 import world.gregs.voidps.type.Zone
 import world.gregs.voidps.type.setRandom
+import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
 class StealingCreationBotsTest : WorldTest() {
@@ -74,7 +76,7 @@ class StealingCreationBotsTest : WorldTest() {
     }
 
     @Test
-    fun `Bots join both teams and player-killers fight`() {
+    fun `Bots join both teams, spread out and pray in the waiting pens`() {
         setRandom(Random(4))
         val bots = listOf(spawn("stealing_creation_skiller"), spawn("stealing_creation_skiller"), spawn("stealing_creation_pk"), spawn("stealing_creation_pk"))
         // Builds roll their Prayer level, make sure one can use either team's prayer
@@ -95,11 +97,6 @@ class StealingCreationBotsTest : WorldTest() {
         until(10, bots) { bots.any { StealingCreation.controller(it) == null } }
         tick(2)
         assertTrue(bots.none { it.praying("redemption") || it.praying("retribution") }) { describe(bots) }
-
-        val killers = bots.drop(2)
-        until(1500, bots) { killers.none { it["stealing_creation_damage", 0] > 0 } }
-        // Clay gets pickpocketed, so not every player-killer gets to arm themselves
-        assertTrue(killers.any { it.equipped(EquipSlot.Weapon).id.startsWith("scimitar_class_") }) { describe(bots) }
     }
 
     @Test
@@ -166,7 +163,7 @@ class StealingCreationBotsTest : WorldTest() {
     }
 
     @Test
-    fun `Bots pray against their attacker, drink potions and summon clay familiars`() {
+    fun `Melee player-killers fight, pray against their attacker, drink potions and summon clay familiars`() {
         setRandom(Random(4))
         val bots = List(4) { spawn("stealing_creation_pk") }
         for (bot in bots) {
@@ -187,6 +184,7 @@ class StealingCreationBotsTest : WorldTest() {
             summoned = summoned || bots.any { it.follower != null }
             !prayed || !boosted || !summoned
         }
+        assertTrue(bots.any { it.equipped(EquipSlot.Weapon).id.startsWith("scimitar_class_") }) { describe(bots) }
     }
 
     @Test
@@ -266,6 +264,59 @@ class StealingCreationBotsTest : WorldTest() {
         victim.inventory.add("sacred_clay_class_5", 5)
         skiller.tele(middle)
         until(60, bots) { skiller.inventory.count("sacred_clay_class_5") == 0 }
+    }
+
+    @Test
+    fun `Threatened skillers shelter behind their barrier, or in fog when hard`() {
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "2", "stealingCreation.botDifficulty" to "hard"))
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_skiller") }
+        val (npc, skiller) = startAlone(bots)
+        val team = StealingCreation.team(skiller)!!
+        val enemy = if (team == "blue") "red" else "blue"
+        // A barrier of the skiller's team, with them and an armed enemy just outside it
+        skiller.inventory.clear()
+        skiller.inventory.add("barrier_class_1", 4)
+        fun walled() = (0 until StealingCreation.PLOTS).firstOrNull { StealingCreation.plotType(npc, it) != "base" && StealingCreation.plotOwner(npc, it) == team }
+        until(200, bots) { walled() == null }
+        val index = walled()!!
+        val origin = StealingCreation.plotTile(npc, index)
+        npc.get<IntArray>("stealing_creation_barrier_hp")!![index] = 100
+        skiller.tele(origin.add(7, 0))
+        val attacker = member(npc, enemy, origin.add(0, 7))
+        attacker.equipment.set(EquipSlot.Weapon.index, "scimitar_class_1")
+
+        until(40, bots) { !StealingCreation.safe(skiller) }
+        assertEquals(index, StealingCreation.plot(npc, skiller.tile))
+
+        // With no barrier to hide behind, fog is the next best thing
+        npc.get<IntArray>("stealing_creation_barrier_hp")!![index] = 0
+        StealingCreation.setPlotOwner(npc, index, "none")
+        val plots = npc.get<List<String>>("stealing_creation_plots")!!.toMutableList()
+        val fog = plots.indexOf("empty")
+        plots[fog] = "fog"
+        npc["stealing_creation_plots"] = plots.toList()
+        val patch = StealingCreation.plotTile(npc, fog)
+        skiller.inventory.clear()
+        skiller.tele(patch.add(7, 0))
+        attacker.tele(patch.add(0, 7))
+
+        until(40, bots) { skiller.tile != patch.add(4, 4) }
+    }
+
+    @Test
+    fun `Hard bots hand in what they carry before the game ends`() {
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "2", "stealingCreation.botDifficulty" to "hard"))
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_skiller") }
+        val (npc, skiller) = startAlone(bots)
+        skiller.inventory.clear()
+        skiller.inventory.add("sacred_clay_class_1", 3)
+        skiller.inventory.add("food_class_1", 2)
+        val deposited = skiller["stealing_creation_deposited", 0]
+        npc["stealing_creation_ticks"] = TimeUnit.MINUTES.toTicks(Settings["stealingCreation.gameMinutes", 20]) - 90
+
+        until(89, bots) { skiller["stealing_creation_deposited", 0] == deposited }
     }
 
     /**
