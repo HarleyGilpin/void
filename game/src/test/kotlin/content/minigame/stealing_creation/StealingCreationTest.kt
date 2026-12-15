@@ -38,6 +38,7 @@ import world.gregs.voidps.engine.entity.item.floor.FloorItems
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.beastOfBurden
+import world.gregs.voidps.engine.inv.clear
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.moveAll
@@ -157,6 +158,38 @@ internal class StealingCreationTest : WorldTest() {
 
         assertTrue(blue.inventory.contains("sacred_clay_class_5"))
         assertTrue(blue["stealing_creation_gathered", 0] >= 75)
+    }
+
+    @Test
+    fun `Can't gather with a full inventory or from an empty source`() {
+        val (blue, _) = start()
+        val npc = StealingCreation.controller(blue)!!
+        val index = (0 until StealingCreation.PLOTS).first { StealingCreation.resourceClass(StealingCreation.plotType(npc, it)) == 5 }
+        val type = StealingCreation.plotType(npc, index).substringBeforeLast('_')
+        val skill = mapOf("rock" to Skill.Mining, "tree" to Skill.Woodcutting, "pool" to Skill.Fishing, "swarm" to Skill.Hunter).getValue(type)
+        blue.levels.set(skill, 99)
+        val spot = StealingCreation.plotTile(npc, index).add(3, 3)
+        blue.tele(spot.add(-1, 0))
+        blue.inventory.add("sacred_clay_class_1", 28)
+
+        blue.objectOption(GameObjects.at(spot).first { it.id.startsWith("stealing_creation_$type") }, "Collect")
+        tick(20)
+
+        assertEquals(0, blue["stealing_creation_gathered", 0])
+        assertEquals(0, blue.inventory.count("sacred_clay_class_5"))
+
+        blue.inventory.clear()
+        npc.get<IntArray>("stealing_creation_clay")!![index] = 1
+        blue.objectOption(GameObjects.at(spot).first { it.id.startsWith("stealing_creation_$type") }, "Collect")
+        tickIf(400) { npc.get<IntArray>("stealing_creation_clay")!![index] > 0 }
+        tick(10)
+
+        val source = GameObjects.at(spot).first { it.id.startsWith("stealing_creation_$type") }
+        assertEquals("stealing_creation_${type}_class_5_empty", source.id)
+        assertEquals(-1, source.def(blue).options?.indexOf("Collect") ?: -1)
+        val gathered = blue.inventory.count("sacred_clay_class_5")
+        tick(20)
+        assertEquals(gathered, blue.inventory.count("sacred_clay_class_5"))
     }
 
     @Test
