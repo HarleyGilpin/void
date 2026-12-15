@@ -95,8 +95,13 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             return kiln(bot, world)
         }
         if (bot.mode !is EmptyMode) {
-            return BehaviourState.Running
+            // Collecting carries on until the inventory is full, unless something more pressing comes up
+            if (!player["stealing_creation_bot_collecting", false] || !pressing(player, npc)) {
+                return BehaviourState.Running
+            }
+            player.mode = EmptyMode
         }
+        player.clear("stealing_creation_bot_collecting")
         equip(bot, world)?.let { return it }
         if (difficulty(player) > 0) {
             loot(world, player)?.let { return it }
@@ -248,11 +253,60 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         }
         val spot = StealingCreation.plotTile(npc, index).add(3, 3)
         val obj = GameObjects.at(spot).firstOrNull { it.id.startsWith("stealing_creation_") } ?: return BehaviourState.Running
+        // A tool first, with the wrong one clay comes a quarter as fast
+        if (wantsTool(player, npc, team)) {
+            return useKiln(world, player, npc)
+        }
         if (!reach(npc, player, spot)) {
             return goTo(world, player, npc, spot)
         }
         operate(world, player, obj, "Collect")
+        player["stealing_creation_bot_collecting"] = true
         return BehaviourState.Wait(2, BehaviourState.Running)
+    }
+
+    /**
+     * Something worth stopping collecting for: clay for a tool that would speed it up,
+     * or for a player-killer enough clay for a weapon or somebody to fight
+     */
+    private fun pressing(player: Player, npc: NPC): Boolean {
+        val team = StealingCreation.team(player) ?: return false
+        if (wantsTool(player, npc, team)) {
+            return true
+        }
+        if (role != "pk" || difficulty(player) == 0) {
+            return false
+        }
+        if (!armed(player)) {
+            return clayCount(player) >= PK_CLAY
+        }
+        val enemy = if (team == "blue") "red" else "blue"
+        return StealingCreation.players(npc, enemy).any { it.tile.within(player.tile, HUNT_RADIUS) && (!it["stealing_creation_fog", false] || player["stealing_creation_fog", false]) && Target.attackable(player, it, false) }
+    }
+
+    /**
+     * Carrying clay that would make a better tool for the source being collected from, with the wrong tool clay comes a quarter as fast
+     */
+    private fun wantsTool(player: Player, npc: NPC, team: String): Boolean {
+        if (difficulty(player) == 0 || (role == "pk" && !armed(player))) {
+            return false
+        }
+        val index = bestResource(player, npc, team) ?: return false
+        val type = StealingCreation.plotType(npc, index)
+        val skill = resourceSkills[type.substringBeforeLast('_')] ?: return false
+        val tool = tools.getValue(skill)
+        val held = (5 downTo 1).firstOrNull { player.inventory.contains("${tool}_class_$it") } ?: 0
+        return (held + 1..StealingCreation.resourceClass(type)).any {
+            player.inventory.contains("sacred_clay_class_$it") && player.levels.get(skill) >= (it - 1) * 20 && canMake(player, tool, (it - 1) * 20)
+        }
+    }
+
+    /**
+     * Class of the tool carried for collecting from a [type] of source, bots stay with the kind they have a tool for
+     */
+    private fun toolFor(player: Player, type: String): Int {
+        val tool = tools[resourceSkills[type.substringBeforeLast('_')]] ?: return 0
+        return (5 downTo 1).firstOrNull { player.inventory.contains("${tool}_class_$it") } ?: 0
     }
 
     /**
@@ -591,7 +645,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
                 val wieldable = role != "pk" || player.equipped(EquipSlot.Weapon).id.contains("_class_") || player.levels.get(styleSkills.getValue(style(player))) >= (tier - 1) * 20
                 tier in 1..limit && wieldable && player.levels.get(skill) >= (tier - 1) * 20
             }
-            .maxWithOrNull(compareBy<Int> { worth(player, StealingCreation.resourceClass(StealingCreation.plotType(npc, it))) }.thenByDescending { StealingCreation.plotTile(npc, it).distanceTo(player.tile) })
+            .maxWithOrNull(compareBy<Int> { worth(player, StealingCreation.resourceClass(StealingCreation.plotType(npc, it))) }.thenBy { toolFor(player, StealingCreation.plotType(npc, it)) }.thenByDescending { StealingCreation.plotTile(npc, it).distanceTo(player.tile) })
     }
 
     /**

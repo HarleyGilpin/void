@@ -119,6 +119,25 @@ class StealingCreationBotsTest : WorldTest() {
     }
 
     @Test
+    fun `Bots make a tool for their source with the first clay that can`() {
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_skiller") }
+        for (bot in bots) {
+            for (skill in listOf(Skill.Mining, Skill.Woodcutting, Skill.Fishing, Skill.Hunter, Skill.Smithing, Skill.Crafting)) {
+                max(bot, skill)
+            }
+        }
+        startAlone(bots)
+        fun tool(bot: Player) = bot.inventory.items.any { item -> listOf("pickaxe", "hatchet", "harpoon", "butterfly_net").any { item.id.startsWith("${it}_class_") } }
+
+        until(400, bots) { bots.none { tool(it) } }
+
+        // Long before an inventory's worth has been collected the slow way
+        val first = bots.first { tool(it) }
+        assertTrue(first["stealing_creation_gathered", 0] <= 15 * 5 * 6) { describe(bots) }
+    }
+
+    @Test
     fun `Skillers build a barrier around their resource and keep gathering inside it`() {
         setRandom(Random(4))
         val bots = List(4) { spawn("stealing_creation_skiller") }
@@ -160,24 +179,11 @@ class StealingCreationBotsTest : WorldTest() {
         StealingCreation.start(listOf(ranger), listOf(mage))
         val npc = StealingCreation.controller(ranger)!!
 
-        until(1500, bots) {
-            !ranger.equipped(EquipSlot.Weapon).id.startsWith("bow_class_") ||
-                !ranger.equipped(EquipSlot.Ammo).id.startsWith("arrows_class_") ||
-                !mage.equipped(EquipSlot.Weapon).id.startsWith("staff_class_") ||
-                !mage.inventory.contains("elemental_rune") ||
-                !mage.inventory.contains("catalytic_rune")
-        }
-        // Bring them together, they'd otherwise mostly keep to their own halves
-        val middle = StealingCreation.origin(npc).add(20, 20)
         var ranged = false
         var cast = false
-        until(300, bots) {
-            if (!ranger.tile.within(middle, 12) || !mage.tile.within(middle, 12)) {
-                ranger.tele(middle)
-                mage.tele(middle.add(3, 0))
-            }
+        until(1900, bots) {
             // Runes are a favourite of pickpockets
-            if (!mage.inventory.contains("elemental_rune") || !mage.inventory.contains("catalytic_rune")) {
+            if (mage.equipped(EquipSlot.Weapon).id.startsWith("staff_class_") && !mage.inventory.contains("catalytic_rune")) {
                 mage.inventory.add("elemental_rune", 50)
                 mage.inventory.add("catalytic_rune", 50)
             }
