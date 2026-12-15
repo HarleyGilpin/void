@@ -176,21 +176,21 @@ class StealingCreationBotsTest : WorldTest() {
         val ranger = spawn("stealing_creation_pk_ranged")
         val mage = spawn("stealing_creation_pk_magic")
         val bots = listOf(ranger, mage)
-        StealingCreation.start(listOf(ranger), listOf(mage))
-        val npc = StealingCreation.controller(ranger)!!
-
-        var ranged = false
-        var cast = false
-        until(1900, bots) {
-            // Runes are a favourite of pickpockets
-            if (mage.equipped(EquipSlot.Weapon).id.startsWith("staff_class_") && !mage.inventory.contains("catalytic_rune")) {
-                mage.inventory.add("elemental_rune", 50)
-                mage.inventory.add("catalytic_rune", 50)
+        // Each in their own game, with somebody on the other team to shoot at once they're armed
+        for ((bot, weapon) in listOf(ranger to "bow_class_", mage to "staff_class_")) {
+            StealingCreation.start(listOf(bot), listOf(spawn("stealing_creation_skiller")))
+            val npc = StealingCreation.controller(bot)!!
+            val victim = member(npc, "red", StealingCreation.origin(npc).add(20, 20))
+            max(victim, Skill.Constitution)
+            until(1900, bots) {
+                if (bot.equipped(EquipSlot.Weapon).id.startsWith(weapon) && !victim.tile.within(bot.tile, 6)) {
+                    victim.tele(bot.tile.add(2, 0))
+                }
+                victim.levels.set(Skill.Constitution, 990)
+                bot["stealing_creation_damage", 0] == 0 || !bot.equipped(EquipSlot.Weapon).id.startsWith(weapon)
             }
-            ranged = ranged || (ranger["stealing_creation_damage", 0] > 0 && ranger.equipped(EquipSlot.Weapon).id.startsWith("bow_class_"))
-            cast = cast || (mage["stealing_creation_damage", 0] > 0 && mage.contains("autocast"))
-            !ranged || !cast
         }
+        assertTrue(mage.contains("autocast")) { describe(bots) }
     }
 
     @Test

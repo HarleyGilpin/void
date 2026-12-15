@@ -103,8 +103,9 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         }
         player.clear("stealing_creation_bot_collecting")
         equip(bot, world)?.let { return it }
+        escape(world, player, npc)?.let { return it }
         if (difficulty(player) > 0) {
-            loot(world, player)?.let { return it }
+            loot(world, player, npc)?.let { return it }
         }
         return if (role == "pk") hunt(bot, world, npc) else gather(bot, world, npc)
     }
@@ -338,6 +339,10 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         val enemy = if (team == "blue") "red" else "blue"
         // Players hidden in fog can't be seen from outside it
         val targets = StealingCreation.players(npc, enemy).filter { it.tile.within(player.tile, HUNT_RADIUS) && (!it["stealing_creation_fog", false] || player["stealing_creation_fog", false]) && Target.attackable(player, it, false) }
+        // Enemies can't be reached from behind the team's own walls
+        if (targets.isNotEmpty() && walled(npc, player.tile, team) != -1) {
+            return goTo(world, player, npc, targets.minBy { it.tile.distanceTo(player.tile) }.tile)
+        }
         // Gatherers carrying clay are worth more robbed than fought
         steal(world, player, targets)?.let { return it }
         // Hard bots gang up: whoever a team-mate is already fighting, weakest first
@@ -580,13 +585,14 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
     /**
      * Picks up what a kill dropped, it all scores once handed in
      */
-    private fun loot(world: BotWorld, player: Player): BehaviourState? {
+    private fun loot(world: BotWorld, player: Player, npc: NPC): BehaviourState? {
         if (player.inventory.isFull() || player.inCombat) {
             return null
         }
         val item = player.tile.zone.toRectangle(1).toZones()
             .flatMap { FloorItems.at(it).flatten() }
-            .filter { it.owner == player.accountName && it.tile.within(player.tile, LOOT_RADIUS) }
+            // Not anything on the far side of the team's own walls
+            .filter { it.owner == player.accountName && it.tile.within(player.tile, LOOT_RADIUS) && reach(npc, player, it.tile) }
             .minByOrNull { it.tile.distanceTo(player.tile) } ?: return null
         world.execute(player, InteractFloorItem(item.def.id, item.tile.x, item.tile.y, item.def.floorOptions.indexOf("Take")))
         return BehaviourState.Wait(2, BehaviourState.Running)
@@ -711,6 +717,25 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             .flatMap { GameObjects.at(origin.add(it % StealingCreation.PLOT_SIZE, it / StealingCreation.PLOT_SIZE)) }
             .filter { it.shape == ObjectShape.WALL_STRAIGHT && it.def(player).options?.contains("Repair") == true }
             .minByOrNull { it.tile.distanceTo(player.tile) }
+    }
+
+    /**
+     * Breaks out of a barrier the other team has built around the bot
+     */
+    private fun escape(world: BotWorld, player: Player, npc: NPC): BehaviourState? {
+        val team = StealingCreation.team(player) ?: return null
+        val index = StealingCreation.plot(npc, player.tile)
+        val owner = if (index == -1) "none" else StealingCreation.plotOwner(npc, index)
+        val origin = if (index == -1) return null else StealingCreation.plotTile(npc, index)
+        if (owner == "none" || owner == team || player.tile.x - origin.x !in BARRIER_INSIDE || player.tile.y - origin.y !in BARRIER_INSIDE) {
+            return null
+        }
+        val wall = (0 until StealingCreation.PLOT_SIZE * StealingCreation.PLOT_SIZE)
+            .flatMap { GameObjects.at(origin.add(it % StealingCreation.PLOT_SIZE, it / StealingCreation.PLOT_SIZE)) }
+            .filter { it.shape == ObjectShape.WALL_STRAIGHT && it.def(player).options?.contains("Attack") == true }
+            .minByOrNull { it.tile.distanceTo(player.tile) } ?: return null
+        operate(world, player, wall, "Attack")
+        return BehaviourState.Wait(4, BehaviourState.Running)
     }
 
     private fun enemyBarrier(npc: NPC, enemy: String, player: Player): GameObject? {
