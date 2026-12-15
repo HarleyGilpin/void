@@ -15,10 +15,14 @@ import org.koin.test.get
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.MapDefinitions
+import world.gregs.voidps.engine.entity.character.mode.EmptyMode
 import world.gregs.voidps.engine.entity.character.npc.NPC
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.equip.equipped
+import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.obj.GameObjects
+import world.gregs.voidps.engine.inv.add
+import world.gregs.voidps.engine.inv.clear
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
@@ -99,8 +103,21 @@ class StealingCreationBotsTest : WorldTest() {
         val index = walled().first()
         val builder = bots.first { StealingCreation.team(it) == StealingCreation.plotOwner(npc, index) }
         val gathered = builder["stealing_creation_gathered", 0]
-        until(600, bots) { builder["stealing_creation_gathered", 0] == gathered && StealingCreation.plotOwner(npc, index) != "none" }
-        assertTrue(builder["stealing_creation_gathered", 0] > gathered) { describe(bots) }
+        // Low class barriers crumble within a few minutes
+        val hp = npc.get<IntArray>("stealing_creation_barrier_hp")!!
+        hp[index] = 100
+        until(600, bots) { builder["stealing_creation_gathered", 0] == gathered }
+        assertEquals(StealingCreation.team(builder), StealingCreation.plotOwner(npc, index))
+
+        hp[index] = 2
+        builder.levels.set(Skill.Construction, 99)
+        builder.inventory.clear()
+        builder.inventory.add("barrier_class_5")
+        // Bots decide what to do next between tasks
+        builder.mode = EmptyMode
+        // Barriers also lose health over time
+        until(300, bots) { hp[index] in 1..2 }
+        assertTrue(hp[index] > 2) { describe(bots) }
     }
 
     private fun spawn(roleId: String): Player {

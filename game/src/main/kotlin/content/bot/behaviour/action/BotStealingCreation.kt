@@ -42,7 +42,7 @@ import world.gregs.voidps.type.random
  * Plays a whole game of Stealing Creation, joining the waiting area with the fewest players and leaving the world once it's over.
  *
  * Skillers gather the highest class of clay they can, upgrade their tools at the kiln, process the rest and deposit it at their base,
- * building a barrier around where they gather to keep the other team away from it.
+ * building a barrier around where they gather to keep the other team away from it and mending it with any barriers they carry.
  * Player-killers make a weapon and armour first, then hunt the other team's gatherers, picking the pockets of those carrying clay,
  * and break down enemy barriers when there's nobody to fight.
  * https://runescape.wiki/w/Stealing_Creation/Guide?oldid=4623181
@@ -144,6 +144,14 @@ data class BotStealingCreation(val role: String) : BotAction {
         if (resource != null && shouldBarrier(player, npc, resource, team)) {
             return buildBarrier(world, player, npc, resource)
         }
+        val damaged = damagedBarrier(player, npc, team)
+        if (damaged != null) {
+            if (!player.tile.within(damaged.tile, 10)) {
+                return goTo(world, player, npc, damaged.tile)
+            }
+            operate(world, player, damaged, "Repair")
+            return BehaviourState.Wait(2, BehaviourState.Running)
+        }
         val products = player.inventory.items.count { it.isNotEmpty() && !it.id.startsWith("sacred_clay") && !isTool(it.id) && !wearable(it.id) && (role != "pk" || !it.id.startsWith("food_class_")) }
         if (products > 0 && (clay == 0 || player.inventory.isFull())) {
             return deposit(world, player, npc, team)
@@ -164,7 +172,7 @@ data class BotStealingCreation(val role: String) : BotAction {
         }
         val spot = StealingCreation.plotTile(npc, index).add(3, 3)
         val obj = GameObjects.at(spot).firstOrNull { it.id.startsWith("stealing_creation_") } ?: return BehaviourState.Running
-        val outside = StealingCreation.plotOwner(npc, index) == team && StealingCreation.plot(npc, player.tile) != index
+        val outside = StealingCreation.plotOwner(npc, index) == team && walled(npc, player.tile, team) != index
         if (outside || !player.tile.within(spot, 10)) {
             return goTo(world, player, npc, spot)
         }
@@ -407,6 +415,28 @@ data class BotStealingCreation(val role: String) : BotAction {
         return BehaviourState.Running
     }
 
+    /**
+     * A wall of the closest team barrier which is down to half health, when the bot carries a barrier good enough to mend it
+     */
+    private fun damagedBarrier(player: Player, npc: NPC, team: String): GameObject? {
+        val best = (5 downTo 1).firstOrNull { player.inventory.contains("barrier_class_$it") && player.levels.get(Skill.Construction) >= (it - 1) * 20 }
+        if (role == "pk" || best == null) {
+            return null
+        }
+        val tiers = npc.get<IntArray>("stealing_creation_barrier_class") ?: return null
+        val hp = npc.get<IntArray>("stealing_creation_barrier_hp") ?: return null
+        val index = (0 until StealingCreation.PLOTS)
+            .filter { StealingCreation.plotOwner(npc, it) == team && tiers[it] in 1..best && hp[it] * 2 <= tiers[it] * BARRIER_HP_PER_CLASS }
+            .minByOrNull { StealingCreation.plotTile(npc, it).distanceTo(player.tile) } ?: return null
+        val origin = StealingCreation.plotTile(npc, index)
+        for (x in 0 until StealingCreation.PLOT_SIZE) {
+            for (y in 0 until StealingCreation.PLOT_SIZE) {
+                return GameObjects.at(origin.add(x, y)).firstOrNull { it.def(player).options?.contains("Repair") == true } ?: continue
+            }
+        }
+        return null
+    }
+
     private fun enemyBarrier(npc: NPC, enemy: String, player: Player): GameObject? {
         val index = (0 until StealingCreation.PLOTS)
             .filter { StealingCreation.plotOwner(npc, it) == enemy && StealingCreation.plotType(npc, it) != "base" }
@@ -423,13 +453,13 @@ data class BotStealingCreation(val role: String) : BotAction {
     private fun goTo(world: BotWorld, player: Player, npc: NPC, tile: Tile): BehaviourState {
         // Base and barrier walls only open for the team through their doors
         val team = StealingCreation.team(player)
-        val from = StealingCreation.plot(npc, player.tile)
-        val to = StealingCreation.plot(npc, tile)
+        val from = if (team == null) -1 else walled(npc, player.tile, team)
+        val to = if (team == null) -1 else walled(npc, tile, team)
         if (team != null && from != to) {
-            val walled = listOf(from, to).firstOrNull { it != -1 && StealingCreation.plotOwner(npc, it) == team }
-            val door = if (walled == null) null else door(player, npc, walled, if (walled == from) tile else player.tile)
+            val plot = if (from != -1) from else to
+            val door = door(player, npc, plot, if (plot == from) tile else player.tile)
             if (door != null) {
-                operate(world, player, door, if (walled == StealingCreation.baseIndex(team)) "Pass-through" else "Go-through")
+                operate(world, player, door, if (plot == StealingCreation.baseIndex(team)) "Pass-through" else "Go-through")
                 return BehaviourState.Wait(3, BehaviourState.Running)
             }
         }
@@ -438,6 +468,19 @@ data class BotStealingCreation(val role: String) : BotAction {
         val dy = (tile.y - player.tile.y).coerceIn(-STEP, STEP)
         world.execute(player, Walk(player.tile.x + dx, player.tile.y + dy))
         return BehaviourState.Wait(3, BehaviourState.Running)
+    }
+
+    /**
+     * The plot whose walls [tile] is behind, a base fills its plot and barriers stand a tile inside theirs
+     */
+    private fun walled(npc: NPC, tile: Tile, team: String): Int {
+        val index = StealingCreation.plot(npc, tile)
+        if (index == -1 || StealingCreation.plotOwner(npc, index) != team) {
+            return -1
+        }
+        val origin = StealingCreation.plotTile(npc, index)
+        val inside = index == StealingCreation.baseIndex(team) || (tile.x - origin.x in BARRIER_INSIDE && tile.y - origin.y in BARRIER_INSIDE)
+        return if (inside) index else -1
     }
 
     private fun door(player: Player, npc: NPC, plot: Int, target: Tile): GameObject? {
@@ -496,6 +539,8 @@ data class BotStealingCreation(val role: String) : BotAction {
         private const val THREAT_RADIUS = 10
         private const val LOW_HEALTH_PERCENT = 30
         private const val BARRIER_COST = 4
+        private const val BARRIER_HP_PER_CLASS = 4
+        private val BARRIER_INSIDE = 2..5
         private const val STEP = 14
         private const val MAKE_ONE = 0
         private const val MAKE_ALL = 3
