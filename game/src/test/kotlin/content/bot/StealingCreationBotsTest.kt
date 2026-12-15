@@ -83,6 +83,26 @@ class StealingCreationBotsTest : WorldTest() {
         assertTrue(killers.any { it.equipped(EquipSlot.Weapon).id.startsWith("scimitar_class_") }) { describe(bots) }
     }
 
+    @Test
+    fun `Skillers build a barrier around their resource and keep gathering inside it`() {
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_skiller") }
+        until(60, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 4 }
+        mystic["stealing_creation_countdown"] = 1
+        until(10, bots) { bots.any { StealingCreation.controller(it) == null } }
+        val npc = StealingCreation.controller(bots.first())!!
+        fun walled() = (0 until StealingCreation.PLOTS).filter { StealingCreation.plotType(npc, it) != "base" && StealingCreation.plotOwner(npc, it) != "none" }
+
+        until(1500, bots) { walled().isEmpty() }
+
+        assertTrue(walled().isNotEmpty()) { describe(bots) }
+        val index = walled().first()
+        val builder = bots.first { StealingCreation.team(it) == StealingCreation.plotOwner(npc, index) }
+        val gathered = builder["stealing_creation_gathered", 0]
+        until(600, bots) { builder["stealing_creation_gathered", 0] == gathered && StealingCreation.plotOwner(npc, index) != "none" }
+        assertTrue(builder["stealing_creation_gathered", 0] > gathered) { describe(bots) }
+    }
+
     private fun spawn(roleId: String): Player {
         val allocation = BotSpawns.get("stealing_creation")
         val role = allocation.role(roleId)!!
