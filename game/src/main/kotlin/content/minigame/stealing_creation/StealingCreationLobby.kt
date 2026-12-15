@@ -239,15 +239,19 @@ class StealingCreationLobby : Script {
          */
         private fun topUp() {
             val waiting = waiting("blue").size + waiting("red").size
-            val arriving = get<BotManager>().bots.count { it.allocation == BOT_ALLOCATION && StealingCreation.controller(it.player) == null && it.player !in waiting("blue") && it.player !in waiting("red") }
+            val arriving = get<BotManager>().bots.count { it.allocation == allocation && StealingCreation.controller(it.player) == null && it.player !in waiting("blue") && it.player !in waiting("red") }
             // Bots can fill teams past the size a game needs to start
             val fill = Settings["stealingCreation.botTeamSize", 16].coerceAtLeast(minimum) * 2
             val limit = Settings["bots.minigame.stealing_creation.max", fill]
-            val needed = (fill - waiting - arriving - BotCommands.requested(BOT_ALLOCATION)).coerceAtMost(limit - arriving)
-            BotCommands.request(BOT_ALLOCATION, needed)
+            val needed = (fill - waiting - arriving - BotCommands.requested(allocation)).coerceAtMost(limit - arriving)
+            BotCommands.request(allocation, needed)
         }
 
-        private const val BOT_ALLOCATION = "stealing_creation"
+        /**
+         * Hard games are filled with higher level bots
+         */
+        private val allocation: String
+            get() = if (Settings["stealingCreation.botDifficulty", "normal"] == "hard") "stealing_creation_hard" else "stealing_creation"
 
         private fun enoughPlayers() = waiting("blue").size >= minimum && waiting("red").size >= minimum
 

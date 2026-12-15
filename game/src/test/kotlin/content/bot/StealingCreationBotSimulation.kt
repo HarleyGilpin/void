@@ -72,8 +72,8 @@ class StealingCreationBotSimulation : WorldTest() {
         Settings.load(mapOf("stealingCreation.botDifficulty" to "hard", "stealingCreation.gameMinutes" to (args["minutes"] ?: "20")))
         val games = matches.mapIndexed { index, match ->
             val challenger = challengers.getOrNull(index) ?: ""
-            val blue = team(size, if (challenger == "blue") challengerKillers else killers)
-            val red = team(size, if (challenger == "red") challengerKillers else killers)
+            val blue = team(size, if (challenger == "blue") challengerKillers else killers, match.substringBefore(":") == "hard")
+            val red = team(size, if (challenger == "red") challengerKillers else killers, match.substringAfter(":") == "hard")
             StealingCreation.start(blue, red)
             val npc = StealingCreation.controller(blue.first())!!
             npc["stealing_creation_bot_difficulty_blue"] = difficulties.indexOf(match.substringBefore(":"))
@@ -117,7 +117,7 @@ class StealingCreationBotSimulation : WorldTest() {
                             2
                         }} items${player.inventory.items.count { it.isNotEmpty() } / 10} ${if (near) "threat" else ""} ${if (player.equipped(EquipSlot.Weapon).isEmpty()) "unarmed" else player.equipped(EquipSlot.Weapon).id.substringBefore("_class")} ${if (player.delayed) "delayed" else ""} safe=${StealingCreation.safe(player)}]"
                     }
-                    val key = "${player.bot.role?.removePrefix("stealing_creation_")} ${player.mode::class.simpleName} $where$idle"
+                    val key = "${player.bot.role?.removePrefix("stealing_creation_")?.removeSuffix("_hard")} ${player.mode::class.simpleName} $where$idle"
                     if (args["stuck"] != null) {
                         val since = stuck[player]
                         if (since == null || since.first != player.tile || player.mode !is EmptyMode) {
@@ -141,7 +141,7 @@ class StealingCreationBotSimulation : WorldTest() {
                 val players = game.teams.filterValues { it == team }.keys
                 val points = players.map { it["stealing_creation_reward_points", 0] }
                 out.appendLine("TEAM $index $team points_mean=${"%.2f".format(points.average())} points_min=${points.min()} kills=${players.sumOf { game.last[it]?.get("kills") ?: 0 }} deaths=${players.sumOf { game.last[it]?.get("deaths") ?: 0 }}")
-                for ((role, members) in players.groupBy { it.bot.role }) {
+                for ((role, members) in players.groupBy { it.bot.role?.removeSuffix("_hard") }) {
                     val mean = { key: String -> members.map { game.last[it]?.get(key) ?: 0 }.average().toInt() }
                     out.appendLine("ROLE $index $team $role n=${members.size} points=${"%.2f".format(members.map { it["stealing_creation_reward_points", 0] }.average())} score=${mean("score")} gathered=${mean("gathered")} processed=${mean("processed")} deposited=${mean("deposited") * 2} damage=${mean("damage")}")
                 }
@@ -161,12 +161,12 @@ class StealingCreationBotSimulation : WorldTest() {
     /**
      * Skillers with [killers] player-killers split between the three styles, by default the fourteen in sixteen the role weights give
      */
-    private fun team(size: Int, killers: Int): List<Player> = List(size) { index ->
-        spawn(if (index >= killers) "stealing_creation_skiller" else listOf("stealing_creation_pk", "stealing_creation_pk_ranged", "stealing_creation_pk_magic")[index % 3])
+    private fun team(size: Int, killers: Int, hard: Boolean): List<Player> = List(size) { index ->
+        spawn((if (index >= killers) "stealing_creation_skiller" else listOf("stealing_creation_pk", "stealing_creation_pk_ranged", "stealing_creation_pk_magic")[index % 3]) + if (hard) "_hard" else "")
     }
 
     private fun spawn(roleId: String): Player {
-        val allocation = BotSpawns.get("stealing_creation")
+        val allocation = BotSpawns.get(if (roleId.endsWith("_hard")) "stealing_creation_hard" else "stealing_creation")
         val role = allocation.role(roleId)!!
         val player = createPlayer(Areas["stealing_creation_exit"].random(), name = "sc_sim_${count++}")
         val bot = Bot(player)

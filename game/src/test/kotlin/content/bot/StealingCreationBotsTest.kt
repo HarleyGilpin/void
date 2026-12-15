@@ -82,6 +82,17 @@ class StealingCreationBotsTest : WorldTest() {
     }
 
     @Test
+    fun `A hard game asks for the stronger bots`() {
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "2", "stealingCreation.botDifficulty" to "hard"))
+        val before = BotCommands.requested("stealing_creation_hard")
+        val player = createPlayer(Tile(3133, 3627))
+        player.objectOption(GameObjects.find(Tile(3131, 3627), "stealing_creation_stile"), "Climb-over")
+        tickIf(10) { player !in StealingCreationLobby.waiting("blue") }
+
+        assertEquals(before + 3, BotCommands.requested("stealing_creation_hard"))
+    }
+
+    @Test
     fun `Bots join both teams, spread out and pray in the waiting pens`() {
         setRandom(Random(4))
         val bots = listOf(spawn("stealing_creation_skiller"), spawn("stealing_creation_skiller"), spawn("stealing_creation_pk"), spawn("stealing_creation_pk"))

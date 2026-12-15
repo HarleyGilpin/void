@@ -499,6 +499,31 @@ weight = 7
 builds = [["bot_builds.stealing_creation_mage_mid", 4], ["bot_builds.stealing_creation_mage_high", 1]]
 combat_style = "accurate"
 
+# The same roles for hard games, mostly high-level builds
+[.stealing_creation_skiller_hard]
+activity = "stealing_creation_skiller"
+weight = 3
+max = 4
+builds = [["bot_builds.stealing_creation_skiller_mid", 1], ["bot_builds.stealing_creation_skiller_high", 4]]
+
+[.stealing_creation_pk_hard]
+activity = "stealing_creation_pk"
+weight = 7
+builds = [["bot_builds.stealing_creation_pk_mid", 1], ["bot_builds.stealing_creation_pk_high", 4]]
+combat_style = "slash"
+
+[.stealing_creation_pk_ranged_hard]
+activity = "stealing_creation_pk_ranged"
+weight = 7
+builds = [["bot_builds.stealing_creation_ranger_mid", 1], ["bot_builds.stealing_creation_ranger_high", 4]]
+combat_style = "rapid"
+
+[.stealing_creation_pk_magic_hard]
+activity = "stealing_creation_pk_magic"
+weight = 7
+builds = [["bot_builds.stealing_creation_mage_mid", 1], ["bot_builds.stealing_creation_mage_high", 4]]
+combat_style = "accurate"
+
 [bot_builds]
 # Unique id of the build row.
 row_id = "string"
