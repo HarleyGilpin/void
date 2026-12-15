@@ -132,8 +132,16 @@ class StealingCreation : Script {
         const val GRID = 8
         const val START_CLAY = 60
         private const val BARRIER_DECAY_TICKS = 64
-        private const val SKILL_PLOTS = 19
-        private const val OBSTACLE_PLOTS = 12
+        private const val SMALLEST_GRID = 5
+        private const val PLAYERS_PER_GRID_STEP = 10
+
+        /**
+         * Resources of each class 1-5 in a game (2010 guide statistics), which fill the full size arena along with 12 obstacles
+         * https://www.youtube.com/watch?v=1mlpFOF2Fqk&t=3104
+         */
+        private val classCounts = listOf(8, 10, 8, 5, 2)
+        private const val FULL_OBSTACLES = 12
+        private const val FIXED_PLOTS = 12
         private const val DESERTER_MINUTES = 5L
         private const val WIN_BONUS = 1.1
         private val gameTicks: Int
@@ -168,6 +176,17 @@ class StealingCreation : Script {
 
         fun players(npc: NPC, team: String): MutableList<Player> = npc.getOrPut("stealing_creation_$team") { mutableListOf() }
 
+        /**
+         * Plots along each side of the arena, smaller games play in the corner of the full 8x8 grid
+         */
+        fun size(npc: NPC): Int = npc["stealing_creation_size", GRID]
+
+        /**
+         * The arena "can be very large or very small, dependant on the amount of people in the game"; the sizes themselves are a guess.
+         * https://runescape.wiki/w/Stealing_Creation?oldid=2142766
+         */
+        private fun sizeFor(players: Int) = (SMALLEST_GRID - 1 + (players + PLAYERS_PER_GRID_STEP - 1) / PLAYERS_PER_GRID_STEP).coerceIn(SMALLEST_GRID, GRID)
+
         fun origin(npc: NPC): Tile = Tile(npc["stealing_creation_arena_x", 0], npc["stealing_creation_arena_y", 0])
 
         /**
@@ -180,7 +199,8 @@ class StealingCreation : Script {
             }
             val x = (tile.x - origin.x) / PLOT_SIZE
             val y = (tile.y - origin.y) / PLOT_SIZE
-            if (x >= GRID || y >= GRID) {
+            val size = size(npc)
+            if (x >= size || y >= size) {
                 return -1
             }
             return x + y * GRID
@@ -189,7 +209,7 @@ class StealingCreation : Script {
         fun plotTile(npc: NPC, index: Int): Tile = origin(npc).add((index % GRID) * PLOT_SIZE, (index / GRID) * PLOT_SIZE)
 
         /**
-         * What was placed on a plot: base, empty, kiln, altar, fog, rift, wall, large_rock, reserved_* or a resource and its class such as rock_3
+         * What was placed on a plot: outside (not part of this game's arena), base, empty, kiln, altar, fog, rift, wall, large_rock, reserved_* or a resource and its class such as rock_3
          */
         fun plotType(npc: NPC, index: Int): String = npc.get<List<String>>("stealing_creation_plots")!![index]
 
@@ -224,7 +244,7 @@ class StealingCreation : Script {
          * Respawn inside the team's barrier closest to their base, or in the base when they have none
          */
         fun respawnTile(npc: NPC, team: String): Tile {
-            val base = baseIndex(team)
+            val base = baseIndex(npc, team)
             val baseTile = plotTile(npc, base)
             val best = (0 until PLOTS)
                 .filter { it != base && plotOwner(npc, it) == team }
@@ -234,7 +254,9 @@ class StealingCreation : Script {
             return plotTile(npc, best).add(x, y)
         }
 
-        fun baseIndex(team: String) = if (team == "blue") 0 else PLOTS - 1
+        fun baseIndex(npc: NPC, team: String) = if (team == "blue") 0 else corner(size(npc))
+
+        private fun corner(size: Int) = index(size - 1, size - 1)
 
         /**
          * Builds a new arena and moves both teams into it
@@ -242,28 +264,33 @@ class StealingCreation : Script {
         fun start(blue: List<Player>, red: List<Player>) {
             val region = Instances.small()
             val origin = region.tile
-            val plots = MutableList(PLOTS) { "empty" }
+            val size = sizeFor(blue.size + red.size)
+            val plots = MutableList(PLOTS) { if (it % GRID < size && it / GRID < size) "empty" else "outside" }
             val rotations = IntArray(PLOTS)
-            layout(plots, rotations)
+            layout(plots, rotations, size)
             val entries = mutableListOf<Triple<Zone, Zone, Int>>()
             for (index in 0 until PLOTS) {
                 val template = plots[index]
+                if (template == "outside") {
+                    continue
+                }
                 val from = Zone(Tables.int("stealing_creation_plots.$template.zone_x"), Tables.int("stealing_creation_plots.$template.zone_y"), 0)
                 val to = origin.add((index % GRID) * PLOT_SIZE, (index / GRID) * PLOT_SIZE).zone
                 entries.add(Triple(from, to, rotations[index]))
             }
             get<DynamicZones>().copy(entries)
             val blueBase = origin
-            val redBase = origin.add((GRID - 1) * PLOT_SIZE, (GRID - 1) * PLOT_SIZE)
+            val redBase = origin.add((size - 1) * PLOT_SIZE, (size - 1) * PLOT_SIZE)
             val npc = NPCs.add(mystics.random(random), blueBase.add(4, 2))
             val redMystic = NPCs.add(mystics.random(random), redBase.add(3, 5))
             npc["stealing_creation_arena_x"] = origin.x
             npc["stealing_creation_arena_y"] = origin.y
+            npc["stealing_creation_size"] = size
             npc["stealing_creation_plots"] = plots.toList()
             npc["stealing_creation_rotations"] = rotations
             npc["stealing_creation_owners"] = MutableList(PLOTS) { "none" }.also {
-                it[baseIndex("blue")] = "blue"
-                it[baseIndex("red")] = "red"
+                it[0] = "blue"
+                it[corner(size)] = "red"
             }
             npc["stealing_creation_clay"] = IntArray(PLOTS) { if (resourceClass(plots[it]) > 0) START_CLAY else 0 }
             npc["stealing_creation_barrier_class"] = IntArray(PLOTS)
@@ -296,41 +323,48 @@ class StealingCreation : Script {
         }
 
         /**
-         * Places both bases in opposite corners with reserved plots in front of them, 19 resources of random class,
-         * 12 obstacles and one or two kilns in each half of the arena.
+         * Places both bases in opposite corners with reserved plots in front of them and one or two kilns in each half,
+         * then fills the same share of what's left as the full size arena with resources and obstacles.
          */
-        private fun layout(plots: MutableList<String>, rotations: IntArray) {
+        private fun layout(plots: MutableList<String>, rotations: IntArray, size: Int) {
             plots[0] = "base"
             plots[index(0, 1)] = "reserved_0"
             plots[index(1, 0)] = "reserved_1"
             plots[index(1, 1)] = "reserved_2"
-            val red = baseIndex("red")
+            val red = corner(size)
+            val reserved = listOf(index(size - 1, size - 2), index(size - 2, size - 1), index(size - 2, size - 2))
             plots[red] = "base"
-            plots[index(7, 6)] = "reserved_0"
-            plots[index(6, 7)] = "reserved_1"
-            plots[index(6, 6)] = "reserved_2"
-            for (index in listOf(red, index(7, 6), index(6, 7), index(6, 6))) {
+            for ((tier, index) in reserved.withIndex()) {
+                plots[index] = "reserved_$tier"
+            }
+            for (index in reserved + red) {
                 rotations[index] = 2
             }
-            for (i in 0 until SKILL_PLOTS) {
-                // One resource of every game is the highest class
-                val tier = if (i == SKILL_PLOTS - 1) 5 else random.nextInt(5)
-                val type = if (tier == 0) "empty" else "${resources.random(random)}_$tier"
-                place(plots, rotations, type, 0 until GRID, 0 until GRID)
+            repeat(random.nextInt(1, 3)) {
+                place(plots, rotations, "kiln", 0 until size, 0 until size / 2)
             }
-            for (i in 0 until OBSTACLE_PLOTS) {
+            repeat(random.nextInt(1, 3)) {
+                place(plots, rotations, "kiln", 0 until size, (size + 1) / 2 until size)
+            }
+            val scale = (size * size - FIXED_PLOTS).toDouble() / (PLOTS - FIXED_PLOTS)
+            val sources = (classCounts.sum() * scale).toInt()
+            for (i in 0 until sources) {
+                // One resource of every game is the highest class
+                val tier = if (i == 0) 5 else weightedClass()
+                place(plots, rotations, "${resources.random(random)}_$tier", 0 until size, 0 until size)
+            }
+            for (i in 0 until (FULL_OBSTACLES * scale).toInt()) {
                 val type = obstacles.random(random)
-                val index = place(plots, rotations, type, 0 until GRID, 0 until GRID)
+                val index = place(plots, rotations, type, 0 until size, 0 until size)
                 if (type == "fog" && index != -1) {
                     rotations[index] = 3
                 }
             }
-            repeat(random.nextInt(1, 3)) {
-                place(plots, rotations, "kiln", 0 until GRID / 2, 0 until GRID / 2)
-            }
-            repeat(random.nextInt(1, 3)) {
-                place(plots, rotations, "kiln", GRID / 2 until GRID, GRID / 2 until GRID)
-            }
+        }
+
+        private fun weightedClass(): Int {
+            var roll = random.nextInt(classCounts.sum())
+            return classCounts.indexOfFirst { count -> (roll < count).also { roll -= count } } + 1
         }
 
         private fun index(x: Int, y: Int) = x + y * GRID
@@ -381,7 +415,7 @@ class StealingCreation : Script {
             player.clear("stealing_creation_kills")
             player.clear("stealing_creation_deaths")
             player.equipment.transaction { set(EquipSlot.Cape.index, Item("cape_stealing_creation_$team")) }
-            player.tele(spawnTile(plotTile(npc, baseIndex(team)), team))
+            player.tele(spawnTile(plotTile(npc, baseIndex(npc, team)), team))
             player.options.set(1, "Attack")
             player.options.remove("Trade with")
             player.options.set(4, "Give to")

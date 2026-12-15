@@ -27,6 +27,7 @@ import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasRe
 import world.gregs.voidps.engine.entity.item.slot
 import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
+import world.gregs.voidps.engine.entity.obj.ObjectShape
 import world.gregs.voidps.engine.get
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
@@ -122,7 +123,7 @@ data class BotStealingCreation(val role: String) : BotAction {
         val player = bot.player
         val team = StealingCreation.team(player) ?: return BehaviourState.Running
         if (lowHealth(player) && !hasFood(player)) {
-            return goTo(world, player, npc, StealingCreation.plotTile(npc, StealingCreation.baseIndex(team)).add(4, 4))
+            return goTo(world, player, npc, StealingCreation.plotTile(npc, StealingCreation.baseIndex(npc, team)).add(4, 4))
         }
         val clay = clayCount(player)
         // Skillers run home with what they carry when an armed enemy comes close
@@ -130,7 +131,7 @@ data class BotStealingCreation(val role: String) : BotAction {
             if (StealingCreation.safe(player)) {
                 return BehaviourState.Wait(5, BehaviourState.Running)
             }
-            return if (player.inventory.isEmpty()) goTo(world, player, npc, StealingCreation.plotTile(npc, StealingCreation.baseIndex(team)).add(4, 4)) else deposit(world, player, npc, team)
+            return if (player.inventory.isEmpty()) goTo(world, player, npc, StealingCreation.plotTile(npc, StealingCreation.baseIndex(npc, team)).add(4, 4)) else deposit(world, player, npc, team)
         }
         if (player["stealing_creation_bot_deposit_clay", false]) {
             if (clay == 0) {
@@ -191,7 +192,7 @@ data class BotStealingCreation(val role: String) : BotAction {
             return if (clayCount(player) >= PK_CLAY) useKiln(world, player, npc) else gather(bot, world, npc)
         }
         if (lowHealth(player) && !hasFood(player)) {
-            return goTo(world, player, npc, StealingCreation.plotTile(npc, StealingCreation.baseIndex(team)).add(4, 4))
+            return goTo(world, player, npc, StealingCreation.plotTile(npc, StealingCreation.baseIndex(npc, team)).add(4, 4))
         }
         // Clay picked up along the way is cooked into food, anything else is taken home once full
         if (player["stealing_creation_bot_deposit_clay", false]) {
@@ -357,8 +358,8 @@ data class BotStealingCreation(val role: String) : BotAction {
     }
 
     private fun deposit(world: BotWorld, player: Player, npc: NPC, team: String): BehaviourState {
-        val tile = StealingCreation.plotTile(npc, StealingCreation.baseIndex(team)).add(3, 3)
-        if (StealingCreation.plot(npc, player.tile) != StealingCreation.baseIndex(team)) {
+        val tile = StealingCreation.plotTile(npc, StealingCreation.baseIndex(npc, team)).add(3, 3)
+        if (StealingCreation.plot(npc, player.tile) != StealingCreation.baseIndex(npc, team)) {
             return goTo(world, player, npc, tile)
         }
         val table = GameObjects.at(tile).firstOrNull { it.id == "stealing_creation_deposit_table" } ?: return BehaviourState.Running
@@ -429,12 +430,11 @@ data class BotStealingCreation(val role: String) : BotAction {
             .filter { StealingCreation.plotOwner(npc, it) == team && tiers[it] in 1..best && hp[it] * 2 <= tiers[it] * BARRIER_HP_PER_CLASS }
             .minByOrNull { StealingCreation.plotTile(npc, it).distanceTo(player.tile) } ?: return null
         val origin = StealingCreation.plotTile(npc, index)
-        for (x in 0 until StealingCreation.PLOT_SIZE) {
-            for (y in 0 until StealingCreation.PLOT_SIZE) {
-                return GameObjects.at(origin.add(x, y)).firstOrNull { it.def(player).options?.contains("Repair") == true } ?: continue
-            }
-        }
-        return null
+        // Corner pieces can't be reached from inside the barrier
+        return (0 until StealingCreation.PLOT_SIZE * StealingCreation.PLOT_SIZE)
+            .flatMap { GameObjects.at(origin.add(it % StealingCreation.PLOT_SIZE, it / StealingCreation.PLOT_SIZE)) }
+            .filter { it.shape == ObjectShape.WALL_STRAIGHT && it.def(player).options?.contains("Repair") == true }
+            .minByOrNull { it.tile.distanceTo(player.tile) }
     }
 
     private fun enemyBarrier(npc: NPC, enemy: String, player: Player): GameObject? {
@@ -459,7 +459,7 @@ data class BotStealingCreation(val role: String) : BotAction {
             val plot = if (from != -1) from else to
             val door = door(player, npc, plot, if (plot == from) tile else player.tile)
             if (door != null) {
-                operate(world, player, door, if (plot == StealingCreation.baseIndex(team)) "Pass-through" else "Go-through")
+                operate(world, player, door, if (plot == StealingCreation.baseIndex(npc, team)) "Pass-through" else "Go-through")
                 return BehaviourState.Wait(3, BehaviourState.Running)
             }
         }
@@ -479,7 +479,7 @@ data class BotStealingCreation(val role: String) : BotAction {
             return -1
         }
         val origin = StealingCreation.plotTile(npc, index)
-        val inside = index == StealingCreation.baseIndex(team) || (tile.x - origin.x in BARRIER_INSIDE && tile.y - origin.y in BARRIER_INSIDE)
+        val inside = index == StealingCreation.baseIndex(npc, team) || (tile.x - origin.x in BARRIER_INSIDE && tile.y - origin.y in BARRIER_INSIDE)
         return if (inside) index else -1
     }
 

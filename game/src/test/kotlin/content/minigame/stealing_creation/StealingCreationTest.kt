@@ -42,8 +42,10 @@ import world.gregs.voidps.engine.inv.clear
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.moveAll
+import world.gregs.voidps.engine.map.collision.blocked
 import world.gregs.voidps.engine.timer.toTicks
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
+import world.gregs.voidps.type.Direction
 import world.gregs.voidps.type.Tile
 import world.gregs.voidps.type.setRandom
 import java.util.concurrent.TimeUnit
@@ -125,7 +127,7 @@ internal class StealingCreationTest : WorldTest() {
         assertEquals("cape_stealing_creation_blue", blue.equipment[EquipSlot.Cape.index].id)
         assertEquals("cape_stealing_creation_red", red.equipment[EquipSlot.Cape.index].id)
         assertEquals(0, StealingCreation.plot(npc!!, blue.tile))
-        assertEquals(StealingCreation.PLOTS - 1, StealingCreation.plot(npc, red.tile))
+        assertEquals(StealingCreation.baseIndex(npc, "red"), StealingCreation.plot(npc, red.tile))
         assertTrue(StealingCreationLobby.waiting("blue").isEmpty())
     }
 
@@ -135,8 +137,15 @@ internal class StealingCreationTest : WorldTest() {
         val npc = StealingCreation.controller(blue)!!
 
         val plots = (0 until StealingCreation.PLOTS).map { StealingCreation.plotType(npc, it) }
+        // Two players get the smallest arena, the corner of the full grid
+        assertEquals(5, StealingCreation.size(npc))
         assertEquals("base", plots.first())
-        assertEquals("base", plots.last())
+        assertEquals("base", plots[4 + 4 * StealingCreation.GRID])
+        assertEquals(25, plots.count { it != "outside" })
+        assertEquals(-1, StealingCreation.plot(npc, StealingCreation.origin(npc).add(40, 0)))
+        val origin = StealingCreation.origin(npc)
+        assertTrue((0 until 40).all { blue.blocked(origin.add(39, it), Direction.EAST) && blue.blocked(origin.add(it, 39), Direction.NORTH) })
+        assertEquals(8, plots.count { StealingCreation.resourceClass(it) > 0 })
         assertTrue(plots.any { StealingCreation.resourceClass(it) == 5 })
         assertTrue(plots.count { it == "kiln" } >= 2)
         assertTrue(GameObjects.at(StealingCreation.plotTile(npc, 0).add(3, 3)).any { it.id == "stealing_creation_deposit_table" })
@@ -245,7 +254,7 @@ internal class StealingCreationTest : WorldTest() {
         assertTrue(Target.attackable(blue, red))
         assertFalse(Target.attackable(blue, teammate))
 
-        red.tele(StealingCreation.plotTile(npc, StealingCreation.PLOTS - 1).add(3, 2))
+        red.tele(StealingCreation.plotTile(npc, StealingCreation.baseIndex(npc, "red")).add(3, 2))
         tick()
         assertFalse(Target.attackable(blue, red))
     }
