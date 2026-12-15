@@ -3,6 +3,7 @@ package content.bot
 import WorldTest
 import content.bot.allocation.BotProvisioner
 import content.bot.allocation.BotSpawns
+import content.entity.combat.target
 import content.minigame.stealing_creation.StealingCreation
 import content.minigame.stealing_creation.StealingCreationLobby
 import content.skill.prayer.praying
@@ -19,6 +20,7 @@ import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.MapDefinitions
 import world.gregs.voidps.engine.entity.character.mode.EmptyMode
+import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.npc.NPC
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.equip.equipped
@@ -210,6 +212,81 @@ class StealingCreationBotsTest : WorldTest() {
 
         assertTrue(bots.any { it.equipped(EquipSlot.Weapon).id.startsWith("scimitar_class_") }) { describe(bots) }
         assertTrue(bots.none { it.equipped(EquipSlot.Weapon).id.startsWith("bow_class_") || it.equipped(EquipSlot.Weapon).id.startsWith("staff_class_") }) { describe(bots) }
+    }
+
+    @Test
+    fun `Hard player-killers attack whoever a team-mate is already fighting`() {
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "2", "stealingCreation.botDifficulty" to "hard"))
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_pk") }
+        val (npc, bot) = startAlone(bots)
+        val team = StealingCreation.team(bot)!!
+        val enemy = if (team == "blue") "red" else "blue"
+        val middle = StealingCreation.origin(npc).add(20, 20)
+        val mate = member(npc, team, middle.add(0, 2))
+        val near = member(npc, enemy, middle.add(1, 0))
+        val far = member(npc, enemy, middle.add(4, 4))
+        bot.inventory.clear()
+        bot.equipment.set(EquipSlot.Weapon.index, "scimitar_class_1")
+        bot.tele(middle)
+
+        until(20, bots) {
+            mate.target = far
+            bot.target == null
+        }
+
+        assertEquals(far, bot.target) { "near=${near.index} far=${far.index} " + describe(listOf(bot)) }
+    }
+
+    @Test
+    fun `Skillers pick the pockets of enemies carrying clay and hard ones feed their player-killers`() {
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "2", "stealingCreation.botDifficulty" to "hard"))
+        setRandom(Random(4))
+        val bots = List(2) { spawn("stealing_creation_skiller") } + List(2) { spawn("stealing_creation_pk") }
+        val (npc, skiller) = startAlone(bots)
+        val team = StealingCreation.team(skiller)!!
+        val middle = StealingCreation.origin(npc).add(20, 20)
+        val killer = bots.drop(2).first { StealingCreation.team(it) == team }
+        skiller.inventory.clear()
+        skiller.inventory.add("food_class_1", 3)
+        killer.inventory.clear()
+        skiller.tele(middle)
+        killer.tele(middle.add(1, 1))
+
+        until(10, bots) { killer.inventory.count("food_class_1") == 0 }
+
+        // Only clay better than they can gather themselves is worth stealing
+        max(skiller, Skill.Thieving)
+        for (skill in listOf(Skill.Mining, Skill.Woodcutting, Skill.Fishing, Skill.Hunter)) {
+            skiller.experience.set(skill, 0.0)
+            skiller.levels.set(skill, 1)
+        }
+        skiller.inventory.clear()
+        val victim = member(npc, if (team == "blue") "red" else "blue", middle.add(1, 0))
+        victim.inventory.add("sacred_clay_class_5", 5)
+        skiller.tele(middle)
+        until(60, bots) { skiller.inventory.count("sacred_clay_class_5") == 0 }
+    }
+
+    /**
+     * Starts a game and gives back its controller and the first bot, with the rest moved out of the way into their bases
+     */
+    private fun startAlone(bots: List<Player>): Pair<NPC, Player> {
+        until(60, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < bots.size }
+        mystic["stealing_creation_countdown"] = 1
+        until(10, bots) { bots.any { StealingCreation.controller(it) == null } }
+        return StealingCreation.controller(bots.first())!! to bots.first()
+    }
+
+    /**
+     * A player standing in the arena as part of [team], who does nothing by themselves
+     */
+    private fun member(npc: NPC, team: String, tile: Tile): Player {
+        val player = createPlayer(tile, name = "sc_member_${count++}")
+        player["stealing_creation_controller"] = npc
+        player["stealing_creation_team"] = team
+        StealingCreation.players(npc, team).add(player)
+        return player
     }
 
     /**
