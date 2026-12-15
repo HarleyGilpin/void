@@ -51,7 +51,7 @@ class StealingCreationArena : Script {
         moved {
             val npc = controller(this) ?: return@moved
             val index = plot(npc, tile)
-            val inFog = index != -1 && plotType(npc, index) == "fog"
+            val inFog = index != -1 && plotType(npc, index) == "fog" && fogged(tile)
             if (inFog && !get("stealing_creation_fog", false)) {
                 set("stealing_creation_fog", true)
                 // A model-less npc, players are hidden from view inside the fog
@@ -130,11 +130,23 @@ class StealingCreationArena : Script {
         }
         val direction = side.inverse()
         face(direction)
+        // The client is still walking the last step when the server arrives
+        delay()
         anim(animation)
         exactMoveDelay(destination, delay ?: start.distanceTo(destination) * 30, direction, startDelay)
     }
 
+    /**
+     * The fog covers part of its plot. Locs are only found on their south-west tile.
+     */
+    private fun fogged(tile: Tile): Boolean = (0 until FOG_SIZE).any { dx ->
+        (0 until FOG_SIZE).any { dy ->
+            GameObjects.at(tile.add(-dx, -dy)).any { it.id == "stealing_creation_fog" && tile.x < it.tile.x + it.width && tile.y < it.tile.y + it.height }
+        }
+    }
+
     companion object {
+        private const val FOG_SIZE = 4
         private const val RIFT_LEVEL = 40
         private const val WALL_LEVEL = 60
     }

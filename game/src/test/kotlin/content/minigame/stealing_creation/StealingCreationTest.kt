@@ -441,6 +441,29 @@ internal class StealingCreationTest : WorldTest() {
     }
 
     @Test
+    fun `Players are only hidden while standing in the fog itself`() {
+        // Every obstacle placed is the third kind, fog
+        setRandom(object : FakeRandom() {
+            override fun nextInt(until: Int) = 2.coerceAtMost(until - 1)
+        })
+        val (blue, _) = start()
+        val npc = StealingCreation.controller(blue)!!
+        val index = (0 until StealingCreation.PLOTS).first { StealingCreation.plotType(npc, it) == "fog" }
+        val origin = StealingCreation.plotTile(npc, index)
+        val tiles = (0 until StealingCreation.PLOT_SIZE).flatMap { x -> (0 until StealingCreation.PLOT_SIZE).map { y -> origin.add(x, y) } }
+        val fog = tiles.firstNotNullOf { tile -> GameObjects.at(tile).firstOrNull { it.id == "stealing_creation_fog" } }
+        val clear = tiles.first { it.x !in fog.tile.x until fog.tile.x + fog.width || it.y !in fog.tile.y until fog.tile.y + fog.height }
+
+        blue.tele(fog.tile.add(1, 1))
+        tick()
+        assertTrue(blue["stealing_creation_fog", false])
+
+        blue.tele(clear)
+        tick()
+        assertFalse(blue["stealing_creation_fog", false])
+    }
+
+    @Test
     fun `Can't rest while hidden in fog`() {
         val (blue, _) = start()
         blue["stealing_creation_fog"] = true
