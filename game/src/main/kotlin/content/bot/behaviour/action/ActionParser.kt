@@ -387,7 +387,8 @@ sealed class ActionParser {
 
     object StealingCreationParser : ActionParser() {
         override val required = setOf("role")
-        override fun parse(map: Map<String, Any>) = BotStealingCreation(map["role"] as String)
+        override val optional = setOf("style")
+        override fun parse(map: Map<String, Any>) = BotStealingCreation(map["role"] as String, map["style"] as? String ?: "melee")
     }
 
     object EnterParser : ActionParser() {

@@ -69,6 +69,8 @@ restock_on_death = false
 roles = [
     "bot_roles.stealing_creation_skiller",
     "bot_roles.stealing_creation_pk",
+    "bot_roles.stealing_creation_pk_ranged",
+    "bot_roles.stealing_creation_pk_magic",
 ]
 
 [.castle_wars]

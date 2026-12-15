@@ -17,3 +17,21 @@ actions = [
 reactive = [
     { eat = { heal_percent = 50 } },
 ]
+
+[stealing_creation_pk_ranged]
+timeout = 3000
+actions = [
+    { stealing_creation = { role = "pk", style = "ranged" } },
+]
+reactive = [
+    { eat = { heal_percent = 50 } },
+]
+
+[stealing_creation_pk_magic]
+timeout = 3000
+actions = [
+    { stealing_creation = { role = "pk", style = "magic" } },
+]
+reactive = [
+    { eat = { heal_percent = 50 } },
+]

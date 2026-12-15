@@ -11,12 +11,14 @@ import content.entity.combat.Target
 import content.entity.combat.inCombat
 import content.minigame.stealing_creation.StealingCreation
 import content.minigame.stealing_creation.StealingCreationLobby
+import content.skill.magic.spell.SpellRunes
 import content.skill.prayer.getActivePrayerVarKey
 import content.skill.prayer.isCurses
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.ui.close
 import world.gregs.voidps.engine.client.ui.hasOpen
 import world.gregs.voidps.engine.data.AccountManager
+import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.InterfaceDefinitions
 import world.gregs.voidps.engine.data.definition.PrayerDefinitions
@@ -30,6 +32,7 @@ import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.has
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasMax
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasRequirementsToUse
+import world.gregs.voidps.engine.entity.item.Item
 import world.gregs.voidps.engine.entity.item.slot
 import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
@@ -50,16 +53,21 @@ import world.gregs.voidps.type.random
  *
  * Skillers gather the highest class of clay they can, upgrade their tools at the kiln, process the rest and deposit it at their base,
  * building a barrier around where they gather to keep the other team away from it and mending it with any barriers they carry.
- * Player-killers make a weapon and armour first, then hunt the other team's gatherers, picking the pockets of those carrying clay,
- * and break down enemy barriers when there's nobody to fight.
+ * Player-killers make a weapon and armour for their [style] of melee, ranged or magic first, then hunt the other team's gatherers,
+ * picking the pockets of those carrying clay, and break down enemy barriers when there's nobody to fight.
+ * How much of this a bot does depends on the stealingCreation.botDifficulty setting, easy bots only ever fight with melee.
  * https://runescape.wiki/w/Stealing_Creation/Guide?oldid=4623181
  */
-data class BotStealingCreation(val role: String) : BotAction {
+data class BotStealingCreation(val role: String, val style: String = "melee") : BotAction {
 
     override fun update(bot: Bot, world: BotWorld, frame: BehaviourFrame): BehaviourState? {
         val player = bot.player
         if (player.delayed || !player.queue.isEmpty()) {
             return BehaviourState.Running
+        }
+        if (!player.contains("stealing_creation_bot_difficulty")) {
+            // Kept on the bot so its reactive actions can check it
+            player["stealing_creation_bot_difficulty"] = difficulties.indexOf(Settings["stealingCreation.botDifficulty", "normal"]).coerceAtLeast(0)
         }
         val npc = StealingCreation.controller(player)
         if (npc == null) {
@@ -181,7 +189,7 @@ data class BotStealingCreation(val role: String) : BotAction {
             operate(world, player, damaged, "Repair")
             return BehaviourState.Wait(2, BehaviourState.Running)
         }
-        val products = player.inventory.items.count { it.isNotEmpty() && !it.id.startsWith("sacred_clay") && !isTool(it.id) && !wearable(it.id) && (role != "pk" || !it.id.startsWith("food_class_")) }
+        val products = player.inventory.items.count { it.isNotEmpty() && !it.id.startsWith("sacred_clay") && !isTool(it.id) && !wearable(player, it.id) && (role != "pk" || !(it.id.startsWith("food_class_") || it.id in runes)) }
         if (products > 0 && (clay == 0 || player.inventory.isFull())) {
             return deposit(world, player, npc, team)
         }
@@ -215,8 +223,7 @@ data class BotStealingCreation(val role: String) : BotAction {
     private fun hunt(bot: Bot, world: BotWorld, npc: NPC): BehaviourState {
         val player = bot.player
         val team = StealingCreation.team(player) ?: return BehaviourState.Running
-        val armed = player.equipped(EquipSlot.Weapon).id.contains("_class_")
-        if (!armed) {
+        if (!armed(player)) {
             return if (clayCount(player) >= PK_CLAY) useKiln(world, player, npc) else gather(bot, world, npc)
         }
         if (lowHealth(player) && !hasFood(player)) {
@@ -246,6 +253,9 @@ data class BotStealingCreation(val role: String) : BotAction {
         }
         val target = targets.minByOrNull { it.tile.distanceTo(player.tile) + it.combatLevel() }
         if (target != null) {
+            if (style(player) == "magic") {
+                ensureAutocast(player, spell(player), MODERN_SPELLBOOK)
+            }
             return interact(world, player, target, "Attack")
         }
         val barrier = enemyBarrier(npc, enemy, player)
@@ -257,6 +267,31 @@ data class BotStealingCreation(val role: String) : BotAction {
         val index = (0 until StealingCreation.PLOTS).filter { StealingCreation.resourceClass(StealingCreation.plotType(npc, it)) > 1 }.randomOrNull(random) ?: return BehaviourState.Running
         return goTo(world, player, npc, StealingCreation.plotTile(npc, index).add(random.nextInt(1, 7), random.nextInt(1, 7)))
     }
+
+    /**
+     * Easy bots only ever fight with melee
+     */
+    private fun style(player: Player) = if (player["stealing_creation_bot_difficulty", 1] == 0) "melee" else style
+
+    /**
+     * Wielding its style's weapon with arrows to shoot or runes to cast
+     */
+    private fun armed(player: Player): Boolean {
+        val style = style(player)
+        if (!player.equipped(EquipSlot.Weapon).id.startsWith("${gear.getValue(style).first()}_class_")) {
+            return false
+        }
+        return when (style) {
+            "ranged" -> player.equipped(EquipSlot.Ammo).id.startsWith("arrows_class_")
+            "magic" -> runes.all { player.inventory.contains(it) }
+            else -> true
+        }
+    }
+
+    /**
+     * The strongest spell the bot has the level to autocast, clay runes stand in for any others
+     */
+    private fun spell(player: Player) = MODERN_ATTACKS.firstOrNull { player.levels.get(Skill.Magic) >= (SpellRunes.magicLevel(MODERN_SPELLBOOK, it) ?: Int.MAX_VALUE) }
 
     private fun Player.combatLevel() = levels.get(Skill.Attack) + levels.get(Skill.Strength) + levels.get(Skill.Defence)
 
@@ -270,12 +305,12 @@ data class BotStealingCreation(val role: String) : BotAction {
             if (!player.inventory.contains("sacred_clay_class_$tier")) {
                 continue
             }
-            val (product, all) = product(player, tier) ?: continue
+            val (product, option) = product(player, tier) ?: continue
             if (player["stealing_creation_kiln_class", 0] != tier) {
                 clickKiln(world, player, "class_$tier", 0)
                 return BehaviourState.Wait(1, BehaviourState.Running)
             }
-            clickKiln(world, player, product, if (all) MAKE_ALL else MAKE_ONE)
+            clickKiln(world, player, product, option)
             return BehaviourState.Wait(1, BehaviourState.Running)
         }
         // Nothing it can make, the clay still scores when deposited
@@ -284,33 +319,39 @@ data class BotStealingCreation(val role: String) : BotAction {
         return BehaviourState.Running
     }
 
-    private fun product(player: Player, tier: Int): Pair<String, Boolean>? {
+    private fun product(player: Player, tier: Int): Pair<String, Int>? {
         val skill = mainSkill(player)
         val tool = tools.getValue(skill)
         val bestTool = (5 downTo 1).firstOrNull { player.inventory.contains("${tool}_class_$it") || player.equipped(EquipSlot.Weapon).id == "${tool}_class_$it" } ?: 0
         val usable = (tier - 1) * 20
         if (role != "pk" && bestTool < tier && player.levels.get(skill) >= usable && canMake(player, tool, usable)) {
-            return tool to false
+            return tool to MAKE_ONE
         }
         if (role == "pk") {
-            val gear = listOf("scimitar" to Skill.Attack, "platebody" to Skill.Defence, "platelegs" to Skill.Defence, "helm" to Skill.Defence)
-            for ((item, required) in gear) {
-                if (player.levels.get(required) < usable || !canMake(player, item, usable)) {
+            for (item in gear.getValue(style(player))) {
+                val made = Rows.getOrNull("stealing_creation_kiln_products.$item")?.itemList("items")?.get(tier - 1) ?: continue
+                if (!canMake(player, item, usable) || !player.hasRequirementsToUse(Item(made))) {
                     continue
                 }
-                if (!player.inventory.items.any { it.id.startsWith("${item}_class_") } && !player.equipment.items.any { it.id.startsWith("${item}_class_") }) {
-                    return item to false
+                // Arrows and runes are used up, everything else is only made once
+                val wanted = when {
+                    item in runes -> player.inventory.count(item) < LOW_SUPPLIES
+                    item == "arrows" -> player.inventory.items.plus(player.equipped(EquipSlot.Ammo)).filter { it.id.startsWith("arrows_class_") }.sumOf { it.amount } < LOW_SUPPLIES
+                    else -> !player.inventory.items.any { it.id.startsWith("${item}_class_") } && !player.equipment.items.any { it.id.startsWith("${item}_class_") }
+                }
+                if (wanted) {
+                    return item to if (item == "arrows" || item in runes) MAKE_FIVE else MAKE_ONE
                 }
             }
         }
         if (role != "pk" && canMake(player, "barrier", usable) && wantsBarriers(player, tier)) {
-            return "barrier" to false
+            return "barrier" to MAKE_ONE
         }
         val options = listOf("food", "barrier", "arrows").filter { canMake(player, it, usable) }
         if (options.isEmpty()) {
             return null
         }
-        return options[player["stealing_creation_bot_made", 0] % options.size].also { player.inc("stealing_creation_bot_made") } to true
+        return options[player["stealing_creation_bot_made", 0] % options.size].also { player.inc("stealing_creation_bot_made") } to MAKE_ALL
     }
 
     /**
@@ -346,7 +387,7 @@ data class BotStealingCreation(val role: String) : BotAction {
     private fun equip(bot: Bot, world: BotWorld): BehaviourState? {
         val player = bot.player
         for ((index, item) in player.inventory.items.withIndex()) {
-            if (item.isEmpty() || !wearable(item.id)) {
+            if (item.isEmpty() || !wearable(player, item.id)) {
                 continue
             }
             val slot = item.def.slot
@@ -364,11 +405,11 @@ data class BotStealingCreation(val role: String) : BotAction {
         return null
     }
 
-    private fun wearable(id: String): Boolean {
+    private fun wearable(player: Player, id: String): Boolean {
         if (role != "pk") {
             return false
         }
-        return wearables.any { id.startsWith("${it}_class_") }
+        return gear.getValue(style(player)).any { id.startsWith("${it}_class_") }
     }
 
     private fun classOf(id: String) = id.substringAfterLast("_class_", "").toIntOrNull() ?: 0
@@ -408,7 +449,7 @@ data class BotStealingCreation(val role: String) : BotAction {
                 val tier = StealingCreation.resourceClass(type)
                 val skill = if (tier == 1) Skill.Hunter else skills[type.substringBeforeLast('_')] ?: return@filter false
                 // Player-killers start with clay they can make a weapon from
-                val wieldable = role != "pk" || player.equipped(EquipSlot.Weapon).id.contains("_class_") || player.levels.get(Skill.Attack) >= (tier - 1) * 20
+                val wieldable = role != "pk" || player.equipped(EquipSlot.Weapon).id.contains("_class_") || player.levels.get(styleSkills.getValue(style(player))) >= (tier - 1) * 20
                 tier in 1..highest && wieldable && player.levels.get(skill) >= (tier - 1) * 20
             }
             .maxWithOrNull(compareBy<Int> { StealingCreation.resourceClass(StealingCreation.plotType(npc, it)) }.thenByDescending { StealingCreation.plotTile(npc, it).distanceTo(player.tile) })
@@ -571,10 +612,23 @@ data class BotStealingCreation(val role: String) : BotAction {
         private val BARRIER_INSIDE = 2..5
         private const val STEP = 14
         private const val PEN_FENCE_X = 3131
+        private const val LOW_SUPPLIES = 30
         private const val MAKE_ONE = 0
+        private const val MAKE_FIVE = 1
         private const val MAKE_ALL = 3
         private const val EQUIP_OPTION = 1
         private val tools = mapOf(Skill.Mining to "pickaxe", Skill.Woodcutting to "hatchet", Skill.Fishing to "harpoon", Skill.Hunter to "butterfly_net")
-        private val wearables = listOf("scimitar", "platebody", "platelegs", "helm")
+        private val difficulties = listOf("easy", "normal", "hard")
+        private val runes = listOf("elemental_rune", "catalytic_rune")
+
+        /**
+         * What a player-killer makes for itself by style, weapon first
+         */
+        private val gear = mapOf(
+            "melee" to listOf("scimitar", "platebody", "platelegs", "helm"),
+            "ranged" to listOf("bow", "arrows", "leather_body", "chaps", "coif"),
+            "magic" to listOf("staff", "elemental_rune", "catalytic_rune", "robe_top", "robe_bottom", "hat"),
+        )
+        private val styleSkills = mapOf("melee" to Skill.Attack, "ranged" to Skill.Ranged, "magic" to Skill.Magic)
     }
 }

@@ -582,6 +582,7 @@ id = 14192
 weight = 0.1
 slot = "Weapon"
 type = "TwoHanded"
+attack_range = 7
 examine = "The sacred clay has transformed into a wood-like substance."
 
 [bow_class_1_noted]
@@ -592,6 +593,7 @@ id = 14194
 weight = 0.2
 slot = "Weapon"
 type = "TwoHanded"
+attack_range = 7
 equip_req = { Ranged = 20 }
 examine = "The sacred clay has transformed into a wood-like substance."
 
@@ -603,6 +605,7 @@ id = 14196
 weight = 0.3
 slot = "Weapon"
 type = "TwoHanded"
+attack_range = 7
 equip_req = { Ranged = 40 }
 examine = "The sacred clay has transformed into a wood-like substance."
 
@@ -614,6 +617,7 @@ id = 14198
 weight = 0.4
 slot = "Weapon"
 type = "TwoHanded"
+attack_range = 7
 equip_req = { Ranged = 60 }
 examine = "The sacred clay has transformed into a wood-like substance."
 
@@ -625,6 +629,7 @@ id = 14200
 weight = 0.5
 slot = "Weapon"
 type = "TwoHanded"
+attack_range = 7
 equip_req = { Ranged = 80 }
 examine = "The sacred clay has transformed into a wood-like substance."
 

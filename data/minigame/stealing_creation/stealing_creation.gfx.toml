@@ -3,3 +3,59 @@ id = 1870
 
 [stealing_creation_pass_red]
 id = 1871
+
+# Clay arrows have no known graphics of their own, these borrow the ordinary arrow ones
+[arrows_class_1_shoot]
+id = 19
+height = 60
+
+[arrows_class_1]
+id = 10
+delay = 41
+height = 3
+curve = 15
+time_offset = 5
+
+[arrows_class_2_shoot]
+id = 18
+height = 60
+
+[arrows_class_2]
+id = 9
+delay = 41
+height = 3
+curve = 15
+time_offset = 5
+
+[arrows_class_3_shoot]
+id = 18
+height = 60
+
+[arrows_class_3]
+id = 9
+delay = 41
+height = 3
+curve = 15
+time_offset = 5
+
+[arrows_class_4_shoot]
+id = 21
+height = 60
+
+[arrows_class_4]
+id = 12
+delay = 41
+height = 3
+curve = 15
+time_offset = 5
+
+[arrows_class_5_shoot]
+id = 22
+height = 60
+
+[arrows_class_5]
+id = 13
+delay = 41
+height = 3
+curve = 15
+time_offset = 5

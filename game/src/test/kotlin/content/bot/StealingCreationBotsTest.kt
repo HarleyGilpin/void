@@ -71,7 +71,7 @@ class StealingCreationBotsTest : WorldTest() {
     }
 
     @Test
-    fun `Bots join both teams, skillers deposit clay and player-killers fight`() {
+    fun `Bots join both teams and player-killers fight`() {
         setRandom(Random(4))
         val bots = listOf(spawn("stealing_creation_skiller"), spawn("stealing_creation_skiller"), spawn("stealing_creation_pk"), spawn("stealing_creation_pk"))
         until(60, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 4 }
@@ -90,15 +90,24 @@ class StealingCreationBotsTest : WorldTest() {
         tick(2)
         assertTrue(bots.none { it.praying("redemption") || it.praying("retribution") }) { describe(bots) }
 
-        val skillers = bots.take(2)
-        until(1500, bots) { skillers.none { it["stealing_creation_deposited", 0] > 0 } }
-
-        assertTrue(skillers.any { it["stealing_creation_gathered", 0] > 0 })
-        assertTrue(skillers.any { it["stealing_creation_processed", 0] > 0 })
         val killers = bots.drop(2)
         until(1500, bots) { killers.none { it["stealing_creation_damage", 0] > 0 } }
         // Clay gets pickpocketed, so not every player-killer gets to arm themselves
         assertTrue(killers.any { it.equipped(EquipSlot.Weapon).id.startsWith("scimitar_class_") }) { describe(bots) }
+    }
+
+    @Test
+    fun `Skillers gather, process and deposit clay`() {
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_skiller") }
+        until(60, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 4 }
+        mystic["stealing_creation_countdown"] = 1
+        until(10, bots) { bots.any { StealingCreation.controller(it) == null } }
+
+        until(1500, bots) { bots.none { it["stealing_creation_deposited", 0] > 0 } }
+
+        assertTrue(bots.any { it["stealing_creation_gathered", 0] > 0 })
+        assertTrue(bots.any { it["stealing_creation_processed", 0] > 0 })
     }
 
     @Test
@@ -132,6 +141,22 @@ class StealingCreationBotsTest : WorldTest() {
         // Barriers also lose health over time
         until(300, bots) { hp[index] in 1..2 }
         assertTrue(hp[index] > 2) { describe(bots) }
+    }
+
+    @Test
+    fun `Ranged and magic player-killers arm themselves and fight in their style`() {
+        setRandom(Random(4))
+        val rangers = List(2) { spawn("stealing_creation_pk_ranged") }
+        val mages = List(2) { spawn("stealing_creation_pk_magic") }
+        val bots = rangers + mages
+        until(60, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 4 }
+        mystic["stealing_creation_countdown"] = 1
+        until(10, bots) { bots.any { StealingCreation.controller(it) == null } }
+
+        fun fought(players: List<Player>, weapon: String) = players.any { it["stealing_creation_damage", 0] > 0 && it.equipped(EquipSlot.Weapon).id.startsWith(weapon) }
+        until(1900, bots) { !fought(rangers, "bow_class_") || !fought(mages, "staff_class_") }
+
+        assertTrue(mages.any { it.contains("autocast") }) { describe(bots) }
     }
 
     private fun spawn(roleId: String): Player {
