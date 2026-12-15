@@ -43,7 +43,7 @@ class StealingCreationBotsTest : WorldTest() {
     private lateinit var mystic: NPC
     private lateinit var manager: BotManager
     private lateinit var provisioner: BotProvisioner
-    private val configured = listOf("stealingCreation.lobbyMinutes", "stealingCreation.minTeamSize", "stealingCreation.botTeamSize", "stealingCreation.botDifficulty").associateWith { Settings[it, ""] }
+    private val configured = listOf("stealingCreation.lobbyMinutes", "stealingCreation.minTeamSize", "stealingCreation.botTeamSize", "stealingCreation.botDifficulty", "stealingCreation.gameMinutes").associateWith { Settings[it, ""] }
 
     @BeforeEach
     fun setup() {
@@ -62,6 +62,10 @@ class StealingCreationBotsTest : WorldTest() {
 
     @AfterEach
     fun restore() {
+        // The bot manager outlives each test's world
+        for (bot in manager.bots.toList()) {
+            manager.remove(bot)
+        }
         Settings.load(configured)
     }
 
@@ -317,6 +321,49 @@ class StealingCreationBotsTest : WorldTest() {
         npc["stealing_creation_ticks"] = TimeUnit.MINUTES.toTicks(Settings["stealingCreation.gameMinutes", 20]) - 90
 
         until(89, bots) { skiller["stealing_creation_deposited", 0] == deposited }
+    }
+
+    @Test
+    fun `A simulation can give each team its own difficulty`() {
+        setRandom(Random(4))
+        val blue = List(2) { spawn("stealing_creation_pk_ranged") }
+        val red = List(2) { spawn("stealing_creation_pk_ranged") }
+        StealingCreation.start(blue, red)
+        val npc = StealingCreation.controller(blue.first())!!
+        npc["stealing_creation_bot_difficulty_blue"] = 0
+        npc["stealing_creation_bot_difficulty_red"] = 2
+
+        until(20, blue + red) { blue.any { it["stealing_creation_bot_difficulty", -1] != 0 } || red.any { it["stealing_creation_bot_difficulty", -1] != 2 } }
+    }
+
+    @Test
+    fun `Every bot's reward points are recorded when a game ends`() {
+        Settings.load(mapOf("stealingCreation.gameMinutes" to "4"))
+        setRandom(Random(4))
+        val blue = List(3) { spawn("stealing_creation_skiller") }
+        val red = List(3) { spawn("stealing_creation_skiller") }
+        val bots = blue + red
+        StealingCreation.start(blue, red)
+        val npc = StealingCreation.controller(blue.first())!!
+
+        var scores = bots.associateWith { 0 }
+        until(450, bots) {
+            if (npc.index != -1) {
+                scores = bots.associateWith { StealingCreation.score(it) }
+            }
+            npc.index != -1
+        }
+
+        val blueTotal = blue.sumOf { scores.getValue(it) }
+        val redTotal = red.sumOf { scores.getValue(it) }
+        assertTrue(scores.values.any { it >= 1000 }) { "$scores" }
+        for (bot in bots) {
+            val won = if (bot in blue) blueTotal > redTotal else redTotal > blueTotal
+            val total = if (won) (scores.getValue(bot) * 1.1).toInt() else scores.getValue(bot)
+            assertEquals(StealingCreation.rewardPoints(total), bot["stealing_creation_reward_points", 0])
+        }
+        // Let the bots finish logging out, or they take the next test's players with them
+        tick(5)
     }
 
     /**

@@ -81,6 +81,10 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         }
         if (!player["stealing_creation_bot_played", false]) {
             player["stealing_creation_bot_played"] = true
+            // Simulations pit one team's difficulty against the other's, normal games never set this
+            val team = StealingCreation.team(player)
+            npc.get<Int>("stealing_creation_bot_difficulty_$team")?.let { player["stealing_creation_bot_difficulty"] = it }
+            player["stealing_creation_bot_challenger"] = npc["stealing_creation_bot_challenger", ""] == team
             // The prayer from the waiting pen is switched off on arrival
             player.removeVarbit(player.getActivePrayerVarKey(), "redemption")
             player.removeVarbit(player.getActivePrayerVarKey(), "retribution")
@@ -327,6 +331,11 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
     }
 
     private fun difficulty(player: Player) = player["stealing_creation_bot_difficulty", 1]
+
+    /**
+     * On the team trying out a change in a simulation
+     */
+    private fun challenger(player: Player) = player["stealing_creation_bot_challenger", false]
 
     /**
      * Easy bots only ever fight with melee
