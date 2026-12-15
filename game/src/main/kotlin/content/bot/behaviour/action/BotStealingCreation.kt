@@ -20,6 +20,8 @@ import content.skill.summoning.follower
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.ui.close
 import world.gregs.voidps.engine.client.ui.hasOpen
+import world.gregs.voidps.engine.client.variable.hasClock
+import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.data.AccountManager
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.definition.Areas
@@ -399,10 +401,14 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
      * Picks the pocket of an enemy in [targets] who isn't fighting and is carrying clay of at least class [worth]
      */
     private fun steal(world: BotWorld, player: Player, targets: List<Player>, worth: Int = 1): BehaviourState? {
-        if (player.inCombat || player.inventory.isFull()) {
+        if (player.inCombat || player.inventory.isFull() || player.hasClock("stealing_creation_bot_stole")) {
             return null
         }
         val carrier = targets.firstOrNull { !it.inCombat && it.inventory.items.any { item -> item.id.startsWith("sacred_clay_class_") && classOf(item.id) >= worth } && player.levels.get(Skill.Thieving) + 20 > it.levels.get(Skill.Thieving) } ?: return null
+        // Hard bots rob once and then fight, so two teams don't stand picking each other's pockets
+        if (difficulty(player) == HARD) {
+            player.start("stealing_creation_bot_stole", STEAL_DELAY)
+        }
         return interact(world, player, carrier, "Pickpocket")
     }
 
@@ -976,6 +982,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         private const val PEN_FENCE_X = 3131
         private const val LOW_SUPPLIES = 30
         private const val HARD = 2
+        private const val STEAL_DELAY = 25
         private const val LOAD = 10
         private const val FOOD = 5
         private const val BUILD = 0

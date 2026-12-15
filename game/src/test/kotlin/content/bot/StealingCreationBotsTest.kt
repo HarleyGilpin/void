@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.koin.test.get
+import world.gregs.voidps.engine.client.variable.hasClock
 import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.definition.Areas
@@ -509,6 +510,25 @@ class StealingCreationBotsTest : WorldTest() {
         bot.inventory.add("barrier_class_1", 12)
         val deposited = bot["stealing_creation_deposited", 0]
         until(200, bots) { bot["stealing_creation_deposited", 0] == deposited }
+    }
+
+    @Test
+    fun `Hard bots fight after picking a pocket instead of robbing again`() {
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_pk") }
+        val (npc, bot) = startAlone(bots)
+        fight(npc)
+        bot["stealing_creation_bot_difficulty"] = 2
+        val enemy = if (StealingCreation.team(bot) == "blue") "red" else "blue"
+        val middle = StealingCreation.origin(npc).add(20, 20)
+        val carrier = member(npc, enemy, middle.add(1, 0))
+        carrier.inventory.add("sacred_clay_class_1", 20)
+        bot.inventory.clear()
+        bot.equipment.set(EquipSlot.Weapon.index, "scimitar_class_1")
+        bot.tele(middle)
+
+        until(40, bots) { bot.target != carrier }
+        assertTrue(bot.hasClock("stealing_creation_bot_stole")) { describe(listOf(bot)) }
     }
 
     /**
