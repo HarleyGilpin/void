@@ -144,10 +144,21 @@ class SacredClayRewards : Script {
         }
         // Drain is shared between all charged pieces worn
         val bonus = gained.coerceAtMost(pieces.sumOf { equipment[it].charges() } * 10)
-        val drain = (bonus / 10 + pieces.size - 1) / pieces.size
+        val remaining = pieces.associateWith { equipment[it].charges() }.toMutableMap()
+        var drain = bonus / 10
+        // A piece that runs out leaves its share for the others to pay
+        while (drain > 0) {
+            val charged = remaining.filterValues { it > 0 }.keys.toList()
+            val share = (drain + charged.size - 1) / charged.size
+            for (index in charged) {
+                val taken = minOf(share, remaining.getValue(index), drain)
+                remaining[index] = remaining.getValue(index) - taken
+                drain -= taken
+            }
+        }
         for (index in pieces) {
             val item = equipment[index]
-            val charges = (item.charges() - drain).coerceAtLeast(0)
+            val charges = remaining.getValue(index)
             equipment.transaction { setCharge(index, charges) }
             if (charges == 0) {
                 message("<red>Your ${item.def.name.lowercase()} has run out of charge.") // TODO proper message

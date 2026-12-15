@@ -97,6 +97,19 @@ class SacredClayRewardsTest : WorldTest() {
     }
 
     @Test
+    fun `A piece of armour that runs out leaves its share of the drain to the rest`() {
+        val player = createPlayer(Tile(3142, 3635))
+        player.equipment.set(EquipSlot.Hat.index, "sacred_clay_helm", 1)
+        player.equipment.set(EquipSlot.Chest.index, "sacred_clay_platebody", 1000)
+
+        player.exp(Skill.Attack, 500.0)
+
+        assertEquals(1000.0, player.experience.get(Skill.Attack))
+        assertEquals(0, player.equipment.charges(player, EquipSlot.Hat.index))
+        assertEquals(501, player.equipment.charges(player, EquipSlot.Chest.index))
+    }
+
+    @Test
     fun `Transforming armour changes every worn piece`() {
         val player = createPlayer(Tile(3142, 3635))
         player.inventory.set(0, "sacred_clay_helm", 24450)

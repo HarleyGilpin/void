@@ -181,6 +181,10 @@ class StealingCreationPlayers : Script {
         message("You attempt to pick ${target.name}'s pocket.")
         anim("pick_pocket")
         delay(2)
+        // The target may have reached safety, or the thief been attacked, while reaching for their pocket
+        if (inCombat || target.inCombat || target.hasClock("stealing_creation_kiln_protection") || safe(target) || controller(this) != controller(target)) {
+            return
+        }
         // Guessed chance, recordings only show that attempts can fail
         if (!Level.success(levels.get(Skill.Thieving), PICKPOCKET_CHANCE)) {
             message("You fail to pick ${target.name}'s pocket.")
@@ -191,7 +195,10 @@ class StealingCreationPlayers : Script {
             message("${target.name} doesn't seem to have anything in ${if (target.male) "his" else "her"} pockets.")
             return
         }
-        target.inventory.moveToLimit(item.id, item.amount, inventory)
+        if (target.inventory.moveToLimit(item.id, item.amount, inventory) == 0) {
+            message("You don't have enough space in your inventory to steal from your target.")
+            return
+        }
         message("You pick ${target.name}'s pocket.")
         message("You have successfully pickpocketed an item from ${target.name}'s pockets!")
         target.message("You have been pickpocketed by $name!")

@@ -77,6 +77,11 @@ class StealingCreationLobby : Script {
         }
 
         teleportTakeOff("*") {
+            // Nothing made in a game can leave it, teleporting out is the same as walking out on the team
+            if (StealingCreation.controller(this) != null) {
+                StealingCreation.leave(this, deserter = true)
+                return@teleportTakeOff false
+            }
             if (tile in Areas["stealing_creation_blue_lobby"] || tile in Areas["stealing_creation_red_lobby"]) {
                 message("A magical force prevents you from teleporting from the waiting area.") // TODO proper message
                 return@teleportTakeOff false
@@ -109,14 +114,24 @@ class StealingCreationLobby : Script {
 
     companion object {
         /**
-         * Puts [player] in the waiting area of the weaker team
+         * Puts [player] in the waiting area of the smaller team, or the weaker one when they're the same size
          */
         fun assign(player: Player) {
-            val team = if (strength("blue") <= strength("red")) "blue" else "red"
+            val blue = waiting("blue").size
+            val red = waiting("red").size
+            val team = if (blue < red || (blue == red && strength("blue") <= strength("red"))) "blue" else "red"
             if (!player.canJoin(team)) {
                 return
             }
-            player.tele(Areas["stealing_creation_${team}_lobby"].random())
+            // The east edge of each area is the fence the stiles stand on
+            val area = Areas["stealing_creation_${team}_lobby"]
+            var tile = area.random()
+            repeat(FENCE_TRIES) {
+                if (tile.x >= FENCE_X) {
+                    tile = area.random()
+                }
+            }
+            player.tele(tile)
             join(player, team)
         }
 
@@ -243,7 +258,10 @@ class StealingCreationLobby : Script {
             // Bots can fill teams past the size a game needs to start
             val fill = Settings["stealingCreation.botTeamSize", 16].coerceAtLeast(minimum) * 2
             val limit = Settings["bots.minigame.stealing_creation.max", fill]
-            val needed = (fill - waiting - arriving - BotCommands.requested(allocation)).coerceAtMost(limit - arriving)
+            // Bots already waiting or playing count towards the limit as much as those on their way
+            val bots = get<BotManager>().bots.count { it.allocation == allocation }
+            val requested = BotCommands.requested(allocation)
+            val needed = (fill - waiting - arriving - requested).coerceAtMost(limit - bots - requested)
             BotCommands.request(allocation, needed)
         }
 
@@ -254,6 +272,9 @@ class StealingCreationLobby : Script {
             get() = if (Settings["stealingCreation.botDifficulty", "normal"] == "hard") "stealing_creation_hard" else "stealing_creation"
 
         private fun enoughPlayers() = waiting("blue").size >= minimum && waiting("red").size >= minimum
+
+        private const val FENCE_X = 3131
+        private const val FENCE_TRIES = 20
 
         private val minimum: Int
             get() = Settings["stealingCreation.minTeamSize", 5].coerceAtLeast(1)

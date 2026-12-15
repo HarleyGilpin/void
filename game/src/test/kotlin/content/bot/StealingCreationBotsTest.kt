@@ -50,7 +50,7 @@ class StealingCreationBotsTest : WorldTest() {
     private lateinit var mystic: NPC
     private lateinit var manager: BotManager
     private lateinit var provisioner: BotProvisioner
-    private val configured = listOf("stealingCreation.lobbyMinutes", "stealingCreation.minTeamSize", "stealingCreation.botTeamSize", "stealingCreation.botDifficulty", "stealingCreation.gameMinutes", "summoning.beastOfBurden.maxValue").associateWith { Settings[it, ""] }
+    private val configured = listOf("stealingCreation.lobbyMinutes", "stealingCreation.minTeamSize", "stealingCreation.botTeamSize", "stealingCreation.botDifficulty", "stealingCreation.gameMinutes", "summoning.beastOfBurden.maxValue", "bots.minigame.stealing_creation.max").associateWith { Settings[it, ""] }
 
     @BeforeEach
     fun setup() {
@@ -84,6 +84,34 @@ class StealingCreationBotsTest : WorldTest() {
 
         assertEquals(listOf(player), StealingCreationLobby.waiting("blue"))
         assertEquals(3, BotCommands.requested("stealing_creation"))
+    }
+
+    @Test
+    fun `Bots already waiting count towards the bot limit`() {
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "5", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "4", "bots.minigame.stealing_creation.max" to "2"))
+        val bots = List(2) { spawn("stealing_creation_skiller") }
+        until(60, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 2 }
+        val before = BotCommands.requested("stealing_creation")
+        val player = createPlayer(Tile(3133, 3627))
+
+        // Requests are filled within a second, so the most ever asked for is what counts
+        var most = before
+        player.objectOption(GameObjects.find(Tile(3131, 3627), "stealing_creation_stile"), "Climb-over")
+        repeat(6) {
+            tick()
+            most = maxOf(most, BotCommands.requested("stealing_creation"))
+        }
+        if (player !in StealingCreationLobby.waiting("blue")) {
+            player.tele(Tile(3133, 3620))
+            player.objectOption(GameObjects.find(Tile(3131, 3620), "stealing_creation_stile_2"), "Climb-over")
+            repeat(6) {
+                tick()
+                most = maxOf(most, BotCommands.requested("stealing_creation"))
+            }
+        }
+
+        assertTrue(player in StealingCreationLobby.waiting("blue") || player in StealingCreationLobby.waiting("red"))
+        assertEquals(before, most)
     }
 
     @Test

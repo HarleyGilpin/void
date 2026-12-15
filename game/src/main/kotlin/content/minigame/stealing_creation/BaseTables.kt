@@ -71,17 +71,12 @@ class BaseTables : Script {
         val npc = controller(this) ?: return
         val team = team(this) ?: return
         val stock = stock(npc, team)
-        val available = Tables.itemList("stealing_creation_crates.$crate.items").filter { stock.getOrDefault(it, 0) > 0 }.reversed().take(5)
+        val available = Tables.itemList("stealing_creation_crates.$crate.items").filter { stock.getOrDefault(it, 0) > 0 }.reversed()
         if (available.isEmpty()) {
             message("There's nothing on this table.") // TODO proper message
             return
         }
-        val id = if (available.size == 1) {
-            available.first()
-        } else {
-            val index = choice(available.map { "${ItemDefinitions.get(it).name} (${stock.getValue(it)})" })
-            available.getOrNull(index - 1) ?: return
-        }
+        val id = pick(available, stock) ?: return
         val amount = if (ItemDefinitions.get(id).stackable == 1) intEntry("How many would you like to take?") else 1
         val taken = amount.coerceAtMost(stock.getOrDefault(id, 0))
         if (taken <= 0) {
@@ -98,9 +93,31 @@ class BaseTables : Script {
         inc("stealing_creation_withdrawn", value(id) * taken)
     }
 
+    /**
+     * Asks which of [available] to take, a page at a time when there are more kinds than a dialogue can list
+     */
+    private suspend fun Player.pick(available: List<String>, stock: Map<String, Int>): String? {
+        if (available.size == 1) {
+            return available.first()
+        }
+        var offset = 0
+        while (true) {
+            val paged = available.size > OPTIONS
+            val shown = available.drop(offset).take(if (paged) OPTIONS - 1 else OPTIONS)
+            val labels = shown.map { "${ItemDefinitions.get(it).name} (${stock.getValue(it)})" }
+            val index = choice(if (paged) labels + "More..." else labels)
+            if (!paged || index <= shown.size) {
+                return shown.getOrNull(index - 1)
+            }
+            offset = if (offset + shown.size >= available.size) 0 else offset + shown.size
+        }
+    }
+
     private fun crate(id: String): String? = Tables.get("stealing_creation_crates").rows().firstOrNull { id in it.itemList("items") }?.stringId?.substringAfterLast('.')
 
     companion object {
+        private const val OPTIONS = 5
+
         /**
          * Adds items to [player]'s team's store, scoring their value for the player
          */

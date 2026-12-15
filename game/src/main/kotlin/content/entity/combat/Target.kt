@@ -107,6 +107,10 @@ object Target {
         if (duel != null) {
             return duelAttackable(duel, source, target, message)
         }
+        // A clay familiar can't hit anyone its owner couldn't
+        if (source is NPC && target is Player && StealingCreation.controller(target) != null && (target.hasClock("stealing_creation_kiln_protection") || StealingCreation.safe(target))) {
+            return false
+        }
         if (source is Player && target is Player) {
             val sourceTeam = CastleWars.playingTeam(source)
             val targetTeam = CastleWars.playingTeam(target)

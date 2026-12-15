@@ -16,6 +16,7 @@ import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.Tables
+import world.gregs.voidps.engine.entity.character.Death
 import world.gregs.voidps.engine.entity.character.move.tele
 import world.gregs.voidps.engine.entity.character.npc.NPC
 import world.gregs.voidps.engine.entity.character.npc.NPCs
@@ -61,6 +62,8 @@ class StealingCreation : Script {
             val team = team(this) ?: return@playerDeath
             onDeath.dropItems = false
             onDeath.teleport = respawnTile(npc, team)
+            // Kept so a game that ends before the respawn can send them to the exit, not back into the arena
+            set("stealing_creation_death", onDeath)
             dropAll(npc)
         }
 
@@ -106,14 +109,18 @@ class StealingCreation : Script {
             killer.message("You killed $name!")
         }
         val items = (inventory.items + equipment.items).filter { it.isNotEmpty() && !it.id.startsWith("cape_stealing_creation") }
-        val kept = if (praying("protect_item")) items.maxByOrNull { it.def.cost * it.amount } else null
+        val kept = if (praying("protect_item")) items.maxByOrNull { it.def.cost } else null
         val keptIndex = items.indexOf(kept)
         for ((index, item) in items.withIndex()) {
             // Admins can spawn items, so nothing they carry is ever dropped for others
-            if (index == keptIndex || isAdmin()) {
+            if (isAdmin()) {
                 continue
             }
-            FloorItems.add(tile, item.id, item.amount, owner = killer ?: this)
+            // Only one of a stack is protected
+            val amount = if (index == keptIndex) item.amount - 1 else item.amount
+            if (amount > 0) {
+                FloorItems.add(tile, item.id, amount, owner = killer ?: this)
+            }
         }
         val cape = equipment[EquipSlot.Cape.index]
         inventory.clear()
@@ -122,7 +129,7 @@ class StealingCreation : Script {
             equipment.transaction { set(EquipSlot.Cape.index, cape) }
         }
         if (kept != null) {
-            inventory.add(kept.id, kept.amount)
+            inventory.add(kept.id)
         }
     }
 
@@ -504,6 +511,8 @@ class StealingCreation : Script {
             if (player.follower != null) {
                 player.dismissFamiliar()
             }
+            player.get<Death.OnDeath>("stealing_creation_death")?.teleport = Areas["stealing_creation_exit"].random()
+            player.clear("stealing_creation_death")
             player.clearTransform()
             player.attackers.clear()
             player.damageDealers.clear()
@@ -581,7 +590,8 @@ class StealingCreation : Script {
 
         fun rewardPoints(total: Int): Int {
             if (total < rewardBrackets.first()) {
-                return total / 1000
+                // Taking more from the base than was handed in can't cost points already earned
+                return total.coerceAtLeast(0) / 1000
             }
             return 19 + rewardBrackets.count { total >= it }
         }
