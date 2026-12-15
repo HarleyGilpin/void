@@ -18,6 +18,7 @@ import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.has
 import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
+import world.gregs.voidps.engine.timer.Timer
 import world.gregs.voidps.type.Direction
 import world.gregs.voidps.type.Tile
 
@@ -52,14 +53,23 @@ class StealingCreationArena : Script {
             val npc = controller(this) ?: return@moved
             val index = plot(npc, tile)
             val inFog = index != -1 && plotType(npc, index) == "fog" && fogged(tile)
-            if (inFog && !get("stealing_creation_fog", false)) {
-                set("stealing_creation_fog", true)
+            if (inFog != get("stealing_creation_fog", false)) {
+                set("stealing_creation_fog", inFog)
+                softTimers.start("stealing_creation_fog")
+            }
+        }
+
+        // The client is up to a tick behind the server, so players vanish and reappear once they are seen to cross the edge
+        timerStart("stealing_creation_fog") { 1 }
+
+        timerTick("stealing_creation_fog") {
+            if (get("stealing_creation_fog", false)) {
                 // A model-less npc, players are hidden from view inside the fog
                 transform("rupert_the_beard_3")
-            } else if (!inFog && get("stealing_creation_fog", false)) {
-                clear("stealing_creation_fog")
+            } else {
                 clearTransform()
             }
+            Timer.CANCEL
         }
 
         npcOperate("Talk-to", "stealing_creation_mystic*") {
@@ -122,7 +132,9 @@ class StealingCreationArena : Script {
         while (blocked(start)) start = start.add(side)
         var destination = target.tile
         while (blocked(destination)) destination = destination.add(side.inverse())
+        var arriving = visuals.moved
         if (tile != start) {
+            arriving = true
             walkToDelay(start)
             if (tile != start) {
                 return
@@ -130,9 +142,12 @@ class StealingCreationArena : Script {
         }
         val direction = side.inverse()
         face(direction)
-        // The client is still walking when the server arrives, it glides to the start tile before the crossing begins
-        anim(animation, delay = ARRIVE)
-        exactMoveDelay(destination, ARRIVE + (delay ?: (start.distanceTo(destination) * 30)), direction, ARRIVE + startDelay)
+        if (arriving) {
+            // The client is up to a tick behind the server and has to finish walking here first
+            delay(2)
+        }
+        anim(animation)
+        exactMoveDelay(destination, delay ?: (start.distanceTo(destination) * 30), direction, startDelay)
     }
 
     /**
@@ -146,7 +161,6 @@ class StealingCreationArena : Script {
 
     companion object {
         private const val FOG_SIZE = 4
-        private const val ARRIVE = 30
         private const val RIFT_LEVEL = 40
         private const val WALL_LEVEL = 60
     }

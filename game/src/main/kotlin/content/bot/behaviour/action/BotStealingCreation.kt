@@ -187,7 +187,8 @@ data class BotStealingCreation(val role: String) : BotAction {
             return deposit(world, player, npc, team)
         }
         val enemy = if (team == "blue") "red" else "blue"
-        val targets = StealingCreation.players(npc, enemy).filter { it.tile.within(player.tile, HUNT_RADIUS) && Target.attackable(player, it, false) }
+        // Players hidden in fog can't be seen from outside it
+        val targets = StealingCreation.players(npc, enemy).filter { it.tile.within(player.tile, HUNT_RADIUS) && (!it["stealing_creation_fog", false] || player["stealing_creation_fog", false]) && Target.attackable(player, it, false) }
         // Gatherers carrying clay are worth more robbed than fought
         val carrier = targets.firstOrNull { !it.inCombat && it.inventory.items.any { item -> item.id.startsWith("sacred_clay") } && player.levels.get(Skill.Thieving) + 20 > it.levels.get(Skill.Thieving) && !player.inventory.isFull() }
         if (carrier != null && !player.inCombat) {
