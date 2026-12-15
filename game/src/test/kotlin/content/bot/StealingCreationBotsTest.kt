@@ -36,7 +36,7 @@ class StealingCreationBotsTest : WorldTest() {
     private lateinit var mystic: NPC
     private lateinit var manager: BotManager
     private lateinit var provisioner: BotProvisioner
-    private val configured = listOf("stealingCreation.lobbyMinutes", "stealingCreation.minTeamSize").associateWith { Settings[it, ""] }
+    private val configured = listOf("stealingCreation.lobbyMinutes", "stealingCreation.minTeamSize", "stealingCreation.botTeamSize").associateWith { Settings[it, ""] }
 
     @BeforeEach
     fun setup() {
@@ -47,7 +47,7 @@ class StealingCreationBotsTest : WorldTest() {
                 maps.loadZone(zone, zone, 0)
             }
         }
-        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2"))
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "2"))
         mystic = createNPC("head_mystic", Tile(3134, 3633))
         manager = scripts.filterIsInstance<BotCommands>().single().manager
         provisioner = BotProvisioner(manager::activity)

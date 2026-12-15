@@ -240,8 +240,10 @@ class StealingCreationLobby : Script {
         private fun topUp() {
             val waiting = waiting("blue").size + waiting("red").size
             val arriving = get<BotManager>().bots.count { it.allocation == BOT_ALLOCATION && StealingCreation.controller(it.player) == null && it.player !in waiting("blue") && it.player !in waiting("red") }
-            val limit = Settings["bots.minigame.stealing_creation.max", minimum * 2]
-            val needed = (minimum * 2 - waiting - arriving - BotCommands.requested(BOT_ALLOCATION)).coerceAtMost(limit - arriving)
+            // Bots can fill teams past the size a game needs to start
+            val fill = Settings["stealingCreation.botTeamSize", 16].coerceAtLeast(minimum) * 2
+            val limit = Settings["bots.minigame.stealing_creation.max", fill]
+            val needed = (fill - waiting - arriving - BotCommands.requested(BOT_ALLOCATION)).coerceAtMost(limit - arriving)
             BotCommands.request(BOT_ALLOCATION, needed)
         }
 
