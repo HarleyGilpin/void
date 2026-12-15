@@ -76,7 +76,7 @@ class StealingCreationBotsTest : WorldTest() {
         setRandom(Random(4))
         val bots = listOf(spawn("stealing_creation_skiller"), spawn("stealing_creation_skiller"), spawn("stealing_creation_pk"), spawn("stealing_creation_pk"))
         // Builds roll their Prayer level, make sure one can use either team's prayer
-        bots.first().levels.set(Skill.Prayer, 60)
+        max(bots.first(), Skill.Prayer)
         until(60, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 4 }
         until(40, bots) { bots.any { !it["stealing_creation_bot_spread", false] } }
         tick(10)
@@ -137,7 +137,7 @@ class StealingCreationBotsTest : WorldTest() {
         assertEquals(StealingCreation.team(builder), StealingCreation.plotOwner(npc, index))
 
         hp[index] = 2
-        builder.levels.set(Skill.Construction, 99)
+        max(builder, Skill.Construction)
         builder.inventory.clear()
         builder.inventory.add("barrier_class_5")
         // Bots decide what to do next between tasks
@@ -168,9 +168,9 @@ class StealingCreationBotsTest : WorldTest() {
         setRandom(Random(4))
         val bots = List(4) { spawn("stealing_creation_pk") }
         for (bot in bots) {
-            bot.levels.set(Skill.Prayer, 70)
-            bot.levels.set(Skill.Herblore, 99)
-            bot.levels.set(Skill.Summoning, 99)
+            max(bot, Skill.Prayer)
+            max(bot, Skill.Herblore)
+            max(bot, Skill.Summoning)
         }
         until(60, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 4 }
         mystic["stealing_creation_countdown"] = 1
@@ -193,11 +193,11 @@ class StealingCreationBotsTest : WorldTest() {
         setRandom(Random(4))
         val bots = List(2) { spawn("stealing_creation_pk_ranged") } + List(2) { spawn("stealing_creation_pk_magic") }
         for (bot in bots) {
-            bot.levels.set(Skill.Prayer, 70)
-            bot.levels.set(Skill.Herblore, 99)
-            bot.levels.set(Skill.Summoning, 99)
-            bot.levels.set(Skill.Attack, 60)
-            bot.levels.set(Skill.Smithing, 60)
+            max(bot, Skill.Prayer)
+            max(bot, Skill.Herblore)
+            max(bot, Skill.Summoning)
+            max(bot, Skill.Attack)
+            max(bot, Skill.Smithing)
         }
         until(60, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 4 }
         mystic["stealing_creation_countdown"] = 1
@@ -210,6 +210,14 @@ class StealingCreationBotsTest : WorldTest() {
 
         assertTrue(bots.any { it.equipped(EquipSlot.Weapon).id.startsWith("scimitar_class_") }) { describe(bots) }
         assertTrue(bots.none { it.equipped(EquipSlot.Weapon).id.startsWith("bow_class_") || it.equipped(EquipSlot.Weapon).id.startsWith("staff_class_") }) { describe(bots) }
+    }
+
+    /**
+     * Raises the real level, a boosted one would drain away during the game
+     */
+    private fun max(player: Player, skill: Skill) {
+        player.experience.set(skill, 14_000_000.0)
+        player.levels.set(skill, 99)
     }
 
     private fun spawn(roleId: String): Player {
