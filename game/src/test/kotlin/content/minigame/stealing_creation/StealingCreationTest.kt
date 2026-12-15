@@ -42,7 +42,10 @@ import world.gregs.voidps.engine.inv.clear
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.inv.moveAll
+import world.gregs.voidps.engine.map.collision.Collisions
 import world.gregs.voidps.engine.map.collision.blocked
+import world.gregs.voidps.engine.map.collision.clear
+import world.gregs.voidps.engine.map.instance.Instances
 import world.gregs.voidps.engine.timer.toTicks
 import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
 import world.gregs.voidps.type.Direction
@@ -133,6 +136,12 @@ internal class StealingCreationTest : WorldTest() {
 
     @Test
     fun `Arena has both bases and a class five resource`() {
+        // Instances are emptied when freed, which tests skip, so clear what earlier tests left around the next one
+        val next = Instances.small()
+        Instances.reset()
+        for (zone in next.tile.zone.toRectangle(16, 16).toZones()) {
+            Collisions.clear(zone)
+        }
         val (blue, _) = start()
         val npc = StealingCreation.controller(blue)!!
 
