@@ -405,10 +405,8 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             return null
         }
         val carrier = targets.firstOrNull { !it.inCombat && it.inventory.items.any { item -> item.id.startsWith("sacred_clay_class_") && classOf(item.id) >= worth } && player.levels.get(Skill.Thieving) + 20 > it.levels.get(Skill.Thieving) } ?: return null
-        // Hard bots rob once and then fight, so two teams don't stand picking each other's pockets
-        if (difficulty(player) == HARD) {
-            player.start("stealing_creation_bot_stole", STEAL_DELAY)
-        }
+        // Bots rob once and then fight, so two teams don't stand picking each other's pockets
+        player.start("stealing_creation_bot_stole", STEAL_DELAY)
         return interact(world, player, carrier, "Pickpocket")
     }
 

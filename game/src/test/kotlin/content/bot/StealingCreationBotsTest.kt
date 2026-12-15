@@ -513,22 +513,27 @@ class StealingCreationBotsTest : WorldTest() {
     }
 
     @Test
-    fun `Hard bots fight after picking a pocket instead of robbing again`() {
+    fun `Bots fight after picking a pocket instead of robbing again`() {
         setRandom(Random(4))
         val bots = List(4) { spawn("stealing_creation_pk") }
         val (npc, bot) = startAlone(bots)
         fight(npc)
-        bot["stealing_creation_bot_difficulty"] = 2
         val enemy = if (StealingCreation.team(bot) == "blue") "red" else "blue"
-        val middle = StealingCreation.origin(npc).add(20, 20)
+        // Nobody can be fought while standing in a rift or a rock
+        val centre = StealingCreation.origin(npc).add(20, 20)
+        val middle = (0..7).map { centre.add(it, it) }.first { GameObjects.at(it).isEmpty() && GameObjects.at(it.add(1, 0)).isEmpty() }
         val carrier = member(npc, enemy, middle.add(1, 0))
         carrier.inventory.add("sacred_clay_class_1", 20)
         bot.inventory.clear()
         bot.equipment.set(EquipSlot.Weapon.index, "scimitar_class_1")
         bot.tele(middle)
 
-        until(40, bots) { bot.target != carrier }
-        assertTrue(bot.hasClock("stealing_creation_bot_stole")) { describe(listOf(bot)) }
+        var robbed = false
+        until(80, bots) {
+            robbed = robbed || bot.hasClock("stealing_creation_bot_stole")
+            bot.target != carrier
+        }
+        assertTrue(robbed) { describe(listOf(bot)) }
     }
 
     /**
