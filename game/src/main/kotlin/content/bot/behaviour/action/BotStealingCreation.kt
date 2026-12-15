@@ -98,7 +98,9 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             return BehaviourState.Running
         }
         equip(bot, world)?.let { return it }
-        loot(world, player)?.let { return it }
+        if (difficulty(player) > 0) {
+            loot(world, player)?.let { return it }
+        }
         return if (role == "pk") hunt(bot, world, npc) else gather(bot, world, npc)
     }
 
@@ -175,8 +177,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             return goTo(world, player, npc, StealingCreation.plotTile(npc, StealingCreation.baseIndex(npc, team)).add(4, 4))
         }
         val clay = clayCount(player)
-        // Skillers only run once they're attacked, armed enemies are often just gathering too
-        if (role != "pk" && player.underAttack) {
+        if (role != "pk" && threatened(player, npc, team)) {
             if (StealingCreation.safe(player)) {
                 // Behind a barrier there's still clay to collect while the attacker waits outside
                 val here = StealingCreation.plot(npc, player.tile)
@@ -303,7 +304,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             return BehaviourState.Wait(4, BehaviourState.Running)
         }
         // With nobody to fight there are more points in clay than in wandering
-        if (bestResource(player, npc, team) != null || clayCount(player) > 0) {
+        if (difficulty(player) > 0 && (bestResource(player, npc, team) != null || clayCount(player) > 0)) {
             return gather(bot, world, npc)
         }
         // Wander between the resources the other team gathers from, one at a time so the way there doesn't keep changing
@@ -402,7 +403,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         val tool = tools.getValue(skill)
         val bestTool = (5 downTo 1).firstOrNull { player.inventory.contains("${tool}_class_$it") || player.equipped(EquipSlot.Weapon).id == "${tool}_class_$it" } ?: 0
         val usable = (tier - 1) * 20
-        if ((role != "pk" || armed(player)) && bestTool < tier && player.levels.get(skill) >= usable && canMake(player, tool, usable)) {
+        if ((role != "pk" || (armed(player) && difficulty(player) > 0)) && bestTool < tier && player.levels.get(skill) >= usable && canMake(player, tool, usable)) {
             return tool to MAKE_ONE
         }
         if (role == "pk") {
@@ -594,7 +595,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
     /**
      * Points a clay of class [tier] ends up scoring, processed clay scores twice what clay handed in as it is does
      */
-    private fun worth(player: Player, tier: Int): Int = if (staples.any { canMake(player, it, (tier - 1) * 20) }) tier * 2 else tier
+    private fun worth(player: Player, tier: Int): Int = if (difficulty(player) > 0 && staples.any { canMake(player, it, (tier - 1) * 20) }) tier * 2 else tier
 
     /**
      * Barriers go up around a gathering spot nobody has claimed yet, unless the other team is standing on it
@@ -778,6 +779,17 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
      */
     private fun remaining(npc: NPC) = npc["stealing_creation_end_tick", TimeUnit.MINUTES.toTicks(Settings["stealingCreation.gameMinutes", 20])] - npc["stealing_creation_ticks", 0]
 
+    /**
+     * Easy skillers run from any armed enemy who comes close, the rest only once they're attacked as most are just gathering too
+     */
+    private fun threatened(player: Player, npc: NPC, team: String): Boolean {
+        if (difficulty(player) > 0) {
+            return player.underAttack
+        }
+        val enemy = if (team == "blue") "red" else "blue"
+        return StealingCreation.players(npc, enemy).any { it.tile.within(player.tile, THREAT_RADIUS) && it.equipped(EquipSlot.Weapon).id.contains("_class_") }
+    }
+
     private fun lowHealth(player: Player) = player.levels.get(Skill.Constitution) * 100 / player.levels.getMax(Skill.Constitution).coerceAtLeast(1) < LOW_HEALTH_PERCENT
 
     private fun hasFood(player: Player) = player.inventory.items.any { it.id.startsWith("food_class_") }
@@ -790,6 +802,9 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
      * The skill of the resource the bot is collecting from, gathering with the wrong tool is as slow as with none
      */
     private fun toolSkill(player: Player): Skill {
+        if (difficulty(player) == 0) {
+            return mainSkill(player)
+        }
         val npc = StealingCreation.controller(player) ?: return mainSkill(player)
         val team = StealingCreation.team(player) ?: return mainSkill(player)
         val index = bestResource(player, npc, team) ?: return mainSkill(player)
@@ -806,6 +821,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         private const val PK_CLAY = 6
         private const val HUNT_RADIUS = 20
         private const val LOW_HEALTH_PERCENT = 30
+        private const val THREAT_RADIUS = 10
         private const val BARRIER_COST = 4
         private const val BARRIER_HP_PER_CLASS = 4
         private val BARRIER_INSIDE = 2..5
