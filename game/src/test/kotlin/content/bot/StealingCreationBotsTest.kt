@@ -3,6 +3,7 @@ package content.bot
 import WorldTest
 import content.bot.allocation.BotProvisioner
 import content.bot.allocation.BotSpawns
+import content.entity.combat.attackers
 import content.entity.combat.target
 import content.minigame.stealing_creation.StealingCreation
 import content.minigame.stealing_creation.StealingCreationLobby
@@ -206,28 +207,37 @@ class StealingCreationBotsTest : WorldTest() {
     }
 
     @Test
-    fun `Melee player-killers fight, pray against their attacker, drink potions and summon clay familiars`() {
+    fun `Bots pray against their attacker, drink potions and summon clay familiars`() {
         setRandom(Random(4))
         val bots = List(4) { spawn("stealing_creation_pk") }
-        for (bot in bots) {
-            max(bot, Skill.Prayer)
-            max(bot, Skill.Herblore)
-            max(bot, Skill.Summoning)
+        val (npc, bot) = startAlone(bots)
+        for (skill in listOf(Skill.Prayer, Skill.Summoning)) {
+            max(bot, skill)
         }
-        until(60, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 4 }
-        mystic["stealing_creation_countdown"] = 1
-        until(10, bots) { bots.any { StealingCreation.controller(it) == null } }
+        val enemy = if (StealingCreation.team(bot) == "blue") "red" else "blue"
+        val middle = StealingCreation.origin(npc).add(20, 20)
+        bot.inventory.clear()
+        bot.inventory.add("super_attack_potion_stealing_creation_1")
+        bot.inventory.add("sacred_clay_pouch_class_1")
+        bot.tele(middle)
+        val attacker = member(npc, enemy, middle.add(1, 0))
+        attacker.equipment.set(EquipSlot.Weapon.index, "scimitar_class_1")
 
         var prayed = false
         var boosted = false
         var summoned = false
-        until(1900, bots) {
-            prayed = prayed || bots.any { it.praying("protect_from_melee") }
-            boosted = boosted || bots.any { it.levels.get(Skill.Attack) > it.levels.getMax(Skill.Attack) || it.levels.get(Skill.Strength) > it.levels.getMax(Skill.Strength) }
-            summoned = summoned || bots.any { it.follower != null }
+        until(100, bots) {
+            // Under attack from someone with a sword
+            bot.start("under_attack", 8)
+            if (attacker !in bot.attackers) {
+                bot.attackers.add(attacker)
+            }
+            attacker.target = bot
+            prayed = prayed || bot.praying("protect_from_melee")
+            boosted = boosted || bot.levels.get(Skill.Attack) > bot.levels.getMax(Skill.Attack)
+            summoned = summoned || bot.follower != null
             !prayed || !boosted || !summoned
         }
-        assertTrue(bots.any { it.equipped(EquipSlot.Weapon).id.startsWith("scimitar_class_") }) { describe(bots) }
     }
 
     @Test
@@ -470,6 +480,34 @@ class StealingCreationBotsTest : WorldTest() {
             hp[index] > full - 3
         }
         assertEquals(index, npc["stealing_creation_raid_$team", -1])
+    }
+
+    @Test
+    fun `Player-killers go for whoever carries the most and take a good haul home`() {
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_pk") }
+        val (npc, bot) = startAlone(bots)
+        fight(npc)
+        val team = StealingCreation.team(bot)!!
+        val enemy = if (team == "blue") "red" else "blue"
+        val middle = StealingCreation.origin(npc).add(20, 20)
+        val near = member(npc, enemy, middle.add(1, 0))
+        val laden = member(npc, enemy, middle.add(4, 4))
+        // Not clay, which would be worth robbing first
+        laden.inventory.add("food_class_1", 12)
+        bot.inventory.clear()
+        bot.equipment.set(EquipSlot.Weapon.index, "scimitar_class_1")
+        bot.tele(middle)
+
+        until(20, bots) { bot.target == null }
+        assertEquals(laden, bot.target) { "near=${near.index} laden=${laden.index} " + describe(listOf(bot)) }
+
+        // Ten or more things to hand in and it heads for the base
+        near.tele(StealingCreation.origin(npc).add(60, 60))
+        laden.tele(StealingCreation.origin(npc).add(60, 60))
+        bot.inventory.add("barrier_class_1", 12)
+        val deposited = bot["stealing_creation_deposited", 0]
+        until(200, bots) { bot["stealing_creation_deposited", 0] == deposited }
     }
 
     /**

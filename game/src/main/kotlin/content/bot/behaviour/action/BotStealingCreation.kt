@@ -337,6 +337,10 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         if (cashIn(player, npc, team)) {
             return deposit(world, player, npc, team)
         }
+        // A good haul is taken home before it can be lost in the next fight
+        if (products(player) >= LOAD) {
+            return deposit(world, player, npc, team)
+        }
         if (clayCount(player) >= CLAY_TO_PROCESS) {
             return useKiln(world, player, npc)
         }
@@ -357,7 +361,9 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         steal(world, player, targets)?.let { return it }
         // Hard bots gang up: whoever a team-mate is already fighting, weakest first
         val focused = if (difficulty(player) < HARD) emptySet() else StealingCreation.players(npc, team).filter { it != player && it.tile.within(player.tile, HUNT_RADIUS) }.mapNotNull { it.target }.toSet()
-        val target = targets.filter { it in focused }.minByOrNull { it.levels.get(Skill.Constitution) } ?: targets.minByOrNull { it.tile.distanceTo(player.tile) + it.combatLevel() }
+        // Whoever carries the most is worth the most, a kill drops it all for the killer
+        val target = targets.filter { it.inventory.count >= LOAD }.maxByOrNull { it.inventory.count }
+            ?: targets.filter { it in focused }.minByOrNull { it.levels.get(Skill.Constitution) } ?: targets.minByOrNull { it.tile.distanceTo(player.tile) + it.combatLevel() }
         if (target != null) {
             if (style(player) == "magic") {
                 ensureAutocast(player, spell(player), MODERN_SPELLBOOK)
@@ -491,6 +497,10 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
                     return item to if (item == "arrows" || item in runes) MAKE_FIVE else MAKE_ONE
                 }
             }
+        }
+        // Food to fight on with
+        if (role == "pk" && canMake(player, "food", usable) && player.inventory.items.count { it.id.startsWith("food_class_") } < FOOD) {
+            return "food" to MAKE_FIVE
         }
         if (difficulty(player) > 0) {
             extras(player, tier, usable)?.let { return it to MAKE_ONE }
@@ -962,6 +972,8 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         private const val PEN_FENCE_X = 3131
         private const val LOW_SUPPLIES = 30
         private const val HARD = 2
+        private const val LOAD = 10
+        private const val FOOD = 5
         private const val BUILD = 0
         private const val FIGHT = 1
         private const val END = 2
