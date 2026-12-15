@@ -476,24 +476,24 @@ combat_style = "rapid"
 
 [.stealing_creation_skiller]
 activity = "stealing_creation_skiller"
-weight = 9
+weight = 13
 builds = [["bot_builds.stealing_creation_skiller_low", 1], ["bot_builds.stealing_creation_skiller_mid", 2], ["bot_builds.stealing_creation_skiller_high", 2]]
 
 [.stealing_creation_pk]
 activity = "stealing_creation_pk"
-weight = 2
+weight = 1
 builds = [["bot_builds.stealing_creation_pk_mid", 2], ["bot_builds.stealing_creation_pk_high", 1]]
 combat_style = "slash"
 
 [.stealing_creation_pk_ranged]
 activity = "stealing_creation_pk_ranged"
-weight = 2
+weight = 1
 builds = [["bot_builds.stealing_creation_ranger_mid", 2], ["bot_builds.stealing_creation_ranger_high", 1]]
 combat_style = "rapid"
 
 [.stealing_creation_pk_magic]
 activity = "stealing_creation_pk_magic"
-weight = 2
+weight = 1
 builds = [["bot_builds.stealing_creation_mage_mid", 2], ["bot_builds.stealing_creation_mage_high", 1]]
 combat_style = "accurate"
 

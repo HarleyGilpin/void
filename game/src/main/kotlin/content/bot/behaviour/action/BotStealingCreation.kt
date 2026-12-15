@@ -37,6 +37,7 @@ import world.gregs.voidps.engine.entity.character.player.skill.level.Level.has
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasMax
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasRequirementsToUse
 import world.gregs.voidps.engine.entity.item.Item
+import world.gregs.voidps.engine.entity.item.floor.FloorItems
 import world.gregs.voidps.engine.entity.item.slot
 import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.entity.obj.GameObjects
@@ -45,6 +46,7 @@ import world.gregs.voidps.engine.get
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
 import world.gregs.voidps.engine.timer.toTicks
+import world.gregs.voidps.network.client.instruction.InteractFloorItem
 import world.gregs.voidps.network.client.instruction.InteractInterface
 import world.gregs.voidps.network.client.instruction.InteractInterfacePlayer
 import world.gregs.voidps.network.client.instruction.InteractObject
@@ -85,7 +87,6 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             // Simulations pit one team's difficulty against the other's, normal games never set this
             val team = StealingCreation.team(player)
             npc.get<Int>("stealing_creation_bot_difficulty_$team")?.let { player["stealing_creation_bot_difficulty"] = it }
-            player["stealing_creation_bot_challenger"] = npc["stealing_creation_bot_challenger", ""] == team
             // The prayer from the waiting pen is switched off on arrival
             player.removeVarbit(player.getActivePrayerVarKey(), "redemption")
             player.removeVarbit(player.getActivePrayerVarKey(), "retribution")
@@ -97,6 +98,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
             return BehaviourState.Running
         }
         equip(bot, world)?.let { return it }
+        loot(world, player)?.let { return it }
         return if (role == "pk") hunt(bot, world, npc) else gather(bot, world, npc)
     }
 
@@ -218,13 +220,13 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         }
         val damaged = damagedBarrier(player, npc, team)
         if (damaged != null) {
-            if (!player.tile.within(damaged.tile, 10)) {
+            if (!reach(npc, player, damaged.tile)) {
                 return goTo(world, player, npc, damaged.tile)
             }
             operate(world, player, damaged, "Repair")
             return BehaviourState.Wait(2, BehaviourState.Running)
         }
-        val products = player.inventory.items.count { it.isNotEmpty() && !it.id.startsWith("sacred_clay") && !isTool(it.id) && !wearable(player, it.id) && !kept(it.id) }
+        val products = products(player)
         // Nothing more can be gathered with a full inventory, even one of only supplies
         if ((products > 0 && (clay == 0 || player.inventory.isFull())) || (clay == 0 && player.inventory.isFull())) {
             return deposit(world, player, npc, team)
@@ -245,8 +247,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         }
         val spot = StealingCreation.plotTile(npc, index).add(3, 3)
         val obj = GameObjects.at(spot).firstOrNull { it.id.startsWith("stealing_creation_") } ?: return BehaviourState.Running
-        val outside = StealingCreation.plotOwner(npc, index) == team && walled(npc, player.tile, team) != index
-        if (outside || !player.tile.within(spot, 10)) {
+        if (!reach(npc, player, spot)) {
             return goTo(world, player, npc, spot)
         }
         operate(world, player, obj, "Collect")
@@ -259,19 +260,19 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
     private fun hunt(bot: Bot, world: BotWorld, npc: NPC): BehaviourState {
         val player = bot.player
         val team = StealingCreation.team(player) ?: return BehaviourState.Running
-        if (!armed(player)) {
-            return if (clayCount(player) >= PK_CLAY) useKiln(world, player, npc) else gather(bot, world, npc)
-        }
-        if (lowHealth(player) && !hasFood(player)) {
-            return goTo(world, player, npc, StealingCreation.plotTile(npc, StealingCreation.baseIndex(npc, team)).add(4, 4))
-        }
-        // Clay picked up along the way is cooked into food, anything else is taken home once full
+        // Clay there's nothing to make from is handed in as it is
         if (player["stealing_creation_bot_deposit_clay", false]) {
             if (clayCount(player) == 0) {
                 player.clear("stealing_creation_bot_deposit_clay")
             } else {
                 return deposit(world, player, npc, team)
             }
+        }
+        if (!armed(player)) {
+            return if (clayCount(player) >= PK_CLAY) useKiln(world, player, npc) else gather(bot, world, npc)
+        }
+        if (lowHealth(player) && !hasFood(player)) {
+            return goTo(world, player, npc, StealingCreation.plotTile(npc, StealingCreation.baseIndex(npc, team)).add(4, 4))
         }
         if (clayCount(player) >= CLAY_TO_PROCESS) {
             return useKiln(world, player, npc)
@@ -295,6 +296,9 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         }
         val barrier = enemyBarrier(npc, enemy, player)
         if (barrier != null) {
+            if (!reach(npc, player, barrier.tile)) {
+                return goTo(world, player, npc, barrier.tile)
+            }
             operate(world, player, barrier, "Attack")
             return BehaviourState.Wait(4, BehaviourState.Running)
         }
@@ -302,9 +306,13 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         if (bestResource(player, npc, team) != null || clayCount(player) > 0) {
             return gather(bot, world, npc)
         }
-        // Wander between the resources the other team gathers from
-        val index = (0 until StealingCreation.PLOTS).filter { StealingCreation.resourceClass(StealingCreation.plotType(npc, it)) > 1 }.randomOrNull(random) ?: return BehaviourState.Running
-        return goTo(world, player, npc, StealingCreation.plotTile(npc, index).add(random.nextInt(1, 7), random.nextInt(1, 7)))
+        // Wander between the resources the other team gathers from, one at a time so the way there doesn't keep changing
+        var index = player["stealing_creation_bot_wander", -1]
+        if (index == -1 || player.tile.within(StealingCreation.plotTile(npc, index).add(4, 4), 4)) {
+            index = (0 until StealingCreation.PLOTS).filter { StealingCreation.resourceClass(StealingCreation.plotType(npc, it)) > 1 }.randomOrNull(random) ?: return BehaviourState.Running
+            player["stealing_creation_bot_wander"] = index
+        }
+        return goTo(world, player, npc, StealingCreation.plotTile(npc, index).add(1, 1))
     }
 
     /**
@@ -336,11 +344,6 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
     }
 
     private fun difficulty(player: Player) = player["stealing_creation_bot_difficulty", 1]
-
-    /**
-     * On the team trying out a change in a simulation
-     */
-    private fun challenger(player: Player) = player["stealing_creation_bot_challenger", false]
 
     /**
      * Easy bots only ever fight with melee
@@ -424,7 +427,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         if (role != "pk" && canMake(player, "barrier", usable) && wantsBarriers(player, tier)) {
             return "barrier" to MAKE_ONE
         }
-        val options = listOf("food", "barrier", "arrows").filter { canMake(player, it, usable) }
+        val options = staples.filter { canMake(player, it, usable) }
         if (options.isEmpty()) {
             return null
         }
@@ -506,9 +509,29 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
     }
 
     /**
+     * How many things the bot is carrying that it made or took to hand in
+     */
+    private fun products(player: Player) = player.inventory.items.count { it.isNotEmpty() && !it.id.startsWith("sacred_clay") && !isTool(it.id) && !wearable(player, it.id) && !kept(it.id) }
+
+    /**
      * Supplies a bot holds on to rather than handing in
      */
     private fun kept(id: String) = id.startsWith("sacred_clay_pouch_class_") || (role == "pk" && (id.startsWith("food_class_") || id in runes || id.contains("_potion_stealing_creation_")))
+
+    /**
+     * Picks up what a kill dropped, it all scores once handed in
+     */
+    private fun loot(world: BotWorld, player: Player): BehaviourState? {
+        if (player.inventory.isFull() || player.inCombat) {
+            return null
+        }
+        val item = player.tile.zone.toRectangle(1).toZones()
+            .flatMap { FloorItems.at(it).flatten() }
+            .filter { it.owner == player.accountName && it.tile.within(player.tile, LOOT_RADIUS) }
+            .minByOrNull { it.tile.distanceTo(player.tile) } ?: return null
+        world.execute(player, InteractFloorItem(item.def.id, item.tile.x, item.tile.y, item.def.floorOptions.indexOf("Take")))
+        return BehaviourState.Wait(2, BehaviourState.Running)
+    }
 
     private fun wearable(player: Player, id: String): Boolean {
         if (role != "pk") {
@@ -523,7 +546,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         val kilns = (0 until StealingCreation.PLOTS).filter { StealingCreation.plotType(npc, it) == "kiln" }
         val index = kilns.minByOrNull { StealingCreation.plotTile(npc, it).distanceTo(player.tile) } ?: return BehaviourState.Running
         val tile = StealingCreation.plotTile(npc, index).add(3, 3)
-        if (!player.tile.within(tile, 10)) {
+        if (!reach(npc, player, tile)) {
             return goTo(world, player, npc, tile)
         }
         val kiln = GameObjects.at(tile).firstOrNull { it.id == "stealing_creation_kiln" } ?: return BehaviourState.Running
@@ -556,8 +579,13 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
                 val wieldable = role != "pk" || player.equipped(EquipSlot.Weapon).id.contains("_class_") || player.levels.get(styleSkills.getValue(style(player))) >= (tier - 1) * 20
                 tier in 1..highest && wieldable && player.levels.get(skill) >= (tier - 1) * 20
             }
-            .maxWithOrNull(compareBy<Int> { StealingCreation.resourceClass(StealingCreation.plotType(npc, it)) }.thenByDescending { StealingCreation.plotTile(npc, it).distanceTo(player.tile) })
+            .maxWithOrNull(compareBy<Int> { worth(player, StealingCreation.resourceClass(StealingCreation.plotType(npc, it))) }.thenByDescending { StealingCreation.plotTile(npc, it).distanceTo(player.tile) })
     }
+
+    /**
+     * Points a clay of class [tier] ends up scoring, processed clay scores twice what clay handed in as it is does
+     */
+    private fun worth(player: Player, tier: Int): Int = if (staples.any { canMake(player, it, (tier - 1) * 20) }) tier * 2 else tier
 
     /**
      * Barriers go up around a gathering spot nobody has claimed yet, unless the other team is standing on it
@@ -579,7 +607,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         for (x in 0 until StealingCreation.PLOT_SIZE) {
             for (y in 0 until StealingCreation.PLOT_SIZE) {
                 val obj = GameObjects.at(origin.add(x, y)).firstOrNull { it.id == "stealing_creation_barrier_space" } ?: continue
-                if (!player.tile.within(obj.tile, 10)) {
+                if (!reach(npc, player, obj.tile)) {
                     return goTo(world, player, npc, obj.tile)
                 }
                 operate(world, player, obj, "Build")
@@ -640,14 +668,34 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         if (team != null && from != to) {
             val plot = if (from != -1) from else to
             val door = door(player, npc, plot, if (plot == from) tile else player.tile)
-            if (door != null) {
+            if (door != null && player.tile.within(door.tile, STEP)) {
                 operate(world, player, door, if (plot == StealingCreation.baseIndex(npc, team)) "Pass-through" else "Go-through")
                 return BehaviourState.Wait(3, BehaviourState.Running)
             }
+            if (door != null) {
+                // Too far to click on yet
+                return walk(world, player, door.tile)
+            }
         }
-        // Long walks are broken into steps the path finder can reach
-        val dx = (tile.x - player.tile.x).coerceIn(-STEP, STEP)
-        val dy = (tile.y - player.tile.y).coerceIn(-STEP, STEP)
+        return walk(world, player, tile)
+    }
+
+    /**
+     * Close enough to click on something at [tile], and not on the other side of the team's own walls from it
+     */
+    private fun reach(npc: NPC, player: Player, tile: Tile): Boolean {
+        val team = StealingCreation.team(player) ?: return false
+        val behind = walled(npc, player.tile, team)
+        return player.tile.within(tile, 10) && (behind == walled(npc, tile, team) || behind == StealingCreation.plot(npc, tile))
+    }
+
+    private fun walk(world: BotWorld, player: Player, tile: Tile): BehaviourState {
+        // Long walks are broken into steps the path finder can reach, a step that went nowhere is nudged to one that might
+        val stalled = player["stealing_creation_bot_walked", -1] == player.tile.id
+        player["stealing_creation_bot_walked"] = player.tile.id
+        val nudge = if (stalled) random.nextInt(-3, 4) else 0
+        val dx = (tile.x - player.tile.x).coerceIn(-STEP, STEP) + nudge
+        val dy = (tile.y - player.tile.y).coerceIn(-STEP, STEP) - nudge
         world.execute(player, Walk(player.tile.x + dx, player.tile.y + dy))
         return BehaviourState.Wait(3, BehaviourState.Running)
     }
@@ -756,6 +804,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         private const val PEN_FENCE_X = 3131
         private const val LOW_SUPPLIES = 30
         private const val HARD = 2
+        private const val LOOT_RADIUS = 8
         private const val LAST_DEPOSIT_TICKS = 100
         private const val STEAL_RADIUS = 3
         private const val GIVE_RADIUS = 6
@@ -766,6 +815,7 @@ data class BotStealingCreation(val role: String, val style: String = "melee") : 
         private const val EQUIP_OPTION = 1
         private val resourceSkills = mapOf("rock" to Skill.Mining, "tree" to Skill.Woodcutting, "pool" to Skill.Fishing, "swarm" to Skill.Hunter)
         private val tools = mapOf(Skill.Mining to "pickaxe", Skill.Woodcutting to "hatchet", Skill.Fishing to "harpoon", Skill.Hunter to "butterfly_net")
+        private val staples = listOf("food", "barrier", "arrows")
         private val difficulties = listOf("easy", "normal", "hard")
         private val runes = listOf("elemental_rune", "catalytic_rune")
 
