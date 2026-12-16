@@ -97,9 +97,9 @@ class StealingCreationLobby : Script {
     }
 
     private suspend fun Player.climb(stile: GameObject, inside: Boolean) {
-        // Stiles are two tiles deep with the enclosures on their west side
+        // Stiles are two tiles deep with the enclosures on their west side, climbed from in front of them onto their near end
         val outside = Tile(stile.tile.x + 2, stile.tile.y)
-        val within = Tile(stile.tile.x - 1, stile.tile.y)
+        val within = Tile(stile.tile.x, stile.tile.y)
         walkOverDelay(if (inside) outside else within)
         val direction = if (inside) Direction.WEST else Direction.EAST
         face(direction)
