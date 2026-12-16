@@ -190,8 +190,9 @@ class StealingCreationPlayers : Script {
         if (inCombat || target.inCombat || target.hasClock("stealing_creation_kiln_protection") || safe(target) || target["stealing_creation_fog", false] || controller(this) != controller(target)) {
             return
         }
-        // Guessed chance, recordings only show that attempts can fail
-        if (!Level.success(levels.get(Skill.Thieving), PICKPOCKET_CHANCE)) {
+        // Easiest against somebody twenty levels below and hardest against somebody twenty above, the rates themselves are a guess
+        val gap = (levels.get(Skill.Thieving) - target.levels.get(Skill.Thieving)).coerceIn(-THIEVING_GAP, THIEVING_GAP)
+        if (!Level.success(1 + (gap + THIEVING_GAP) * 98 / (THIEVING_GAP * 2), PICKPOCKET_CHANCE)) {
             message("You fail to pick ${target.name}'s pocket.")
             return
         }

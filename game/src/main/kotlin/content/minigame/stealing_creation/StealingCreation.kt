@@ -446,7 +446,6 @@ class StealingCreation : Script {
             player.options.set(5, "Pickpocket")
             player["stealing_creation_ticks_left"] = npc["stealing_creation_end_tick", gameTicks] - npc["stealing_creation_ticks", 0]
             player.open("stealing_creation_overlay")
-            // The arena is a copy of the region the track belongs to, so it's started by hand
             player.playTrack("stealing_creation")
             player.message("The game has begun! Gather clay, process it and deposit it in your base.") // TODO proper message
         }
@@ -546,6 +545,7 @@ class StealingCreation : Script {
             player.clear("in_multi_combat")
             player.clear("in_pvp")
             player.clear("stealing_creation_fog")
+            player.clear("no_summoning_message")
             player.options.remove("Attack")
             player.options.remove("Give to")
             player.options.remove("Pickpocket")

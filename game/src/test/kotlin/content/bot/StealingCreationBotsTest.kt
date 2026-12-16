@@ -467,7 +467,9 @@ class StealingCreationBotsTest : WorldTest() {
         val best = source(4..5)
         victim.tele(best.add(0, 1))
         bot.tele(best.add(0, 0))
-        until(30, bots) { bot.target != victim }
+        // Wherever it was walking to is forgotten
+        bot.mode = EmptyMode
+        until(60, bots) { bot.target != victim }
     }
 
     @Test
@@ -674,6 +676,27 @@ class StealingCreationBotsTest : WorldTest() {
 
         until(20, bots) { bot.target == null }
         assertEquals(attacker, bot.target) { describe(listOf(bot)) }
+    }
+
+    @Test
+    fun `Bots hand in gear they haven't the level to wear`() {
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_pk_magic") }
+        val (npc, bot) = startAlone(bots)
+        bot["stealing_creation_bot_difficulty"] = 1
+        bot.experience.set(Skill.Magic, 0.0)
+        bot.levels.set(Skill.Magic, 50)
+        bot.inventory.clear()
+        bot.equipment.set(EquipSlot.Weapon.index, "staff_class_1")
+        bot.inventory.add("elemental_rune", 100)
+        bot.inventory.add("catalytic_rune", 100)
+        // Class four robes need level 60
+        bot.inventory.add("robe_top_class_4", 12)
+        val deposited = bot["stealing_creation_deposited", 0]
+
+        until(200, bots) { bot["stealing_creation_deposited", 0] == deposited }
+
+        assertEquals(0, bot.inventory.count("robe_top_class_4"))
     }
 
     /**

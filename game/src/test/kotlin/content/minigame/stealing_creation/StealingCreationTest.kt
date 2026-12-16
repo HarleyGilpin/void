@@ -6,6 +6,7 @@ import containsMessage
 import content.entity.combat.Target
 import content.entity.combat.hit.damage
 import content.entity.effect.transform
+import content.skill.magic.spell.hasSpellItems
 import content.skill.prayer.getActivePrayerVarKey
 import content.skill.summoning.follower
 import content.social.trade.offer
@@ -891,6 +892,51 @@ internal class StealingCreationTest : WorldTest() {
         val (blue, _) = start()
 
         assertTrue(blue.containsVarbit("unlocked_music_19", "stealing_creation"))
+    }
+
+    @Test
+    fun `Nothing is summoned or cast while hidden in fog`() {
+        val (blue, _) = start()
+        blue.levels.set(Skill.Summoning, 99)
+        blue.experience.set(Skill.Summoning, 14_000_000.0)
+        blue.levels.set(Skill.Magic, 99)
+        blue.inventory.add("sacred_clay_pouch_class_1")
+        blue.inventory.add("elemental_rune", 100)
+        blue.inventory.add("catalytic_rune", 100)
+        assumeTrue(blue.hasSpellItems("wind_strike", message = false))
+
+        blue["stealing_creation_fog"] = true
+        blue["no_summoning_message"] = "hidden"
+        blue.itemOption("Summon", "sacred_clay_pouch_class_1")
+        tick(3)
+
+        assertNull(blue.follower)
+        assertFalse(blue.hasSpellItems("wind_strike", message = false))
+    }
+
+    @Test
+    fun `Picking a pocket is easier the lower the target's Thieving`() {
+        val (blue, red) = start()
+        val npc = StealingCreation.controller(blue)!!
+        val tile = StealingCreation.plotTile(npc, 27).add(4, 4)
+        blue.tele(tile)
+        red.tele(tile.addY(1))
+        blue.levels.set(Skill.Thieving, 50)
+        red.inventory.add("sacred_clay_class_2", 4)
+        // A roll that only the best chance beats, and the first item whenever one is picked
+        setRandom(object : FakeRandom() {
+            override fun nextInt(until: Int) = if (until > 100) 200 else 0
+        })
+
+        red.levels.set(Skill.Thieving, 50)
+        blue.playerOption(red, "Pickpocket")
+        tick(4)
+        assertEquals(4, red.inventory.count("sacred_clay_class_2"))
+
+        red.levels.set(Skill.Thieving, 30)
+        blue.playerOption(red, "Pickpocket")
+        tick(4)
+        assertEquals(3, red.inventory.count("sacred_clay_class_2"))
     }
 
     private fun start(): Pair<Player, Player> {
