@@ -9,6 +9,19 @@ Actions > Rebuild develop > Run workflow.
 - Pull requests by HarleyGilpin and GregHib are always included. For anyone else's, review it and add its number and
   commit to `approved-prs.txt`.
 
+## Running it on Coolify
+
+Once the tests pass, the server is published as `ghcr.io/harleygilpin/void:develop`, and as `develop-<commit>` to go
+back to an older build.
+
+1. In Coolify choose + New > Docker Compose Empty and paste `coolify.yml`.
+2. Set `ADMIN_NAME` to the account which should be an admin. Log in with it first, anyone else could claim the name.
+3. For the website and web client, set the `void` service's domain with the internal port, `https://play.example.com:8080`.
+4. Open TCP port 43594 in the server's firewall for the game client, then deploy.
+
+To update, use Pull latest and restart. Accounts are files in the `saves` volume: back it up, and don't copy saves from
+here to another world, pull requests can still change what they save.
+
 ## Fixing a conflict
 
 1. Run `./sync.sh --resolve`. It stops at the first conflict without a recorded fix.

@@ -1,0 +1,39 @@
+# The develop test world for Coolify: + New > Docker Compose Empty, then paste this file.
+# See README.md for the settings Coolify asks for.
+services:
+  void:
+    image: ghcr.io/harleygilpin/void:develop
+    pull_policy: always
+    restart: unless-stopped
+    # Time to save everyone who's online
+    stop_grace_period: 1m
+    ports:
+      - "43594:43594"
+    environment:
+      JAVA_OPTS: "-Xmx${MAX_MEMORY:-4g}"
+      # Whoever logs in with this name becomes an admin, so register it before telling anyone about the server
+      development.admin.name: "${ADMIN_NAME:?}"
+      world.name: "${WORLD_NAME:-Develop}"
+      bots.count: "${BOTS:-30}"
+      bots.minigame.castle_wars.count: "${CASTLE_WARS_BOTS:-10}"
+      bots.minigame.soul_wars.count: "${SOUL_WARS_BOTS:-20}"
+      storage.type: files
+    volumes:
+      # Every account, the Grand Exchange, party chest, scoreboards and logs
+      - saves:/app/data/saves
+      # Accounts which couldn't be saved as normal
+      - errors:/app/data/errors
+      - avatars:/app/data/avatars
+      # Downloaded on the first start
+      - cache:/app/data/cache
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 5m
+volumes:
+  saves:
+  errors:
+  avatars:
+  cache:
