@@ -13,6 +13,8 @@ services:
       JAVA_OPTS: "-Xmx${MAX_MEMORY:-4g}"
       # Whoever logs in with this name becomes an admin, so register it before telling anyone about the server
       development.admin.name: "${ADMIN_NAME:?}"
+      # What every player can use on themselves, everything else still needs admin or moderator rights
+      development.playerCommands: "${PLAYER_COMMANDS:-item,items,food,pots,bank,shop,clear,tele,level,master,reset,boost,restore,pray,spec,rest,cure,spellbook,prayers,unlock,quest_prep,quest_reset}"
       world.name: "${WORLD_NAME:-Develop}"
       bots.count: "${BOTS:-30}"
       bots.minigame.castle_wars.count: "${CASTLE_WARS_BOTS:-10}"
