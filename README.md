@@ -1,7 +1,7 @@
 # develop sync
 
-`develop` in this fork is [GregHib/void](https://github.com/GregHib/void) `main` plus every open pull request, for
-testing them together. A workflow on this branch rebuilds and force-pushes it daily at 10:17 UTC, or from
+`develop` in this fork is [GregHib/void](https://github.com/GregHib/void) `main` plus every open pull request that
+isn't a draft, for testing them together. They are merged in number order. A workflow on this branch rebuilds and force-pushes it daily at 10:17 UTC, or from
 Actions > Rebuild develop > Run workflow.
 
 - Never branch from `develop` or commit to it, the next rebuild drops the commit. Fix the pull request's own branch.

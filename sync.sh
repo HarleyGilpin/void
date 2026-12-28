@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuilds develop = GregHib/void main + every open pull request, in work/. Never pushes.
+# Rebuilds develop = GregHib/void main + every open non-draft pull request, in work/. Never pushes.
 # --resolve stops at the first new conflict so it can be fixed and recorded, see README.md
 set -euo pipefail
 
@@ -11,7 +11,7 @@ work=$here/work
 # Ignore personal git settings, recorded resolutions only match identical conflict text
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 prs=$(gh pr list -R "$upstream" --base main --state open --limit 1000 \
-  --json number,author,title --jq 'sort_by(.number)[] | [.number, .author.login, .title] | @tsv')
+  --json number,author,title,isDraft --jq 'sort_by(.number)[] | select(.isDraft | not) | [.number, .author.login, .title] | @tsv')
 
 rm -rf "$work"
 git init -q -b develop "$work"
