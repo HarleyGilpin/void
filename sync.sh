@@ -67,10 +67,18 @@ while IFS=$'\t' read -r number author title; do
     git commit -q --no-edit
   fi
   merged=$((merged + 1))
+  # Changes a merge needs in files which didn't conflict
+  if [ -f "$here/fixups/$number.patch" ]; then
+    if git apply --index "$here/fixups/$number.patch"; then
+      git commit -q -m "Fix PR $number on develop"
+    else
+      skipped+=("$number | $title | merged, but fixups/$number.patch no longer applies")
+    fi
+  fi
 done <<<"$prs"
 
 {
-  echo "Merged $merged pull requests onto \`${base:0:9}\`, skipped ${#skipped[@]}."
+  echo "Merged $merged pull requests onto \`${base:0:9}\`, ${#skipped[@]} need attention."
   if [ ${#skipped[@]} -gt 0 ]; then
     printf '\n| PR | Title | Reason |\n| --- | --- | --- |\n'
     printf '| %s |\n' "${skipped[@]}"

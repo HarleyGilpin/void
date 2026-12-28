@@ -14,3 +14,6 @@ Actions > Rebuild develop > Run workflow.
 1. Run `./sync.sh --resolve`. It stops at the first conflict without a recorded fix.
 2. Fix the files in `work/`, then `git add` and `git commit` them there. Git records the fix in `rr-cache/`.
 3. Repeat until it finishes, then commit `rr-cache/` to this branch and push.
+
+If a merge also needs changes in files which didn't conflict, put them in `fixups/<PR number>.patch` (`git diff` in
+`work/`). It's applied right after that pull request. Delete the patch once the pull request itself has the change.

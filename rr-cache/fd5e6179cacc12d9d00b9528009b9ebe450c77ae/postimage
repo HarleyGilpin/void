@@ -1,0 +1,235 @@
+[skeleton_drop_table]
+type = "all"
+drops = [
+    { table = "bones" },
+    { table = "skeleton_charms", members = true },
+    { table = "skeleton_secondary" },
+    { table = "skeleton_own_tertiary" },
+]
+
+[skeleton_unarmed_drop_table]
+type = "all"
+drops = [
+    { id = "bones" },
+    { table = "skeleton_unarmed_secondary" },
+    { table = "skeleton_unarmed_tertiary" },
+    { table = "skeleton_charms", members = true },
+]
+
+[skeleton_unarmed_secondary]
+roll = 256
+drops = [
+    { id = "bronze_arrow", min = 2, max = 5, chance = 14 },
+    { id = "iron_arrow", min = 12, max = 15, chance = 7 },
+    { id = "iron_arrow", chance = 7 },
+    { id = "air_rune", min = 12, max = 15, chance = 14 },
+    { id = "earth_rune", min = 1, max = 3, chance = 3 },
+    { id = "chaos_rune", min = 3, max = 8, chance = 7 },
+    { id = "fire_rune", amount = 2, chance = 3 },
+    { id = "nature_rune", min = 1, max = 3, chance = 2 },
+    { id = "steel_arrow", chance = 2 },
+    { id = "coins", min = 1, max = 65, chance = 14 },
+    { id = "iron_dagger", chance = 14 },
+    { id = "iron_ore", chance = 7 },
+    { id = "fire_talisman", chance = 3 },
+    { id = "grain", chance = 7 },
+    { table = "herb_drop_table", chance = 30 },
+    { table = "gem_drop_table", chance = 2 },
+    { id = "iron_mace", chance = 14 },
+    { id = "iron_sword", chance = 7 },
+    { id = "iron_scimitar" },
+    { id = "iron_med_helm", chance = 7 },
+    { id = "iron_hatchet", chance = 3 },
+    { id = "adamant_kiteshield", chance = 7 },
+    { id = "water_rune", min = 2, max = 9, chance = 5 },
+    { id = "mind_rune", min = 1, max = 25, chance = 14 },
+    { id = "cosmic_rune", amount = 2, chance = 2 },
+    { id = "law_rune", amount = 2, chance = 3 },
+    { id = "bucket", chance = 7 },
+    { id = "bronze_bar", chance = 7 },
+    { id = "staff_of_air", chance = 14 },
+    { id = "cannonball", chance = 7 },
+    { id = "antipoison_3", chance = 7 },
+    { id = "attack_potion_3", chance = 7 },
+    { id = "fishing_potion_1" },
+    { id = "agility_potion_2", chance = 7 },
+]
+
+[skeleton_armed_drop_table]
+type = "all"
+drops = [
+    { id = "bones" },
+    { table = "skeleton_armed_secondary" },
+    { table = "skeleton_armed_tertiary" },
+    { table = "skeleton_charms", members = true },
+]
+
+[skeleton_armed_secondary]
+roll = 256
+drops = [
+    { id = "iron_med_helm", chance = 7 },
+    { id = "iron_sword", chance = 7 },
+    { id = "iron_hatchet", chance = 3 },
+    { id = "iron_scimitar" },
+    { id = "air_rune", min = 12, max = 15, chance = 14 },
+    { id = "water_rune", min = 2, max = 9, chance = 5 },
+    { id = "chaos_rune", min = 3, max = 8, chance = 7 },
+    { id = "iron_arrow", min = 12, max = 15, chance = 7 },
+    { id = "iron_arrow", chance = 7 },
+    { id = "law_rune", amount = 2, chance = 3 },
+    { id = "cosmic_rune", amount = 2, chance = 2 },
+    { id = "coins", min = 1, max = 65, chance = 14 },
+    { id = "bronze_bar", chance = 7 },
+    { table = "herb_drop_table", chance = 29 },
+    { table = "gem_drop_table", chance = 3 },
+    { id = "bronze_arrow", min = 2, max = 5, chance = 14 },
+    { id = "steel_arrow", chance = 2 },
+    { id = "iron_dagger", chance = 14 },
+    { id = "iron_mace", chance = 14 },
+    { id = "adamant_kiteshield", chance = 7 },
+    { id = "earth_rune", min = 1, max = 3, chance = 3 },
+    { id = "fire_rune", amount = 2, chance = 3 },
+    { id = "mind_rune", min = 1, max = 25, chance = 14 },
+    { id = "nature_rune", min = 1, max = 3, chance = 2 },
+    { id = "bucket", chance = 7 },
+    { id = "grain", chance = 7 },
+    { id = "iron_ore", chance = 7 },
+    { id = "fire_talisman", chance = 3 },
+    { id = "staff_of_air", chance = 14 },
+    { id = "cannonball", chance = 7 },
+    { id = "antipoison_3", chance = 7 },
+    { id = "attack_potion_3", chance = 7 },
+    { id = "fishing_potion_1" },
+    { id = "agility_potion_2", chance = 7 },
+]
+
+[skeleton_catacombs_drop_table]
+type = "all"
+drops = [
+    { id = "bones" },
+    { table = "skeleton_catacombs_secondary" },
+    { table = "mask_part_2_drop", roll = 3 },
+    { table = "skeleton_charms", members = true },
+    { table = "skeleton_catacombs_tertiary" },
+]
+
+[skeleton_catacombs_secondary]
+roll = 256
+drops = [
+    { id = "bronze_arrow", min = 2, max = 5, chance = 14 },
+    { id = "staff_of_air", chance = 14 },
+    { id = "air_rune", min = 12, max = 15, chance = 14 },
+    { id = "water_rune", min = 2, max = 9, chance = 5 },
+    { id = "earth_rune", min = 1, max = 3, chance = 3 },
+    { id = "fire_rune", amount = 2, chance = 3 },
+    { id = "mind_rune", min = 1, max = 25, chance = 14 },
+    { id = "bronze_bar", chance = 7 },
+    { id = "coins", min = 1, max = 65, chance = 14 },
+    { id = "iron_arrow", min = 12, max = 15, chance = 7 },
+    { id = "steel_arrow", chance = 2 },
+    { id = "iron_dagger", chance = 14 },
+    { id = "iron_mace", chance = 14 },
+    { id = "iron_sword", chance = 7 },
+    { id = "iron_scimitar" },
+    { id = "iron_med_helm", chance = 7 },
+    { id = "iron_hatchet", chance = 3 },
+    { id = "adamant_kiteshield", chance = 7 },
+    { id = "cosmic_rune", amount = 2, chance = 2 },
+    { id = "nature_rune", min = 1, max = 3, chance = 2 },
+    { id = "chaos_rune", min = 3, max = 8, chance = 7 },
+    { id = "law_rune", amount = 2, chance = 3 },
+    { id = "bucket", chance = 7 },
+    { id = "grain", chance = 7 },
+    { id = "iron_ore", chance = 7 },
+    { id = "fire_talisman", chance = 3 },
+    { id = "iron_arrow", chance = 7 },
+    { id = "cannonball", chance = 7 },
+    { id = "antipoison_3", chance = 7 },
+    { id = "attack_potion_3", chance = 7 },
+    { id = "fishing_potion_1" },
+    { id = "agility_potion_2", chance = 7 },
+    { table = "gem_drop_table", chance = 4 },
+    { table = "herb_drop_table", chance = 26 },
+]
+
+[skeleton_tertiary]
+roll = 5000
+drops = [
+    { id = "skeleton_champions_scroll", members = true, variable = "champion_defeated_skeleton", equals = false, default = false },
+]
+
+[skeleton_charms]
+roll = 100000
+drops = [
+    { id = "gold_charm", chance = 5286 },
+    { id = "green_charm", chance = 853 },
+    { id = "crimson_charm", chance = 2472 },
+    { id = "blue_charm", chance = 1023 },
+]
+
+[skeleton_armed_tertiary]
+roll = 5000
+drops = [
+    { id = "skeleton_champions_scroll", members = true, variable = "champion_defeated_skeleton", equals = false, default = false },
+    { table = "medium_clue_scroll", chance = 29 },
+]
+
+[skeleton_catacombs_tertiary]
+roll = 5000
+drops = [
+    { id = "skeleton_champions_scroll", members = true, variable = "champion_defeated_skeleton", equals = false, default = false },
+    { table = "medium_clue_scroll", chance = 29 },
+]
+
+[skeleton_secondary]
+roll = 256
+drops = [
+    { id = "bronze_arrow", min = 2, max = 5, chance = 14 },
+    { id = "iron_arrow", min = 12, max = 15, chance = 7 },
+    { id = "steel_arrow", chance = 2 },
+    { id = "iron_dagger", chance = 14 },
+    { id = "iron_mace", chance = 14 },
+    { id = "iron_sword", chance = 7 },
+    { id = "iron_scimitar" },
+    { id = "iron_med_helm", chance = 7 },
+    { id = "iron_hatchet", chance = 3 },
+    { id = "adamant_kiteshield", chance = 7 },
+    { id = "air_rune", min = 12, max = 15, chance = 14 },
+    { id = "water_rune", min = 2, max = 9, chance = 5 },
+    { id = "earth_rune", min = 1, max = 3, chance = 3 },
+    { id = "fire_rune", amount = 2, chance = 3 },
+    { id = "mind_rune", min = 1, max = 25, chance = 14 },
+    { id = "cosmic_rune", amount = 2, chance = 2 },
+    { id = "nature_rune", min = 1, max = 3, chance = 2 },
+    { id = "chaos_rune", min = 3, max = 8, chance = 7 },
+    { id = "law_rune", amount = 2, chance = 3 },
+    { id = "coins", min = 1, max = 65, chance = 14 },
+    { id = "bucket", chance = 7 },
+    { id = "grain", chance = 7 },
+    { id = "iron_ore", chance = 7 },
+    { id = "fire_talisman", chance = 3 },
+    { id = "bronze_bar", chance = 7 },
+    { id = "staff_of_air", chance = 14 },
+    { id = "iron_arrow", chance = 7 },
+    { id = "cannonball", chance = 7 },
+    { id = "antipoison_3", chance = 7 },
+    { id = "attack_potion_3", chance = 7 },
+    { id = "fishing_potion_1" },
+    { id = "agility_potion_2", chance = 7 },
+    { table = "gem_drop_table", chance = 4 },
+    { table = "herb_drop_table", chance = 26 },
+]
+
+[skeleton_own_tertiary]
+roll = 5000
+drops = [
+    { id = "skeleton_champions_scroll", variable = "champion_defeated_skeleton", equals = false, default = false },
+    { table = "medium_clue_scroll", chance = 29 },
+]
+
+[skeleton_unarmed_tertiary]
+roll = 5000
+drops = [
+    { id = "skeleton_champions_scroll", members = true, variable = "champion_defeated_skeleton", equals = false, default = false },
+    { table = "medium_clue_scroll", chance = 29 },
+]

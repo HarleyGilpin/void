@@ -1,0 +1,13 @@
+diff --git a/game/src/test/kotlin/content/skill/construction/FurnitureCreationTest.kt b/game/src/test/kotlin/content/skill/construction/FurnitureCreationTest.kt
+index 4e0983e70..a4686017f 100644
+--- a/game/src/test/kotlin/content/skill/construction/FurnitureCreationTest.kt
++++ b/game/src/test/kotlin/content/skill/construction/FurnitureCreationTest.kt
+@@ -93,7 +93,7 @@ class FurnitureCreationTest : WorldTest() {
+         assertEquals(1, player.objects("crude_wooden_chair").size)
+         assertEquals(0, player.inventory.count("plank"))
+         // Double experience for building with the hammer
+-        assertEquals(37_224.0 + 116.0, player.experience.get(Skill.Construction))
++        assertEquals(37_224.0 + 132.0, player.experience.get(Skill.Construction))
+     }
+ 
+     @Test

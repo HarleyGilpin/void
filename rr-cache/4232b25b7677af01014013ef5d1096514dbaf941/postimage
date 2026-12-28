@@ -1,0 +1,69 @@
+package content.skill.magic.jewellery
+
+import content.area.wilderness.inWilderness
+import content.area.wilderness.wildernessLevel
+import content.minigame.barbarian_assault.penanceWave
+import content.skill.magic.book.modern.teleBlocked
+import world.gregs.voidps.engine.Script
+import world.gregs.voidps.engine.data.Settings
+import world.gregs.voidps.engine.data.definition.Areas
+import world.gregs.voidps.engine.data.definition.Tables
+import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.Teleport
+import world.gregs.voidps.engine.entity.character.player.equip.equipped
+import world.gregs.voidps.engine.entity.character.player.skill.Skill
+import world.gregs.voidps.engine.inv.discharge
+import world.gregs.voidps.engine.inv.equipment
+import world.gregs.voidps.engine.map.collision.random
+import world.gregs.voidps.network.login.protocol.visual.update.player.EquipSlot
+import world.gregs.voidps.type.Tile
+
+class RingOfLife : Script {
+
+    init {
+        levelChanged(Skill.Constitution) { skill, from, to ->
+            if (to >= from || to < 1) {
+                return@levelChanged
+            }
+            if (equipped(EquipSlot.Ring).id != "ring_of_life") {
+                return@levelChanged
+            }
+            // Teleports are blocked during Fist of Guthix so the ring would be used up for nothing
+            if (contains("fist_of_guthix_match") || tile in Areas["fist_of_guthix_waiting_room"]) {
+                return@levelChanged
+            }
+            if (equipped(EquipSlot.Amulet).id == "phoenix_necklace") {
+                return@levelChanged
+            }
+            val maxHp = levels.getMax(skill)
+            val threshold = maxHp / 10
+            if (to > threshold) {
+                return@levelChanged
+            }
+            if (inWilderness && wildernessLevel >= 30) {
+                return@levelChanged
+            }
+            if (teleBlocked) {
+                return@levelChanged
+            }
+            // Kept rather than being used up on a teleport which isn't allowed
+            if (penanceWave != null) {
+                return@levelChanged
+            }
+            activateRingOfLife(this)
+        }
+    }
+
+    private fun activateRingOfLife(player: Player) {
+        // Checked first so the ring isn't used up where teleporting is blocked
+        if (!Teleport.takeOff(player, "jewellery", "")) {
+            return
+        }
+        if (!player.equipment.discharge(player, EquipSlot.Ring.index)) {
+            return
+        }
+        val ardougne = if (player["ring_of_life_toggled", false]) Areas[Tables.string("task_toggles.ring_of_life.area")].random(player) else null
+        val destination = ardougne ?: player["respawn_tile", Tile(Settings["world.home.x", 0], Settings["world.home.y", 0])]
+        Teleport.teleport(player, destination, "jewellery")
+    }
+}

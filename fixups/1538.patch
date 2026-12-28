@@ -1,0 +1,32 @@
+diff --git a/data/area/kandarin/ardougne/monastery/ardougne_monastery.objs.toml b/data/area/kandarin/ardougne/monastery/ardougne_monastery.objs.toml
+index 4fcee51bb..7b9d3b1f8 100644
+--- a/data/area/kandarin/ardougne/monastery/ardougne_monastery.objs.toml
++++ b/data/area/kandarin/ardougne/monastery/ardougne_monastery.objs.toml
+@@ -1,27 +1,3 @@
+ [dresser_ardougne_monastery]
+ id = 373
+ examine = "The perfect accompaniment to a bedroom."
+-
+-[party_balloon_yellow]
+-id = 115
+-examine = "A Party Balloon."
+-
+-[party_balloon_red]
+-id = 116
+-examine = "A Party Balloon."
+-
+-[party_balloon_blue]
+-id = 117
+-examine = "A Party Balloon."
+-
+-[party_balloon_green]
+-id = 118
+-examine = "A Party Balloon."
+-
+-[party_balloon_purple]
+-id = 119
+-examine = "A Party Balloon."
+-
+-[party_balloon_white]
+-id = 120
+-examine = "A Party Balloon."

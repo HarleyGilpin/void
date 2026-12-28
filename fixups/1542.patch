@@ -1,0 +1,30 @@
+diff --git a/game/src/main/kotlin/content/entity/death/PlayerDeath.kt b/game/src/main/kotlin/content/entity/death/PlayerDeath.kt
+index 921745d7f..b543e183f 100644
+--- a/game/src/main/kotlin/content/entity/death/PlayerDeath.kt
++++ b/game/src/main/kotlin/content/entity/death/PlayerDeath.kt
+@@ -96,10 +96,11 @@ class PlayerDeath : Script {
+                 attackers.clear()
+                 damageDealers.clear()
+                 jingle("death")
++                // Before its timer stops, which would remove it without dropping what it's carrying where it stands
++                dismissFamiliar()
+                 timers.stopAll()
+                 softTimers.stopAll()
+                 clear(getActivePrayerVarKey())
+-                dismissFamiliar()
+                 if (onDeath.dropItems) {
+                     dropItems(this, killer, dropTile(this, killer, onDeath, tile))
+                 }
+diff --git a/game/src/test/kotlin/content/minigame/clan_wars/ClanWarsTest.kt b/game/src/test/kotlin/content/minigame/clan_wars/ClanWarsTest.kt
+index 9a23792e1..baa836eca 100644
+--- a/game/src/test/kotlin/content/minigame/clan_wars/ClanWarsTest.kt
++++ b/game/src/test/kotlin/content/minigame/clan_wars/ClanWarsTest.kt
+@@ -536,7 +536,7 @@ internal class ClanWarsTest : WorldTest() {
+     @Test
+     fun `Retribution hurts the other clan`() {
+         val (red, blue) = started(extra = 1)
+-        blue.levels.set(Skill.Prayer, 99)
++        blue.experience.set(Skill.Prayer, 14_000_000.0)
+         red.tele(blue.tile.addX(1))
+         blue.addVarbit(PrayerConfigs.ACTIVE_PRAYERS, "retribution")
+         val health = red.levels.get(Skill.Constitution)

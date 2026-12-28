@@ -1,0 +1,812 @@
+#===================================
+# Server Settings
+#===================================
+
+# The name of the game server
+server.name=Void
+
+# The website of the game server
+#server.website=github.com/GregHib/void
+
+# Show the server version (release tag and last update date) in the login welcome message
+server.welcome.version=true
+
+# The name of the game company
+server.company=Void
+
+# The game revision (affects client compatibility)
+server.revision=634
+
+# Stable high performance mode but slower to start-up and uses more memory
+server.live=false
+
+#===================================
+# Network Settings
+#===================================
+
+# The port the game server will listen on
+network.port=43594
+
+# Number of accounts one ip address can log into at the same time.
+network.maxClientPerIP=10
+
+# Maximum number of open connections (game and file server) across all ip addresses
+network.maxConnections=4096
+
+# Maximum number of players to allow login per tick
+network.maxLoginsPerTick=25
+
+
+#===================================
+# Development & Debugging
+#===================================
+
+# The admin username (always sets administrative privileges on login)
+development.admin.name=Greg
+
+# Load all objects into memory
+development.loadAllObjects=true
+
+# Give bots dummy network connections
+development.bots.live=false
+
+# Allow creating an account by login in with any username
+development.accountCreation=true
+
+#===================================
+# Account Settings
+#===================================
+
+# Allow creating accounts from the client login screen ("New user")
+accounts.registration=true
+
+# Maximum account creations per ip address within the time window (0 = unlimited)
+accounts.registration.maxPerIP=3
+
+# Length of the account creation rate limit window in minutes
+accounts.registration.windowMinutes=60
+
+
+#===================================
+# World Settings
+#===================================
+
+# The ID of the world (useful for multi-world setups)
+world.id=16
+
+# The Name of the world
+world.name=World 1
+
+# Whether this world is members-only
+world.members=true
+
+# The default home spawn coordinates (X, Y, Level)
+world.home.x=3221
+world.home.y=3219
+#world.home.level=0
+
+# Whether content should broadcast global messages
+world.messages=false
+
+# Whether content should give more helpful messages
+world.additional.messages=false
+
+# Experience multiplier (1.0 = normal XP rate)
+world.experienceRate=1.0
+
+# Monster item drop rate chance multiplier (>= 1.0)
+#  Note: can reduce chances of more common items.
+#  Also applies to: barrows chests, impling jars, caskets, birds nests & sorceress's garden.
+world.itemDropRate=1.0
+
+#------- Player Rules -------
+
+# The maximum number of players that can be online at once
+world.players.max=2048
+
+# Whether players can be collided with
+world.players.collision=true
+
+# Whether player run energy should drain or not
+world.players.infiniteRunEnergy=false
+
+# Maximum number of "Recent Events" to store in Adventurer's Logs
+world.players.adventurerLogsCount=10
+
+# Show new accounts the character creation screen
+world.start.creation=true
+
+# Give new accounts starting gear
+world.start.gear=true
+
+# Clan chat channel for new accounts to automatically join (the channel owner's display name; blank to disable)
+world.start.clanChat=
+
+# Send new accounts through Tutorial Island
+world.start.tutorial=true
+
+# The tile new accounts start on when Tutorial Island is enabled (the RuneScape Guide's room)
+world.start.tutorial.x=3094
+world.start.tutorial.y=3107
+world.start.tutorial.level=0
+
+# The tile the Magic Instructor teleports players to when they finish. Kept separate from
+# world.home, which is the respawn point.
+world.start.tutorial.exit.x=3236
+world.start.tutorial.exit.y=3219
+world.start.tutorial.exit.level=0
+
+# Let the guide offer to skip the tutorial in his opening dialogue
+world.start.tutorial.skippable=false
+
+#------- NPC Rules -------
+
+# Whether NPCs can be collided with
+world.npcs.collision=true
+
+# Whether NPCs can move randomly
+world.npcs.randomWalk=true
+
+# Whether Lumbridge is an NPC aggression-free area
+world.npcs.safeZone=true
+
+# Whether NPCs can attack players
+world.npcs.aggression=true
+
+# Sheep wool regrow timer
+world.npcs.sheep.regrowTicks=50
+
+#------- Object Rules -------
+
+# Berry respawn timer
+world.objs.cadava.regrowTicks=200
+world.objs.redberry.regrowTicks=200
+
+# Karamja banana tree regrow timer
+world.objs.bananaTree.regrowTicks=300
+
+# Dwarf multicannon decay warning and removal, ammo capacity, firing range and max hit
+world.objs.cannon.warningTicks=2000
+world.objs.cannon.decayTicks=2500
+world.objs.cannon.maxAmmo=30
+world.objs.cannon.range=10
+world.objs.cannon.maxHit=300
+# Coins Nulodion charges for a whole multicannon; the four pieces are cheaper bought separately.
+world.objs.cannon.price=750000
+# Half-width of the wedge the barrel covers. Wider than the 45 degrees between two octants, so
+# neighbouring wedges overlap and a target in the overlap is fired on twice per revolution.
+world.objs.cannon.arcDegrees=30
+
+# Number of times a player can close a door before it gets stuck
+world.objs.door.stuck.count=5
+
+# Whether you can get dehydrated and take damage when in the desert
+world.desertHeat=true
+
+
+#===================================
+# Gameplay Mechanics
+#===================================
+
+#------- Player Attributes -------
+
+# Whether players energy drains while running
+players.energy.drain=true
+
+#------- Combat Mechanics -------
+
+# Whether reducing hits by equipment absorption is enabled in combat mechanics
+combat.damageSoak=true
+
+# Whether to display blue damage soaking next to hit splats
+combat.showSoak=true
+
+# Whether to spawn gravestones on death
+combat.gravestones=true
+
+# Whether the player drops items on death
+combat.dropItemsOnDeath=true
+
+# Whether player-vs-player is enabled
+combat.pvp=true
+
+#------- Agility -------
+
+# Disable players failing obstacles on agility courses
+agility.disableCourseFailure=false
+
+# Disable skipping laps when failing agility courses
+agility.disableFailLapSkip=false
+
+#------- Runecrafting -------
+
+# Degrade runecrafting essence pouches when in use
+runecrafting.pouch.degrade=true
+
+#------- Farming -------
+
+# Base farming growth tick time
+farming.growth.mins=5
+
+# Compost rotting tick time
+farming.decompose.mins=2
+
+# Stop weeds regrowing after being raked
+farming.weeds.regrow=true
+
+# Deposit multiple items into a compost bin in one go
+farming.compost.all=false
+
+#------- Magic -------
+
+# Starting value of an item when alchemy starts giving warnings (-1 for never)
+magic.alchemy.warningLimit=25000
+
+#------- Slayer -------
+
+# Fighting strykewyrms requires a slayer task
+slayer.strykewyrmReqTask=true
+
+# Percentage chance of a slayer master offering a challenge instead of a task (unknown in 2011)
+slayer.challengeChance=10
+
+
+#------- Summoning -------
+
+# Max value of an item (or stack) a beast of burden familiar can carry
+summoning.beastOfBurden.maxValue=5000000
+
+
+#------- Hunter -------
+
+# How frequently new impling spawns are refreshed
+hunter.impling.respawnCycleMinutes=2
+
+# How long after respawn implings are revealed
+hunter.impling.revealMinutes=1
+
+# How long after respawn implings are revealed
+hunter.butterfly.revealTicks=2
+
+#------- Fletching -------
+
+# Enable fletching higher level logs into arrow shafts
+fletching.moreArrowShafts=false
+
+#------- Thieving -------
+
+# 1 in X chance of pickpocketing double, triple or quadruple loot level depending
+thieving.pickpocket.multiChance=10
+
+#------- Construction -------
+
+# Build furniture and rooms without needing levels, tools, materials or coins (gives no experience)
+construction.freeBuild=true
+
+#------- Dungeoneering -------
+
+# Countdown time before party starts new dungeon
+dungeoneering.secondsBetweenDungeons=30
+
+# Display floor prestige warning as a statement (2011) rather than message (2012)
+dungeoneering.warningStatement=true
+
+#===================================
+# Content & Events
+#===================================
+
+# Skip requirements for quests that aren't implemented
+quests.requirements.skipMissing=true
+
+# Whether Bonus XP Weekend is active, boosting experience gained the multiplier
+# starts at 2.7x and decreases every 30 minutes spent online, down to 1.1x
+events.bonusExperience.enabled=false
+
+# Whether hiding penguins appear as an event in the game world
+events.penguinHideAndSeek.enabled=true
+
+# Day of the week penguins reset on from 1 (Monday) to 7 (Sunday)
+events.penguinHideAndSeek.resetDay=3
+
+# Whether shooting stars appear as an event in the game world
+events.shootingStars.enabled=true
+
+# The time (in minutes) before a Shooting Star respawns.
+# A new star will appear a random time between the min and max values, after the last star.
+# (identical values will spawn exactly every X minutes)
+events.shootingStars.minRespawnTimeMinutes=60
+events.shootingStars.maxRespawnTimeMinutes=120
+
+# Whether evil trees appear as an event in the game world
+events.evilTree.enabled=true
+
+# The time (in minutes) before a new Evil tree seedling sprouts after the last tree died.
+# A new tree will appear a random time between the min and max values.
+# (identical values will spawn exactly every X minutes)
+events.evilTree.minRespawnTimeMinutes=120
+events.evilTree.maxRespawnTimeMinutes=120
+
+# Number of ticks between a seedling growing a step on its own, without anyone nurturing it
+events.evilTree.growthTicks=100
+
+# Number of evil trees a player can interact with each day
+events.evilTree.dailyTreeLimit=2
+
+# Number of evil tree kindling a player can hand in to the leprechaun each day
+events.evilTree.dailyKindlingLimit=200
+
+# Whether random events are enabled for the server
+events.randomEvents.active=true
+
+# Whether players can turn off random events for themselves with the ::randomevents command
+events.randomEvents.optOut=false
+
+# What triggers a random event roll: "experience" (on each experience drop) or "timer" (every 5 minutes)
+events.randomEvents.trigger=experience
+
+# 1 in X chance of an event per experience drop (only used with the "experience" trigger)
+events.randomEvents.chance=300
+
+# Min minutes until you can receive another a random event
+events.randomEvents.cooldownMinutesMin=60
+
+# Max minutes until you can receive another a random event
+events.randomEvents.cooldownMinutesMax=120
+
+# 1 in X chance of receiving the lost and found teleport random event
+events.randomEvents.teleportChance=300
+
+# Whether Stronghold of Security doors should give questions or not
+strongholdOfSecurity.quiz=true
+
+# Whether Stronghold of Security doors should give questions after a level is completed
+strongholdOfSecurity.quiz.complete=false
+
+# Whether Grand Exchange trading is enabled
+grandExchange.enabled=true
+
+# Number of days logged-out before a players grand exchange offers expire, 0 for never
+grandExchange.offers.activeDays=7
+
+# Should grand exchange take coins from players banks when buying items
+grandExchange.useBankCoins=true
+
+# Limit number of items players can buy every X hours, 0 for no limits
+grandExchange.buyLimit.hours=4
+
+# Limit purchase price, if inactive players can buy at any price
+grandExchange.priceLimit=false
+
+# Percentage of coins taken from all sales, e.g. 0.01 = 1% tax.
+grandExchange.tax=0.0
+
+# Maximum amount of coins that can be taken per transaction, -1 for no cap
+grandExchange.tax.limit=5000000
+
+# Require the tutorial before accessing the grand exchange
+grandExchange.tutorial.required=false
+
+# Allow players to buy and sell instantly at .instantBuy/SellMarketPrice
+#   Note: just for fun - spawns items and can allow infinite item/gold abuse.
+grandExchange.instantOffer=false
+
+# Instantly sells if X percentage under market price e.g.
+#   0.0 = 0% - anything can be sold at or under the market price.
+#   0.1 = 10% - 100gp item instantly sells for 90gp or under
+#   -2.0 = -200% - allows selling 100gp item for up to 200gp.
+grandExchange.instantSellUnderMarketPrice=0.0
+
+# Instantly buys if X percentage over market price e.g.
+#   0.0 = 0% - anything can be bought at or over the market price.
+#   0.1 = 10% - instantly buys a 100gp item over 110gp.
+#   -1.0 = -100% - allows buying anything at any price over 1gp.
+grandExchange.instantBuyOverMarketPrice=0.0
+
+# Wave to start all fight caves on (63 for jad)
+fightCave.startWave = 1
+
+# How frequently to respawn living rock cavern deposits (0 = never respawn, -1 = completely disabled)
+events.livingRockCaverns.respawnTimeMinutes=20
+
+# How frequently to respawn Rock Patriarch (0 = never respawn, -1 = completely disabled)
+events.livingRockCaverns.patriarchTimeMinutes=60
+
+# Number of living rock caverns coal spawns (7 for all)
+events.livingRockCaverns.coalDeposits=2
+
+# Number of living rock caverns gold spawns (4 for all)
+events.livingRockCaverns.goldDeposits=1
+
+# Whether tears of guthix minigame is active
+events.tearsOfGuthix.active=true
+
+# Number of minutes between castle wars games
+castleWars.lobbyMinutes=5
+
+# Number of minutes each castle wars game lasts
+castleWars.gameMinutes=20
+
+# Minimum number of minutes playing a castle wars game to obtain a reward
+castleWars.minPlayMinutes=15
+
+# Minimum number of players on each team to start a castle wars game
+castleWars.minPlayers=2
+
+# Whether catapult rocks damage the firing team's own players (those who've completed Catapult Construction are always safe)
+castleWars.catapultFriendlyFire=false
+
+# Whether castle wars bots leave the ammo they fire on the floor, disable to stop arrows piling up
+castleWars.bots.dropAmmo=true
+
+# Maximum number of barricades per team
+castleWars.barricadeTeamLimit=20
+
+# Whether a team's own flag must be back on its stand before the enemy flag can be captured
+castleWars.returnFlagToCapture=false
+
+# Whether runes and ammo are free to use inside a castle wars game
+castleWars.freeRunesAndAmmo=false
+
+# Whether helmets can be worn in castle wars instead of the team hood
+castleWars.allowHelmets=false
+
+<<<<<<<
+# Minimum number of minutes between soul wars games
+soulWars.lobbyMinutes=3
+
+# Number of minutes each soul wars game lasts
+soulWars.gameMinutes=20
+
+# Minimum number of players on each team to start a soul wars game
+soulWars.minPlayers=10
+=======
+# Minutes a Stealing Creation game waits to start once both teams are full
+stealingCreation.lobbyMinutes=2
+# Length of a Stealing Creation game in minutes
+stealingCreation.gameMinutes=20
+# Players needed on each team before a Stealing Creation game starts
+stealingCreation.minTeamSize=5
+# The fewest players each side of a clan game needs waiting in the clan area before a challenge can be made
+stealingCreation.clanMinTeamSize=5
+# Bots kept waiting on each team for a player to join them for a Stealing Creation game, 0 for none
+stealingCreation.botTeamSize=16
+# How well Stealing Creation bots play: easy (melee only, no prayers, potions or familiars), normal or hard (also team up, hide and play for score)
+stealingCreation.botDifficulty=normal
+# Bonus experience a full Stealing Creation reward tool gives before it runs out, raise it alongside world.experienceRate so tools last as long
+stealingCreation.toolBonusExperience=24450
+# Bonus experience a full piece of sacred clay armour gives before it runs out
+stealingCreation.armourBonusExperience=24450
+>>>>>>>
+
+#===================================
+# AI & Bots
+#===================================
+
+# The number of AI-controlled bots spawned on startup
+bots.count=30
+pestControl.crewEnabled=false
+
+# Frequency between spawning bots on startup
+bots.spawnSeconds=60
+
+# If no activities can be found, spawn necessary items and levels
+bots.spawnRequirements=true
+
+# Percentage chance (0 - 100) of spawning a previously saved bot (requires storage.bots.save)
+bots.spawnSavedChance=50
+
+# Percentage chance (0 - 100) an idle bot picks an activity training the same skill as its last completed activity
+bots.sameSkillChance=75
+
+# Extra weight an activity gets towards being picked for each of its `prefer` conditions a bot meets (base weight is 1)
+bots.preferWeight=4
+
+# Use bot <number> names instead of randomised
+bots.numberedNames=false
+
+# Location of a text file containing bot names to pick from
+bots.names=./data/bot_names.txt
+
+# Prefix at the start of bot's names (blank to hide)
+bots.namePrefix=""
+
+# File ending for bot definitions
+bots.definitions=bots.toml
+
+# File ending for bot definition templates
+bots.templates=templates.toml
+
+# File ending for bot definition templates
+bots.setups=setups.toml
+
+# File ending for bot gear lists (interchangeable items for a slot, best to worst)
+bots.gear=gear.toml
+
+# File ending for bot loadouts (named equipment setups)
+bots.loadouts=loadouts.toml
+
+# File ending for bot definition templates
+bots.shortcuts=shortcuts.toml
+
+# File ending for bot navigation graph definitions
+bots.nav.definitions=nav-edges.toml
+
+# Let bots reply to nearby players' chat (disable to skip loading and training the chat model)
+bots.chat.enabled=true
+
+# File ending for examples of player messages bots can understand
+bots.chat.intents=intents.toml
+
+# Cached intent model, retrained on startup when the intent examples change
+bots.chat.model=./data/.temp/bot_chat.model
+
+# Target population of combat bots inside the Clan Wars FFA Safe arena. 0 disables.
+bots.combat.clan_wars_ffa_safe.count=0
+
+# Seconds between combat bot spawns for the FFA Safe arena while ramping to count.
+bots.combat.clan_wars_ffa_safe.spawnSeconds=10
+
+# Target population of combat bots inside the Clan Wars FFA Dangerous arena. 0 disables.
+bots.combat.clan_wars_ffa_dangerous.count=0
+
+# Seconds between combat bot spawns for the FFA Dangerous arena while ramping to count.
+bots.combat.clan_wars_ffa_dangerous.spawnSeconds=10
+
+# Target population of Castle Wars bots, split between attackers and defenders on both teams. 0 disables.
+bots.minigame.castle_wars.count=10
+
+# Seconds between Castle Wars bot spawns while ramping to count.
+bots.minigame.castle_wars.spawnSeconds=5
+
+# Whether bots make up the numbers when there aren't enough players to fight Nex
+bots.boss.nex.enabled=false
+
+# Size of Nex's team including real players, bots fill the empty places and leave as more players join
+bots.boss.nex.count=8
+
+#===================================
+# Website, API & Client
+#===================================
+
+# Local port of the webserver
+web.server.port=8080
+
+# Whether the webserver should be started on startup (webclient etc...)
+web.server.enabled=true
+
+# Path to the webclient javascript file.
+web.client.path=./data/void-client.js
+
+# Whether to open the webclient in the default browser after the game has loaded.
+web.client.open=true
+
+# Maximum number of webclient connections the /proxy websocket will relay at once.
+# Connections per ip address are limited by network.maxClientPerIP.
+web.proxy.maxConnections=500
+
+# Location of static web pages to host
+web.server.pages=./build/pages/
+
+# Location of pre-rendered world map tiles (see void-map-tiles) to publish alongside the site.
+# Skipped if the path doesn't exist — the world map page still works, just without tile imagery.
+web.map.tiles=./data/map-tiles/
+
+# Where rendered photo booth avatars are written and served from (see AvatarService).
+web.avatars.path=./data/avatars/
+
+# Width and height in pixels of rendered avatar images.
+web.avatars.size=192
+
+# Expose the account api (/api/v1/accounts) on the webserver (requires web.server.enabled).
+# Uses a shared key so it's only for trusted backends such as a website's server; block it on any public reverse proxy.
+web.api.enabled=false
+
+# Shared key callers send as "Authorization: Bearer <token>" - at least 32 characters, required when enabled.
+web.api.token=
+
+# Whether the api may create accounts (independent of accounts.registration for the client login screen).
+web.api.registration=true
+
+# Max account creations per end-user ip (X-Forwarded-For from the caller) per window - 0 to disable.
+web.api.registration.maxPerIP=3
+web.api.registration.windowMinutes=60
+
+#===================================
+# Storage & File System
+#===================================
+
+# The type of storage backend (options: files, database)
+storage.type=files
+
+# How frequently to save players files - 0 to only save on logout
+# 0 is recommended to avoid players in instances getting stuck.
+storage.autoSave.minutes=5
+
+# How frequently to reload offline account definitions (password hashes, display
+# names, clans) from storage so website password resets and imported accounts take
+# effect without a restart - -1 to disable.
+storage.accounts.reloadMinutes=-1
+
+# The base directory for all game config data
+storage.data=./data/
+
+# The directory where player save files are stored
+storage.players.path=./data/saves/
+
+# Directory where player logs are stored
+storage.players.logs=./data/saves/logs/
+
+# How frequently to save logs to file
+storage.players.logs.seconds=10
+
+# How long to keep retrying a failed player save against real storage before
+# giving up and writing it to the failed saves directory instead
+storage.save.retryMinutes=5
+
+# The directory where failed player save files are stored
+storage.players.errors=./data/errors/
+
+# Save bot accounts instead of ignoring them
+storage.bots.save=false
+
+# Save bots in their own directory rather than with players (file storage only)
+storage.bots.separate=false
+
+# Directory bots are saved to when storage.bots.separate is enabled
+storage.bots.path=./data/saves/bots/
+
+# Storage for wildcard look-ups
+storage.wildcards=./data/.temp/wildcards.txt
+
+# The directory where game cache data is stored
+storage.cache.path=./data/cache/
+
+# The type of file server backend (options: internal, external)
+storage.cache.server=internal
+
+# Url of a zip containing the game cache files to download when they are missing (blank to disable)
+storage.cache.download.url=https://dl.00002011.xyz/cache.zip
+
+# The scripts location for loading fallback
+storage.scripts.path=./game/src/main/kotlin/content/
+
+# Directory where grand exchange data is stored
+storage.grand.exchange.offers.path=grand_exchange/offers.toml
+storage.grand.exchange.offers.buy.path=grand_exchange/buy_offers/
+storage.grand.exchange.offers.sell.path=grand_exchange/sell_offers/
+storage.grand.exchange.offers.claim.path=grand_exchange/claimable_offers.toml
+storage.grand.exchange.history.path=grand_exchange/price_history
+
+# File the items in the Party Room chest are stored in
+storage.partyRoom.path=party_room/chest.toml
+
+# Directory where abuse reports are stored
+storage.reports.path=reports/
+
+# Database configuration (uncomment to enable database storage)
+#storage.database.username=postgres
+#storage.database.password=password
+#storage.database.driver=org.postgresql.Driver
+#storage.database.jdbcUrl=jdbc:postgresql://localhost:5432/game?reWriteBatchedInserts=true
+#storage.database.poolSize=4
+
+#===================================
+# Configuration Caching
+#===================================
+
+# Whether to use more memory to store temporary files for faster loading
+storage.caching.active=true
+
+# Directory where temporary cached files are stored
+storage.caching.path=./data/.temp/
+
+# Whether to store binary snapshots of loaded definitions and configs, used instead of decoding the cache and parsing the files while they're unchanged
+storage.snapshots.active=true
+
+# Cached game object data
+storage.caching.objects = map_objects.dat
+
+# Cached map collision data
+storage.caching.collisions = collisions.dat
+
+
+#===================================
+# Spawn Configuration
+#===================================
+
+# Path to the object spawns file
+spawns.objects=obj-spawns.toml
+
+# Path to the npc spawn files
+spawns.npcs=npc-spawns.toml
+
+# Path to the floor item spawn files
+spawns.items=item-spawns.toml
+
+# Path to the npc item drop files
+spawns.drops=drops.toml
+
+#===================================
+# Map & Navigation
+#===================================
+
+# Path to the area definitions file
+map.areas=areas.toml
+
+# Path to the teleport location definitions file
+map.teleports=teles.toml
+
+# Path to the music track location data
+map.music=music_tracks.toml
+
+
+#===================================
+# Game Definitions
+#===================================
+
+# Config file name or ending for game content definition files
+definitions.objects=objs.toml
+definitions.items=items.toml
+definitions.itemOnItem=recipes.toml
+definitions.animations=anims.toml
+definitions.graphics=gfx.toml
+definitions.sounds=sounds.toml
+definitions.midis=midis.toml
+definitions.jingles=jingles.toml
+definitions.variables.players=varps.toml
+definitions.variables.bits=varbits.toml
+definitions.variables.clients=varcs.toml
+definitions.variables.strings=strings.toml
+definitions.variables.customs=vars.toml
+
+# File names of interface related definitions
+definitions.books=books.toml
+definitions.fonts=fonts.toml
+definitions.inventories=invs.toml
+definitions.shops=shops.toml
+definitions.interfaces=ifaces.toml
+definitions.interfaces.types=interface_types.toml
+
+# File names of npc related definitions
+definitions.npcs=npcs.toml
+definitions.huntModes=hunt_modes.toml
+definitions.slayerTasks=tasks.toml
+definitions.patrols=patrols.toml
+definitions.combatAttacks=combat.toml
+
+# File names of player related definitions
+definitions.prayers=prayers.toml
+definitions.quests=quests.toml
+definitions.renderEmotes=render_emotes.toml
+
+# File names of client related definitions
+definitions.enums=enums.toml
+definitions.structs=structs.toml
+definitions.clientScripts=scripts.toml
+
+# Misc
+definitions.tables=tables.toml
+
+#===================================
+# Security & RSA Encryption Keys
+#===================================
+
+# RSA public modulus for game authentication
+security.game.modulus=ea3680fdebf2621da7a33601ba39925ee203b3fc80775cd3727bf27fd8c0791c803e0bdb42b8b5257567177f8569024569da9147cef59009ed016af6007e57a556f1754f09ca84dd39a03287f7e41e8626fd78ab3b53262bd63f2e37403a549980bf3077bd402b82ef5fac269eb3c04d2a9b7712a67a018321ceba6c3bfb8f7f
+
+# RSA private key for game authentication
+security.game.private=8330565e649c16d32f841f0b26a97ad044def821164045b176adf0ae25d5e1c0d2206ef9b8ccc7429d194ab33622149096f3436f2a80a7d6b77794d7087dbc4f21239a4012b18afa3d1bede29d63f33bc553885f7117aa5d842231fae613d6e612c651249e66b7c67d565b21e68202798ccdbd0cc6dea3f6d033e719cb75ea01
+
+# RSA public modulus for file server authentication
+security.file.modulus=d6808be939bbfd2ec4e96b1581ce3e1144b526e7643a72e3c64fbb902724fbfcf14ab601da6d6f8dbb57d1c369d080d9fc392abeb7886e0076d07f2aea5810e540d2817fd1967e35b39cc95cf7c9170b5fb55f5bf95524b60e938f0d64614bc365b87d66963a8cc8664e32875366099ef297180d01c7c3842162865e11d92299
+
+# RSA private key for file server authentication
+security.file.private=bd7a119cf43de5f90141fb30a5582ca58e5ec2bdd560780a522c2e4fb8f4478f790978db0c3a6d36f28d31a2ff7e89c384b46ed8c740c182b1719d53a86c2086f376d1c213785fd35c2aac5648195d10681d00a8c801dcebc1c7645daad5824c95430324a71228bb43be1bb7df6ac6ca8587f0848cf765fb850f40486b5475ed
+
+
+#===================================
+# Prefetch System (File Server Optimization)
+#===================================
+
+# List of file IDs to be prefetched by the file server
+prefetch.keys=104,79328,55571,46770,24563,299978,44375,0,4177,2822,102396,618372,170616,332545,388299,705815,18893,22788,18115,1269,6254,532,119,756186,821733,3673,2908

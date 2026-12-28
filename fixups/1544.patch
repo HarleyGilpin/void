@@ -1,0 +1,39 @@
+diff --git a/game/src/test/kotlin/content/achievement/FremennikTasksTest.kt b/game/src/test/kotlin/content/achievement/FremennikTasksTest.kt
+index f9bd734cb..3708ba67a 100644
+--- a/game/src/test/kotlin/content/achievement/FremennikTasksTest.kt
++++ b/game/src/test/kotlin/content/achievement/FremennikTasksTest.kt
+@@ -3,6 +3,7 @@ package content.achievement
+ import WorldTest
+ import content.area.fremennik_province.rellekka.FremennikName
+ import content.entity.combat.hit.directHit
++import content.minigame.barbarian_assault.AssaultTutorial
+ import dialogueOption
+ import itemOption
+ import npcOption
+@@ -126,21 +127,17 @@ class FremennikTasksTest : WorldTest() {
+     }
+ 
+     @Test
+-    fun `Captain Cain doesn't allow runes`() {
++    fun `Look at Barbarian Assault's rewards`() {
+         val player = createPlayer(emptyTile)
+-        player.inventory.add("air_rune")
+-        val cain = createNPC("captain_cain_barbarian_outpost", emptyTile.addX(1))
++        val connad = createNPC("commander_connad_barbarian_outpost", emptyTile.addX(1))
+ 
+-        player.npcOption(cain, "Tutorial")
++        player.npcOption(connad, "Get-rewards")
+         tick(2)
+-        player.skipDialogues()
+         assertFalse(player["assaulted_goodies_task", false])
+ 
+-        player.inventory.remove("air_rune")
+-        player.npcOption(cain, "Tutorial")
++        player["barbarian_assault_tutorial"] = AssaultTutorial.SECTIONS + 1
++        player.npcOption(connad, "Get-rewards")
+         tick(2)
+-        player.skipDialogues()
+-
+         assertTrue(player["assaulted_goodies_task", false])
+     }
+ 
