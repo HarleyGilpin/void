@@ -189,6 +189,8 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:develop-${SHA:0:9}"
-          docker push "$IMAGE:develop"
+          # The registry sometimes refuses a push which works moments later
+          push() { docker push "$1" || { sleep 15; docker push "$1"; }; }
+          push "$IMAGE:develop-${SHA:0:9}"
+          push "$IMAGE:develop"
           echo "Published \`$IMAGE:develop\` and \`$IMAGE:develop-${SHA:0:9}\`" >> "$GITHUB_STEP_SUMMARY"
