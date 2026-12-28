@@ -1,0 +1,101 @@
+name: Rebuild develop
+on:
+  schedule:
+    - cron: '17 10 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: develop
+jobs:
+  # Holds the deploy key, so it must never build or run code from a pull request
+  merge:
+    name: Merge open pull requests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      sha: ${{ steps.push.outputs.sha }}
+      changed: ${{ steps.push.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci
+          persist-credentials: false
+      - name: Merge
+        run: ./sync.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Push develop
+        id: push
+        env:
+          DEPLOY_KEY: ${{ secrets.DEVELOP_DEPLOY_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          REMOTE: git@github.com:${{ github.repository }}.git
+        run: |
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/key"
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+          sha=$(git -C work rev-parse develop)
+          old=$(git ls-remote "$REMOTE" refs/heads/develop | cut -f1)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if [ "$sha" = "$old" ]; then
+            echo "develop is already up to date" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            git -C work push --force "$REMOTE" develop
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Runs pull request code: read-only token and no secrets
+  test:
+    name: Build and test ${{ matrix.part }}
+    needs: merge
+    if: needs.merge.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: game
+            tasks: ':game:test'
+          - part: everything else
+            tasks: 'test -x :game:test -x :tools:test -x :tools:app:test -x :tools:icon:test'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.merge.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+      # Same limits as upstream's test workflow, to fit the 16gb runner
+      - name: Configure Gradle memory
+        run: |
+          mkdir -p ~/.gradle
+          cat >> ~/.gradle/gradle.properties <<'PROPERTIES'
+          org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8
+          kotlin.daemon.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g
+          PROPERTIES
+      - name: Compile
+        run: ./gradlew testClasses
+      - name: Get cache version
+        id: version
+        run: echo "cache=$(./gradlew -q printCacheVersion | tail -n1 | xargs)" >> "$GITHUB_OUTPUT"
+      - name: Restore game cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          key: game-cache-${{ steps.version.outputs.cache }}
+          path: data/cache/
+      - name: Download game cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          url=$(sed -n 's/^storage.cache.download.url=//p' game/src/main/resources/game.properties)
+          curl -fsSL "$url" -o "$RUNNER_TEMP/cache.zip"
+          mkdir -p data/cache
+          unzip -jq "$RUNNER_TEMP/cache.zip" '*main_file_cache.*' -d data/cache
+      - name: Test
+        run: ./gradlew ${{ matrix.tasks }} --continue --no-fail-fast

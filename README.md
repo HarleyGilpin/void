@@ -1,0 +1,16 @@
+# develop sync
+
+`develop` in this fork is [GregHib/void](https://github.com/GregHib/void) `main` plus every open pull request, for
+testing them together. A workflow on this branch rebuilds and force-pushes it daily at 10:17 UTC, or from
+Actions > Rebuild develop > Run workflow.
+
+- Never branch from `develop` or commit to it, the next rebuild drops the commit. Fix the pull request's own branch.
+- The run summary lists skipped pull requests. A red run after a push means `develop` doesn't build or a test fails.
+- Pull requests by HarleyGilpin and GregHib are always included. For anyone else's, review it and add its number and
+  commit to `approved-prs.txt`.
+
+## Fixing a conflict
+
+1. Run `./sync.sh --resolve`. It stops at the first conflict without a recorded fix.
+2. Fix the files in `work/`, then `git add` and `git commit` them there. Git records the fix in `rr-cache/`.
+3. Repeat until it finishes, then commit `rr-cache/` to this branch and push.

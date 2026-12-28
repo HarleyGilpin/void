@@ -1,0 +1,2 @@
+# Reviewed pull requests from outside contributors, one per line: <number> <full commit sha>
+# Only that commit is merged. Read the new commits before changing the sha.
