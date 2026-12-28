@@ -12,6 +12,7 @@ jobs:
   merge:
     name: Merge open pull requests
     runs-on: ubuntu-latest
+    environment: develop-sync # Only the ci branch can read this environment's deploy key
     timeout-minutes: 30
     outputs:
       sha: ${{ steps.push.outputs.sha }}
