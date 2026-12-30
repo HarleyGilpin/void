@@ -1,6 +1,7 @@
 package world.gregs.voidps.engine.entity.character.player
 
 import world.gregs.voidps.engine.data.Settings
+import world.gregs.voidps.engine.data.Worlds
 import world.gregs.voidps.engine.data.definition.AccountDefinitions
 import world.gregs.voidps.engine.data.definition.NPCDefinitions
 import world.gregs.voidps.engine.data.definition.RenderEmoteDefinitions
@@ -96,13 +97,19 @@ val Player.nameHistory: MutableList<String>
 fun Player.nameTaken(name: String): Boolean = get<AccountDefinitions>().taken(name, except = accountName)
 
 /**
+ * Whether [name] can be given to this player, keeping it for them if it can. Continues on the game thread.
+ */
+suspend fun Player.claimName(name: String): Boolean = !nameTaken(name) && get<Worlds>().reserveName(name, accountName)
+
+/**
  * Changes the display name and notifies online friends of the new name
  */
 fun Player.rename(toName: String) {
     val previous = name
     name = toName
-    val friend = Friend(toName, previous, renamed = true, world = Settings.world, worldName = Settings.worldName)
-    for (other in Players) {
+    val lobby = this in Lobby
+    val friend = Friend(toName, previous, renamed = true, world = if (lobby) Lobby.WORLD_ID else Settings.world, worldName = if (lobby) Lobby.WORLD_NAME else Settings.worldName)
+    for (other in Players + Lobby) {
         if (other == this || !other.friends.contains(accountName)) {
             continue
         }

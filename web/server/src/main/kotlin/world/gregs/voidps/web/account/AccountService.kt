@@ -6,6 +6,7 @@ import world.gregs.voidps.engine.data.AccountManager
 import world.gregs.voidps.engine.data.AccountStorage
 import world.gregs.voidps.engine.data.PlayerSave
 import world.gregs.voidps.engine.data.Settings
+import world.gregs.voidps.engine.data.Worlds
 import world.gregs.voidps.engine.data.definition.AccountDefinitions
 import world.gregs.voidps.engine.data.definition.DisplayNames
 import world.gregs.voidps.engine.entity.character.player.Player
@@ -32,6 +33,7 @@ class AccountService(
     private val accounts: AccountManager,
     private val definitions: AccountDefinitions,
     private val limiter: RegistrationLimiter,
+    private val worlds: Worlds = Worlds.Single,
 ) {
 
     /**
@@ -39,7 +41,7 @@ class AccountService(
      */
     fun account(name: String): AccountResponse? {
         val definition = definitions.getByAccount(accountName(name)) ?: return null
-        return AccountResponse(definition.accountName, definition.displayName, definition.previousName, Players.findByAccount(definition.accountName) != null)
+        return AccountResponse(definition.accountName, definition.displayName, definition.previousName, Players.findByAccount(definition.accountName) != null || worlds.world(definition.accountName) != null)
     }
 
     /**
@@ -115,7 +117,7 @@ class AccountService(
         if (!DisplayNames.valid(display)) {
             throw ApiException.Validation("displayName", "Display name must be 1-12 letters, numbers or spaces.")
         }
-        if (definitions.taken(display, except = accountName)) {
+        if (definitions.taken(display, except = accountName) || !worlds.reserveName(display, accountName)) {
             throw nameTaken()
         }
         val edited = storage.edit(

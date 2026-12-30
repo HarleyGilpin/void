@@ -1,8 +1,10 @@
 package world.gregs.voidps.engine.data.definition
 
 import world.gregs.voidps.engine.data.Storage
+import world.gregs.voidps.engine.data.Worlds
 import world.gregs.voidps.engine.data.config.AccountDefinition
 import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.RemotePlayers
 import world.gregs.voidps.engine.entity.character.player.chat.clan.Clan
 import world.gregs.voidps.engine.entity.character.player.chat.clan.ClanRank
 import world.gregs.voidps.engine.entity.character.player.name
@@ -23,22 +25,30 @@ class AccountDefinitions(
     fun add(player: Player) {
         displayNames[player.accountName.lowercase()] = player.name
         definitions[player.name.lowercase()] = AccountDefinition(player.accountName, player.name, player.previousName, player.passwordHash)
-        clans[player.name.lowercase()] = Clan(
-            owner = player.accountName,
-            ownerDisplayName = player.name,
-            name = player["clan_name", ""],
-            friends = player.friends,
-            ignores = player.ignores,
-            joinRank = ClanRank.valueOf(player["clan_join_rank", "Anyone"]),
-            talkRank = ClanRank.valueOf(player["clan_talk_rank", "Anyone"]),
-            kickRank = ClanRank.valueOf(player["clan_kick_rank", "Corporeal"]),
-            lootRank = ClanRank.valueOf(player["clan_loot_rank", "None"]),
-            coinShare = player["coin_share_setting", false],
-        )
+        clans[player.name.lowercase()] = clan(player)
     }
 
+    /**
+     * Adds or updates the friends chat of an account which may have been made or changed by another world
+     */
+    fun refreshClan(player: Player) = merge(emptyMap(), mapOf(player.name to clan(player))) { false }
+
+    private fun clan(player: Player) = Clan(
+        owner = player.accountName,
+        ownerDisplayName = player.name,
+        name = player["clan_name", ""],
+        friends = player.friends,
+        ignores = player.ignores,
+        joinRank = ClanRank.valueOf(player["clan_join_rank", "Anyone"]),
+        talkRank = ClanRank.valueOf(player["clan_talk_rank", "Anyone"]),
+        kickRank = ClanRank.valueOf(player["clan_kick_rank", "Corporeal"]),
+        lootRank = ClanRank.valueOf(player["clan_loot_rank", "None"]),
+        coinShare = player["coin_share_setting", false],
+    )
+
     fun update(accountName: String, newName: String, previousDisplayName: String) {
-        val definition = definitions.remove(previousDisplayName.lowercase()) ?: return
+        val definition = getByAccount(accountName) ?: return
+        definitions.remove(definition.displayName.lowercase())
         definitions[newName.lowercase()] = definition
         clans.remove(previousDisplayName.lowercase())?.let {
             it.ownerDisplayName = newName
@@ -60,8 +70,12 @@ class AccountDefinitions(
 
     fun clan(displayName: String) = clans[displayName.lowercase()]
 
+    /**
+     * @return null if [accountName] doesn't exist, or another account has since been given its last known display name
+     */
     fun getByAccount(accountName: String): AccountDefinition? {
-        return get(displayNames[accountName.lowercase()] ?: return null)
+        val definition = get(displayNames[accountName.lowercase()] ?: return null) ?: return null
+        return definition.takeIf { it.accountName.equals(accountName, ignoreCase = true) }
     }
 
     fun get(displayName: String) = definitions[displayName.lowercase()]
@@ -77,12 +91,19 @@ class AccountDefinitions(
     fun load(storage: Storage = get()): AccountDefinitions {
         timedLoad("account") {
             for ((_, definition) in storage.names()) {
+                if (Worlds.isBotAccount(definition.accountName)) {
+                    // Can have the same name as a player
+                    continue
+                }
                 definitions[definition.displayName.lowercase()] = definition
             }
             for (def in definitions.values) {
                 displayNames[def.accountName.lowercase()] = def.displayName
             }
             for (clan in storage.clans().values) {
+                if (Worlds.isBotAccount(clan.owner)) {
+                    continue
+                }
                 clans[clan.ownerDisplayName.lowercase()] = clan
             }
             definitions.size
@@ -104,17 +125,20 @@ class AccountDefinitions(
         skip: (accountName: String) -> Boolean,
     ): Int {
         var count = 0
-        for ((_, definition) in names) {
-            if (skip(definition.accountName)) {
+        for ((_, stored) in names) {
+            if (Worlds.isBotAccount(stored.accountName) || skip(stored.accountName)) {
                 continue
             }
-            val displayName = displayNames[definition.accountName.lowercase()]?.lowercase() ?: definition.displayName.lowercase()
-            val existing = definitions[displayName]
+            // Players on other worlds could have changed their name since they were last saved
+            val name = RemotePlayers.findByAccount(stored.accountName)?.get<String>("display_name") ?: stored.displayName
+            val definition = if (name == stored.displayName) stored else stored.copy(displayName = name, previousName = stored.displayName)
+            val existing = getByAccount(definition.accountName)
             if (existing == null) {
-                definitions[displayName] = definition
+                definitions[definition.displayName.lowercase()] = definition
             } else if (existing == definition) {
                 continue
             } else {
+                val displayName = existing.displayName.lowercase()
                 definitions.remove(displayName)
                 definitions[definition.displayName.lowercase()] = existing
                 existing.displayName = definition.displayName
@@ -126,12 +150,12 @@ class AccountDefinitions(
             count++
         }
         for (clan in clanUpdates.values) {
-            if (skip(clan.owner)) {
+            if (Worlds.isBotAccount(clan.owner) || skip(clan.owner)) {
                 continue
             }
             val name = clan.ownerDisplayName.lowercase()
             val existing = clans[name]
-            if (existing == null) {
+            if (existing == null || existing.owner != clan.owner) {
                 clans[name] = clan
             } else {
                 existing.ownerDisplayName = clan.ownerDisplayName

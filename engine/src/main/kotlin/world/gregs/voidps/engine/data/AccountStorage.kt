@@ -2,8 +2,10 @@ package world.gregs.voidps.engine.data
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import world.gregs.voidps.engine.data.definition.AccountDefinitions
+import world.gregs.voidps.engine.entity.character.player.Lobby
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.Players
 
@@ -11,6 +13,7 @@ import world.gregs.voidps.engine.entity.character.player.Players
  * Changes accounts whether their player is online or offline.
  * Online players are edited in memory and queued for saving; offline accounts are edited in [storage],
  * or in the save queue if their player has only just logged out, and their [definitions] entry is kept in step.
+ * Players in the lobby are both, as only part of their account is saved from there.
  */
 class AccountStorage(
     private val storage: OfflineStorage,
@@ -18,6 +21,8 @@ class AccountStorage(
     private val definitions: AccountDefinitions,
     private val gameContext: CoroutineDispatcher,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val worlds: Worlds = Worlds.Single,
+    private val locks: AccountLocks = AccountLocks(),
 ) {
 
     /**
@@ -27,17 +32,55 @@ class AccountStorage(
      */
     suspend fun edit(accountName: String, online: suspend (Player) -> Unit, offline: (PlayerSave) -> PlayerSave): Boolean {
         val name = definitions.getByAccount(accountName)?.accountName ?: return false
+        locks.lock(name)
+        try {
+            return change(name, online, offline)
+        } finally {
+            locks.unlock(name)
+        }
+    }
+
+    private suspend fun change(name: String, online: suspend (Player) -> Unit, offline: (PlayerSave) -> PlayerSave): Boolean {
         if (withContext(gameContext) { editLive(name, online, offline) }) {
+            saveQueue.announce(name)
             return true
         }
-        val save = withContext(io) { storage.edit(name, offline) } ?: return false
+        val claimed = claim(name)
+        val save = try {
+            withContext(io) { storage.edit(name, offline) } ?: return false
+        } finally {
+            if (claimed) {
+                worlds.release(name)
+            }
+        }
         withContext(gameContext) {
             // Logged in or out while the save was being written so their copy will overwrite it
             if (!editLive(name, online, offline)) {
+                Lobby.findByAccount(name)?.let { online(it) }
                 update(save)
             }
         }
+        saveQueue.announce(name)
         return true
+    }
+
+    /**
+     * Accounts can only be edited by the world holding their session, so anyone using it on another is logged out first
+     * @return whether the session needs to be released afterwards
+     */
+    private suspend fun claim(name: String): Boolean {
+        repeat(CLAIM_ATTEMPTS) { attempt ->
+            when (worlds.claim(name)) {
+                Worlds.Claim.Granted -> return true
+                Worlds.Claim.Held -> return false
+                Worlds.Claim.Online -> if (attempt == 0) {
+                    worlds.send("kick", name)
+                }
+                Worlds.Claim.Leaving -> {}
+            }
+            delay(CLAIM_DELAY_MS)
+        }
+        throw IllegalStateException("Account $name is in use on another world.")
     }
 
     /**
@@ -66,5 +109,10 @@ class AccountStorage(
         if (displayName != definition.displayName) {
             definitions.update(save.name, displayName, definition.displayName)
         }
+    }
+
+    private companion object {
+        private const val CLAIM_DELAY_MS = 100L
+        private const val CLAIM_ATTEMPTS = 100
     }
 }

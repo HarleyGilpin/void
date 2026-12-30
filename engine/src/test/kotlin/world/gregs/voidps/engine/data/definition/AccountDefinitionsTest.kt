@@ -72,6 +72,37 @@ class AccountDefinitionsTest {
     }
 
     @Test
+    fun `Account given another's old display name isn't mistaken for it`() {
+        definitions.merge(mapOf("one" to definition("one", "Bob", hash = "one_hash")), emptyMap()) { false }
+
+        // First changed theirs on another world
+        definitions.merge(mapOf("two" to definition("two", "Bob", hash = "two_hash")), emptyMap()) { false }
+
+        assertEquals("two", definitions.getByAccount("two")?.accountName)
+        assertEquals("two_hash", definitions.getByAccount("two")?.passwordHash)
+        assertNull(definitions.getByAccount("one"))
+
+        definitions.merge(mapOf("one" to definition("one", "Joe", hash = "one_hash")), emptyMap()) { false }
+
+        assertEquals("one", definitions.get("Joe")?.accountName)
+        assertEquals("one_hash", definitions.getByAccount("one")?.passwordHash)
+        assertEquals("two", definitions.get("Bob")?.accountName)
+    }
+
+    @Test
+    fun `Bots don't hide players with the same name`() {
+        val storage: Storage = mockk(relaxed = true)
+        every { storage.names() } returns linkedMapOf("bob" to definition("Bob", "Bob", hash = "hash"), "shared_bot_2:bob" to definition("shared_bot_2:Bob", "Bob", hash = ""))
+        every { storage.clans() } returns linkedMapOf("bob" to clan("Bob", "Bob"), "shared_bot_2:bob" to clan("shared_bot_2:Bob", "Bob"))
+
+        definitions.load(storage)
+        definitions.merge(storage.names(), storage.clans()) { false }
+
+        assertEquals("Bob", definitions.getByAccount("bob")?.accountName)
+        assertEquals("Bob", definitions.clan("bob")?.owner)
+    }
+
+    @Test
     fun `Merge adds new definitions and display names`() {
         val definition = definition("new_account", "Newbie", hash = "hash")
 

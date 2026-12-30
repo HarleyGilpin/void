@@ -2,20 +2,35 @@ package world.gregs.voidps.engine.client
 
 import com.github.michaelbull.logging.InlineLogger
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.SendChannel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import world.gregs.voidps.engine.client.ui.Interfaces
+import world.gregs.voidps.engine.client.variable.start
+import world.gregs.voidps.engine.data.AccountLocks
 import world.gregs.voidps.engine.data.AccountManager
+import world.gregs.voidps.engine.data.LobbyStorage
+import world.gregs.voidps.engine.data.PlayerSave
 import world.gregs.voidps.engine.data.SaveQueue
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.Storage
+import world.gregs.voidps.engine.data.Worlds
 import world.gregs.voidps.engine.data.copy
 import world.gregs.voidps.engine.data.definition.AccountDefinitions
+import world.gregs.voidps.engine.data.definition.DisplayNames
+import world.gregs.voidps.engine.entity.Despawn
+import world.gregs.voidps.engine.entity.Spawn
 import world.gregs.voidps.engine.entity.World
+import world.gregs.voidps.engine.entity.character.player.Lobby
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.Players
 import world.gregs.voidps.engine.entity.character.player.name
 import world.gregs.voidps.engine.entity.character.player.rights
 import world.gregs.voidps.engine.event.AuditLog
+import world.gregs.voidps.engine.timer.toTicks
 import world.gregs.voidps.network.Response
 import world.gregs.voidps.network.client.Client
 import world.gregs.voidps.network.client.ConnectionQueue
@@ -25,7 +40,11 @@ import world.gregs.voidps.network.login.AccountLoader
 import world.gregs.voidps.network.login.AccountNames
 import world.gregs.voidps.network.login.Registration
 import world.gregs.voidps.network.login.protocol.encode.login
+import world.gregs.voidps.network.login.protocol.encode.loginLobby
+import world.gregs.voidps.network.login.protocol.encode.sendWorldList
 import world.gregs.voidps.network.login.registration.RegistrationResponse
+import world.gregs.voidps.network.login.registration.RegistrationValidator
+import java.util.concurrent.TimeUnit
 
 /**
  * Checks password is valid for a player account before logging in
@@ -38,6 +57,9 @@ class PlayerAccountLoader(
     private val saveQueue: SaveQueue,
     private val accountDefinitions: AccountDefinitions,
     private val gameContext: CoroutineDispatcher,
+    private val lobbyStorage: LobbyStorage,
+    private val worlds: Worlds = Worlds.Single,
+    private val locks: AccountLocks = AccountLocks(),
 ) : AccountLoader,
     AccountCreator {
     private val logger = InlineLogger()
@@ -54,41 +76,285 @@ class PlayerAccountLoader(
      * @return flow of instructions for the player to be controlled with
      */
     override suspend fun load(client: Client, username: String, passwordHash: String, displayMode: Int): SendChannel<Instruction>? {
+        val username = storedName(username)
         try {
-            val saving = saveQueue.saving(username)
-            if (saving) {
-                client.disconnect(Response.ACCOUNT_ONLINE)
-                return null
-            }
             if (update) {
                 client.disconnect(Response.GAME_UPDATE)
                 return null
             }
-            val save = storage.load(username)
-            if (save != null && banned(save.variables)) {
-                client.disconnect(Response.ACCOUNT_DISABLED)
-                return null
-            }
-            var player = save?.toPlayer()
-            if (player == null) {
-                if (!Settings["development.accountCreation", false]) {
-                    client.disconnect(Response.INVALID_CREDENTIALS)
-                    return null
-                }
-                player = accounts.create(username, passwordHash)
-            } else if (player.passwordHash != passwordHash) {
-                logger.info { "Upgrading password hash for $username" }
-                player.passwordHash = passwordHash
-                accountDefinitions.get(username)?.passwordHash = passwordHash
-            }
-            logger.info { "Player $username loaded and queued for login." }
-            connect(player, client, displayMode)
-            return player.instructions
+            return claimed(client, username, toLobby = false) { loadWorld(client, username, passwordHash, displayMode) }
         } catch (e: IllegalStateException) {
             logger.trace(e) { "Error loading player account" }
             client.disconnect(Response.COULD_NOT_COMPLETE_LOGIN)
             return null
         }
+    }
+
+    private suspend fun loadWorld(client: Client, username: String, passwordHash: String, displayMode: Int): SendChannel<Instruction>? {
+        val save = storage.load(username)
+        if (save != null && !allowed(client, save, passwordHash)) {
+            return null
+        }
+        var player = save?.toPlayer()
+        if (player == null) {
+            if (!Settings["development.accountCreation", false]) {
+                client.disconnect(Response.INVALID_CREDENTIALS)
+                return null
+            }
+            player = accounts.create(username, passwordHash)
+            if (worlds.shared) {
+                if (!reserveName(player)) {
+                    client.disconnect(Response.INVALID_CREDENTIALS)
+                    return null
+                }
+                // Other worlds only know about accounts which have been saved
+                if (storage.create(player.copy())) {
+                    worlds.send("account", username)
+                }
+            }
+        } else if (player.passwordHash != passwordHash) {
+            logger.info { "Upgrading password hash for $username" }
+            player.passwordHash = passwordHash
+            accountDefinitions.getByAccount(username)?.passwordHash = passwordHash
+        }
+        if (worlds.shared) {
+            withContext(gameContext) { accountDefinitions.refreshClan(player) }
+        }
+        updateLastLogin(player, client)
+        logger.info { "Player $username loaded and queued for login." }
+        connect(player, client, displayMode)
+        return player.instructions
+    }
+
+    override suspend fun loadLobby(client: Client, username: String, passwordHash: String): SendChannel<Instruction>? {
+        if (update) {
+            client.disconnect(Response.GAME_UPDATE)
+            return null
+        }
+        val username = storedName(username)
+        return claimed(client, username, toLobby = true) { joinLobby(client, username, passwordHash) }
+    }
+
+    /**
+     * Holds the session of [username] while they're logged in with [load], giving it up again if they couldn't be
+     */
+    private suspend fun claimed(client: Client, username: String, toLobby: Boolean, load: suspend () -> SendChannel<Instruction>?): SendChannel<Instruction>? {
+        if (!departed(client, username, toLobby)) {
+            return null
+        }
+        if (!lock(username)) {
+            transferring(client)
+            return null
+        }
+        try {
+            if (!claim(client, username)) {
+                return null
+            }
+            var instructions: SendChannel<Instruction>? = null
+            try {
+                instructions = load()
+                return instructions
+            } finally {
+                if (instructions == null && !online(username)) {
+                    worlds.release(username)
+                }
+            }
+        } finally {
+            locks.unlock(username)
+        }
+    }
+
+    /**
+     * Whether they got in before something went wrong, in which case logging out gives up their session
+     */
+    private suspend fun online(username: String) = withContext(NonCancellable + gameContext) {
+        Players.findByAccount(username) != null || Lobby.findByAccount(username) != null
+    }
+
+    private suspend fun lock(username: String): Boolean {
+        var waited = 0L
+        while (!locks.tryLock(username)) {
+            if (waited >= CLAIM_MS) {
+                return false
+            }
+            delay(WAIT_MS)
+            waited += WAIT_MS
+        }
+        return true
+    }
+
+    private suspend fun joinLobby(client: Client, username: String, passwordHash: String): SendChannel<Instruction>? {
+        var save = storage.load(username)
+        if (save == null) {
+            if (!Settings["development.accountCreation", false]) {
+                client.disconnect(Response.INVALID_CREDENTIALS)
+                return null
+            }
+            create(username, passwordHash, displayName = null, client.address)
+            save = storage.load(username)
+        }
+        if (save == null) {
+            client.disconnect(Response.COULD_NOT_COMPLETE_LOGIN)
+            return null
+        }
+        if (!allowed(client, save, passwordHash)) {
+            return null
+        }
+        val player = save.toPlayer()
+        if (worlds.shared) {
+            withContext(gameContext) { accountDefinitions.refreshClan(player) }
+        }
+        connectLobby(player, client)
+        return player.instructions
+    }
+
+    /**
+     * @param passwordHash the password was checked against, which another world can have changed while waiting for the save
+     * @return false if the [client] was turned away
+     */
+    private suspend fun allowed(client: Client, save: PlayerSave, passwordHash: String): Boolean {
+        // Argon2 hashes are replaced on login, so never match
+        if (worlds.shared && !save.password.startsWith("\$argon2") && save.password != passwordHash) {
+            client.disconnect(Response.INVALID_CREDENTIALS)
+            return false
+        }
+        if (banned(save.variables)) {
+            client.disconnect(Response.ACCOUNT_DISABLED)
+            return false
+        }
+        return true
+    }
+
+    private suspend fun connectLobby(player: Player, client: Client) {
+        player.client = client
+        player.interfaces = Interfaces(player)
+        client.onDisconnecting {
+            withContext(gameContext) {
+                if (player in Lobby) {
+                    // While still in the lobby as others are told where they left from
+                    Despawn.lobby(player)
+                    Lobby.remove(player)
+                    // Others can change them too, by kicking them from a channel
+                    lobbyStorage.save(player)
+                }
+            }
+            lobbyStorage.await(player.accountName)
+            // After anyone editing the account, who needs the session to save it
+            locks.lock(player.accountName)
+            try {
+                worlds.release(player.accountName)
+            } finally {
+                locks.unlock(player.accountName)
+            }
+        }
+        withContext(gameContext) {
+            client.loginLobby(
+                displayName = player.name,
+                rights = player.rights.ordinal,
+                member = World.members,
+                email = AccountNames.isEmail(player.accountName),
+                playtime = player["playtime", 0],
+                lastLoginDay = player["last_login_day", 0],
+                lastLoginAddress = ipv4(player["last_login_address", ""]),
+                world = Settings.world,
+                address = Settings["world.address", ""],
+            )
+            updateLastLogin(player, client)
+            Lobby.add(player)
+            player.start("lobby_timeout", TimeUnit.HOURS.toTicks(1))
+            client.sendWorldList(worlds.list())
+            Spawn.lobby(player)
+            client.flush()
+            lobbyStorage.save(player)
+        }
+        logger.info { "Player logged in to the lobby ${player.accountName}." }
+        AuditLog.event(player, "connected_lobby")
+    }
+
+    /**
+     * Players switching between worlds and the lobby reconnect before they've finished leaving, so wait for them to be
+     * removed and saved otherwise their account would be loaded without their latest changes.
+     * @return false if the [client] was turned away
+     */
+    private suspend fun departed(client: Client, username: String, toLobby: Boolean): Boolean {
+        val departed = withTimeoutOrNull(DEPART_MS) {
+            lobbyStorage.await(username)
+            while (saveQueue.saving(username) || withContext(gameContext) { Players.findByAccount(username) != null }) {
+                delay(WAIT_MS)
+            }
+            true
+        } ?: false
+        if (!departed && (saveQueue.saving(username) || lobbyStorage.saving(username))) {
+            transferring(client)
+            return false
+        }
+        if (!departed && toLobby) {
+            client.disconnect(Response.ACCOUNT_ONLINE)
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Never cancelled while claiming, as the session could be held without anyone knowing to give it up
+     * @return false if the [client] was turned away
+     */
+    private suspend fun claim(client: Client, username: String): Boolean {
+        var waited = 0L
+        var claim: Worlds.Claim
+        while (true) {
+            val start = System.currentTimeMillis()
+            claim = worlds.claim(username)
+            waited += System.currentTimeMillis() - start
+            if (!(claim == Worlds.Claim.Leaving && waited < CLAIM_MS || claim == Worlds.Claim.Online && waited < NOTICE_MS)) {
+                break
+            }
+            delay(WAIT_MS)
+            waited += WAIT_MS
+        }
+        when (claim) {
+            Worlds.Claim.Granted, Worlds.Claim.Held -> return true
+            Worlds.Claim.Online -> client.disconnect(Response.ACCOUNT_ONLINE)
+            Worlds.Claim.Leaving -> transferring(client)
+        }
+        return false
+    }
+
+    /**
+     * The client counts down before trying again, in units of 1.2 seconds with 3 added
+     */
+    private suspend fun transferring(client: Client) = client.disconnect(Response.TRANSFERRING_PROFILE, 0)
+
+    override suspend fun refresh(username: String) {
+        if (!worlds.shared) {
+            return
+        }
+        // Other worlds' messages arrive on the game thread, which can't wait for the database
+        val definition = withContext(Dispatchers.IO) { storage.name(username) } ?: return
+        withContext(gameContext) {
+            accountDefinitions.merge(mapOf(username to definition), emptyMap()) { account ->
+                saveQueue.saving(account) || Players.findByAccount(account) != null || Lobby.any { it.accountName == account }
+            }
+        }
+    }
+
+    /**
+     * Players can type their name in a different case than their account was created with
+     */
+    private fun storedName(username: String) = accountDefinitions.getByAccount(username)?.accountName ?: username
+
+    private fun updateLastLogin(player: Player, client: Client) {
+        // The client counts days from 27 February 2002
+        player["last_login_day"] = TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis()).toInt() - 11745
+        player["last_login_address"] = client.address
+    }
+
+    private fun ipv4(address: String): Int {
+        val parts = address.split('.').map { it.toIntOrNull() ?: return 0 }
+        if (parts.size != 4 || parts.any { it !in 0..255 }) {
+            return 0
+        }
+        return parts.fold(0) { value, part -> (value shl 8) or part }
     }
 
     override fun available(email: String): Int {
@@ -129,6 +395,19 @@ class PlayerAccountLoader(
             player
         } ?: return RegistrationResponse.EMAIL_IN_USE
         try {
+            val placeholder = player.name
+            val reserved = !worlds.shared || reserveName(player)
+            if (!reserved || player.name != placeholder) {
+                withContext(gameContext) {
+                    accountDefinitions.remove(name)
+                    if (reserved) {
+                        accountDefinitions.add(player)
+                    }
+                }
+            }
+            if (!reserved) {
+                return RegistrationResponse.EMAIL_IN_USE
+            }
             if (!storage.create(player.copy())) {
                 withContext(gameContext) {
                     accountDefinitions.remove(name)
@@ -142,9 +421,27 @@ class PlayerAccountLoader(
             }
             return RegistrationResponse.UNAVAILABLE
         }
+        worlds.send("account", name)
         AuditLog.info("registered $name from $hostname")
         logger.info { "Account registered for $name." }
         return RegistrationResponse.SUCCESS
+    }
+
+    /**
+     * Gives players who are yet to pick a name another placeholder if theirs is used on another world
+     * @return false if the name [player] should have belongs to someone else
+     */
+    private suspend fun reserveName(player: Player): Boolean {
+        val tried = mutableSetOf<String>()
+        while (!worlds.reserveName(player.name, player.accountName)) {
+            if (!player["choose_name", false]) {
+                return false
+            }
+            tried.add(player.name.lowercase())
+            val base = DisplayNames.sanitise(RegistrationValidator.localPart(player.accountName))
+            player["display_name"] = DisplayNames.unique(base) { it.lowercase() in tried || accountDefinitions.taken(it) }
+        }
+        return true
     }
 
     private fun banned(variables: Map<String, Any>): Boolean {
@@ -165,6 +462,7 @@ class PlayerAccountLoader(
             }
             if (!accounts.index(player)) {
                 logger.warn { "Error setting up account" }
+                worlds.release(player.accountName)
                 client.disconnect(Response.WORLD_FULL)
                 return@withContext
             }
@@ -173,5 +471,16 @@ class PlayerAccountLoader(
             accounts.spawn(player, client)
             AuditLog.event(player, "connected", player.tile)
         }
+    }
+
+    private companion object {
+        private const val WAIT_MS = 50L
+
+        // The client starts a new connection if it hasn't had a response after 5 seconds
+        private const val DEPART_MS = 3_000L
+        private const val CLAIM_MS = 1_500L
+
+        /** Long enough for another world to say an account is leaving */
+        private const val NOTICE_MS = 500L
     }
 }

@@ -2,9 +2,12 @@ package world.gregs.voidps.engine.client
 
 import io.mockk.*
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import world.gregs.voidps.engine.client.variable.BooleanValues
@@ -17,6 +20,7 @@ import world.gregs.voidps.engine.data.definition.VariableDefinitions
 import world.gregs.voidps.engine.data.exchange.Claim
 import world.gregs.voidps.engine.data.exchange.OpenOffers
 import world.gregs.voidps.engine.data.exchange.PriceHistory
+import world.gregs.voidps.engine.entity.character.player.Lobby
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.Players
 import world.gregs.voidps.engine.entity.character.player.chat.clan.Clan
@@ -28,7 +32,10 @@ import world.gregs.voidps.network.login.Registration
 import world.gregs.voidps.network.login.protocol.encode.login
 import world.gregs.voidps.network.login.registration.RegistrationResponse
 import world.gregs.voidps.type.Tile
+import java.io.IOException
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -42,6 +49,7 @@ internal class PlayerAccountLoaderTest : KoinMock() {
     private lateinit var accounts: AccountManager
     private lateinit var definitions: AccountDefinitions
     private lateinit var loader: PlayerAccountLoader
+    private val lobbyStorage: LobbyStorage = mockk(relaxed = true)
     private var playerSave: PlayerSave? = null
     private val saved = mutableMapOf<String, PlayerSave>()
     private var createResult: Boolean? = null
@@ -53,7 +61,7 @@ internal class PlayerAccountLoaderTest : KoinMock() {
         saved.clear()
         createResult = null
         createException = null
-        Settings.load(mapOf("accounts.registration" to "true"))
+        Settings.load(mapOf("accounts.registration" to "true", "development.accountCreation" to "false"))
         VariableDefinitions.set(
             mapOf(
                 "display_name" to VariableDefinition.CustomVariableDefinition(StringValues, null, persistent = true),
@@ -104,7 +112,7 @@ internal class PlayerAccountLoaderTest : KoinMock() {
             override fun accounts(): List<PlayerSave> = listOfNotNull(playerSave)
         }
         saveQueue = SaveQueue(storage, scope = TestScope())
-        definitions = AccountDefinitions(mutableMapOf("name" to AccountDefinition("name", "oldName", "", "hash")), mutableMapOf("accountname" to "name"))
+        definitions = AccountDefinitions(mutableMapOf("name" to AccountDefinition("accountName", "name", "", "hash")), mutableMapOf("accountname" to "name"))
         accounts = mockk(relaxed = true)
         // Mirrors AccountManager.create: an explicit display name, otherwise a placeholder for email accounts
         every { accounts.create(any(), any(), any()) } answers {
@@ -118,7 +126,12 @@ internal class PlayerAccountLoaderTest : KoinMock() {
                 }
             }
         }
-        loader = PlayerAccountLoader(queue, storage, accounts, saveQueue, definitions, UnconfinedTestDispatcher())
+        loader = PlayerAccountLoader(queue, storage, accounts, saveQueue, definitions, UnconfinedTestDispatcher(), lobbyStorage)
+    }
+
+    @AfterEach
+    fun teardown() {
+        Lobby.clear()
     }
 
     @Test
@@ -267,14 +280,287 @@ internal class PlayerAccountLoaderTest : KoinMock() {
     }
 
     @Test
-    fun `Can't login if account is being saved`() = runTest {
+    fun `Login waits for the account to be saved`() = runTest {
+        saveQueue = SaveQueue(storage, scope = backgroundScope)
+        loader = PlayerAccountLoader(queue, storage, accounts, saveQueue, definitions, UnconfinedTestDispatcher(testScheduler), lobbyStorage)
+        playerSave = save()
+        saveQueue.save(Player(accountName = "name"))
+        every { accounts.index(any()) } returns true
+        val client: Client = mockk(relaxed = true)
+        backgroundScope.launch {
+            delay(1200)
+            saveQueue.run()
+        }
+
+        assertNotNull(loader.load(client, "name", "pass", 2))
+
+        assertFalse(saveQueue.saving("name"))
+        assertTrue(testScheduler.currentTime >= 1200)
+        coVerify(exactly = 0) { client.disconnect(any()) }
+    }
+
+    @Test
+    fun `Can't login if account is still being saved`() = runTest {
         saveQueue.save(Player(accountName = "name"))
         val client: Client = mockk(relaxed = true)
 
-        val instructions = loader.load(client, "name", "pass", 2)
-        assertNull(instructions)
-        coVerify { client.disconnect(Response.ACCOUNT_ONLINE) }
+        assertNull(loader.load(client, "name", "pass", 2))
+        assertNull(loader.loadLobby(client, "name", "pass"))
+
+        coVerify(exactly = 2) { client.disconnect(Response.TRANSFERRING_PROFILE, any()) }
     }
+
+    @Test
+    fun `Account isn't loaded while another world is using it`() = runTest {
+        playerSave = save()
+        val client: Client = mockk(relaxed = true)
+        val worlds = shareAccounts()
+        coEvery { worlds.claim("name") } returns Worlds.Claim.Online
+
+        assertNull(loader.load(client, "name", "hash", 2))
+        assertNull(loader.loadLobby(client, "name", "hash"))
+
+        coVerify(exactly = 2) { client.disconnect(Response.ACCOUNT_ONLINE) }
+        verify(exactly = 0) { worlds.release(any()) }
+    }
+
+    @Test
+    fun `Login waits for another world to save the account`() = runTest {
+        playerSave = save()
+        val client: Client = mockk(relaxed = true)
+        val worlds = shareAccounts()
+        coEvery { worlds.claim("name") } returnsMany listOf(Worlds.Claim.Online, Worlds.Claim.Leaving, Worlds.Claim.Leaving, Worlds.Claim.Granted)
+
+        assertNotNull(loader.loadLobby(client, "name", "hash"))
+    }
+
+    @Test
+    fun `Client is told to try again when another world is slow to save the account`() = runTest {
+        playerSave = save()
+        val client: Client = mockk(relaxed = true)
+        val worlds = shareAccounts()
+        coEvery { worlds.claim("name") } returns Worlds.Claim.Leaving
+
+        assertNull(loader.load(client, "name", "hash", 2))
+
+        coVerify { client.disconnect(Response.TRANSFERRING_PROFILE, 0) }
+    }
+
+    @Test
+    fun `Account is released when it can't be used`() = runTest {
+        playerSave = save(mapOf("banned_until" to Int.MAX_VALUE))
+        val client: Client = mockk(relaxed = true)
+        val worlds = shareAccounts()
+        coEvery { worlds.claim("name") } returns Worlds.Claim.Granted
+
+        assertNull(loader.load(client, "name", "hash", 2))
+        assertNull(loader.loadLobby(client, "name", "hash"))
+
+        verify(exactly = 2) { worlds.release("name") }
+    }
+
+    @Test
+    fun `Account is released when loading fails`() = runTest {
+        storage = object : Storage by storage {
+            override fun load(accountName: String) = throw IOException("Connection lost")
+        }
+        val client: Client = mockk(relaxed = true)
+        val worlds = shareAccounts()
+        coEvery { worlds.claim("name") } returns Worlds.Claim.Granted
+
+        assertFailsWith<IOException> { loader.load(client, "name", "hash", 2) }
+        assertFailsWith<IOException> { loader.loadLobby(client, "name", "hash") }
+
+        verify(exactly = 2) { worlds.release("name") }
+        assertTrue(locks.tryLock("name"))
+    }
+
+    @Test
+    fun `Other worlds are told about accounts created by logging in`() = runTest {
+        Settings.load(mapOf("development.accountCreation" to "true"))
+        val client: Client = mockk(relaxed = true)
+        val worlds = shareAccounts()
+        coEvery { worlds.claim("Newbie") } returns Worlds.Claim.Granted
+
+        assertNotNull(loader.load(client, "Newbie", "hash", 2))
+
+        assertEquals("Newbie", saved["newbie"]?.name)
+        verify(exactly = 1) { worlds.send("account", "Newbie") }
+    }
+
+    @Test
+    fun `Password changed by another world while waiting is refused`() = runTest {
+        playerSave = save().copy(password = "new")
+        val client: Client = mockk(relaxed = true)
+        val worlds = shareAccounts()
+        coEvery { worlds.claim("name") } returns Worlds.Claim.Granted
+
+        assertNull(loader.load(client, "name", "hash", 2))
+        assertNull(loader.loadLobby(client, "name", "hash"))
+
+        coVerify(exactly = 2) { client.disconnect(Response.INVALID_CREDENTIALS) }
+        verify(exactly = 2) { worlds.release("name") }
+    }
+
+    @Test
+    fun `Argon2 password is replaced when logging in to a shared world`() = runTest {
+        definitions = AccountDefinitions(mutableMapOf("shown" to AccountDefinition("name", "Shown", "", "\$argon2i\$old")), mutableMapOf("name" to "Shown"))
+        playerSave = save(mapOf("display_name" to "Shown")).copy(password = "\$argon2i\$old")
+        val client: Client = mockk(relaxed = true)
+        val worlds = shareAccounts()
+        coEvery { worlds.claim("name") } returns Worlds.Claim.Granted
+
+        assertNotNull(loader.loadLobby(client, "name", "new_bcrypt"))
+        assertNotNull(loader.load(client, "name", "new_bcrypt", 2))
+
+        assertEquals("new_bcrypt", definitions.getByAccount("name")?.passwordHash)
+        verify { accounts.setup(match { it.passwordHash == "new_bcrypt" }, any(), any(), any()) }
+    }
+
+    @Test
+    fun `Names used on another world aren't given to new accounts`() = runTest {
+        val worlds = shareAccounts()
+        coEvery { worlds.reserveName("Bob", any()) } returns false
+        coEvery { worlds.reserveName("Bob2", any()) } returns false
+
+        assertEquals(RegistrationResponse.EMAIL_IN_USE, loader.create("Bob", "hash", displayName = null, hostname = "localhost"))
+        assertNull(definitions.getByAccount("bob"))
+        assertEquals(RegistrationResponse.EMAIL_IN_USE, loader.create("jim@example.com", "hash", displayName = "Bob", hostname = "localhost"))
+        assertTrue(saved.isEmpty())
+
+        assertEquals(RegistrationResponse.SUCCESS, loader.create("bob@example.com", "hash", displayName = null, hostname = "localhost"))
+        assertEquals("Bob3", saved["bob@example.com"]?.variables?.get("display_name"))
+        assertEquals("bob@example.com", definitions.get("Bob3")?.accountName)
+        assertNull(definitions.get("Bob"))
+    }
+
+    @Test
+    fun `Slow claim is still used`() = runTest {
+        playerSave = save()
+        val client: Client = mockk(relaxed = true)
+        val worlds = shareAccounts()
+        coEvery { worlds.claim("name") } coAnswers {
+            delay(3000)
+            Worlds.Claim.Granted
+        }
+
+        assertNotNull(loader.loadLobby(client, "name", "hash"))
+        verify(exactly = 0) { worlds.release(any()) }
+    }
+
+    @Test
+    fun `Login waits for the account to be edited`() = runTest {
+        playerSave = save()
+        val client: Client = mockk(relaxed = true)
+        val worlds = shareAccounts()
+        coEvery { worlds.claim("name") } returns Worlds.Claim.Granted
+        locks.lock("name")
+
+        assertNull(loader.loadLobby(client, "name", "hash"))
+        coVerify(exactly = 0) { worlds.claim(any()) }
+        coVerify { client.disconnect(Response.TRANSFERRING_PROFILE, 0) }
+
+        launch {
+            delay(200)
+            locks.unlock("name")
+        }
+        assertNotNull(loader.loadLobby(client, "name", "hash"))
+    }
+
+    @Test
+    fun `Session isn't given up by leaving the lobby until the account was edited`() = runTest {
+        playerSave = save()
+        val leave = slot<suspend () -> Unit>()
+        val client: Client = mockk(relaxed = true)
+        every { client.onDisconnecting(capture(leave)) } just Runs
+        val worlds = shareAccounts()
+        coEvery { worlds.claim("name") } returns Worlds.Claim.Granted
+        loader.loadLobby(client, "name", "hash")
+        locks.lock("name")
+
+        val left = launch { leave.captured() }
+        delay(500)
+        verify(exactly = 0) { worlds.release(any()) }
+
+        locks.unlock("name")
+        left.join()
+        verify(exactly = 1) { worlds.release("name") }
+    }
+
+    private val locks = AccountLocks()
+
+    private fun shareAccounts(): Worlds {
+        val worlds: Worlds = mockk(relaxed = true)
+        every { worlds.shared } returns true
+        every { worlds.list() } returns worldList()
+        coEvery { worlds.reserveName(any(), any()) } returns true
+        loader = PlayerAccountLoader(queue, storage, accounts, saveQueue, definitions, UnconfinedTestDispatcher(), lobbyStorage, worlds, locks)
+        return worlds
+    }
+
+    @Test
+    fun `Login waits for changes made in the lobby`() = runTest {
+        playerSave = save()
+        val client: Client = mockk(relaxed = true)
+
+        loader.load(client, "name", "pass", 2)
+
+        coVerify { lobbyStorage.await("name") }
+    }
+
+    @Test
+    fun `Name typed in a different case waits for the same account`() = runTest {
+        definitions.add(Player(accountName = "name"))
+        saveQueue.save(Player(accountName = "name"))
+        playerSave = save()
+        val client: Client = mockk(relaxed = true)
+
+        assertNull(loader.load(client, "Name", "pass", 2))
+        assertNull(loader.loadLobby(client, "NAME", "pass"))
+
+        coVerify(exactly = 2) {
+            lobbyStorage.await("name")
+            client.disconnect(Response.TRANSFERRING_PROFILE, 0)
+        }
+    }
+
+    @Test
+    fun `Lobby login doesn't enter the world`() = runTest {
+        val client: Client = mockk(relaxed = true)
+        playerSave = save()
+
+        assertNotNull(loader.loadLobby(client, "name", "pass"))
+
+        assertNotNull(Lobby.find("name"))
+        assertNull(Players.find("name"))
+        verify(exactly = 0) {
+            accounts.index(any())
+            accounts.spawn(any(), any())
+        }
+        coVerify(exactly = 0) { queue.await() }
+    }
+
+    @Test
+    fun `Lobby rejects banned accounts`() = runTest {
+        val client: Client = mockk(relaxed = true)
+        playerSave = save(mapOf("banned_until" to Int.MAX_VALUE))
+
+        assertNull(loader.loadLobby(client, "name", "pass"))
+
+        coVerify { client.disconnect(Response.ACCOUNT_DISABLED) }
+    }
+
+    @Test
+    fun `Lobby rejects unknown accounts when creation is disabled`() = runTest {
+        val client: Client = mockk(relaxed = true)
+
+        assertNull(loader.loadLobby(client, "name", "pass"))
+
+        coVerify { client.disconnect(Response.INVALID_CREDENTIALS) }
+        assertTrue(saved.isEmpty())
+    }
+
+    private fun save(variables: Map<String, Any> = emptyMap()) = PlayerSave("name", "hash", Tile.EMPTY, intArrayOf(), emptyList(), intArrayOf(), true, intArrayOf(), intArrayOf(), variables, emptyMap(), emptyMap(), emptyList(), arrayOf(), emptyList(), emptyMap(), emptyMap(), emptyList())
 
     @Test
     fun `Connect initiates and awaits spawn`() = runTest {

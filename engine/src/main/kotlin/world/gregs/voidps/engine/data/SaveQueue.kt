@@ -15,11 +15,14 @@ class SaveQueue(
     private val botStorage: Storage = storage,
     // SupervisorJob so a failed save doesn't cancel the scope and kill future saves
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+    private val worlds: Worlds = Worlds.Single,
     private val retryMillis: Long = TimeUnit.MINUTES.toMillis(Settings["storage.save.retryMinutes", 5].toLong()),
 ) : Runnable {
     private val pending = ConcurrentHashMap<String, PlayerSave>()
     private val failing = ConcurrentHashMap<String, Long>()
     private val bots = ConcurrentHashMap.newKeySet<String>()
+    private val leaving = ConcurrentHashMap.newKeySet<String>()
+    private val changed = ConcurrentHashMap.newKeySet<String>()
     private val logger = InlineLogger()
     private var job: Job? = null
 
@@ -142,15 +145,29 @@ class SaveQueue(
     private fun clearPending(accounts: List<PlayerSave>) {
         for (account in accounts) {
             bots.remove(account.name)
-            pending.computeIfPresent(account.name) { _, current ->
-                if (current === account) null else current
+            pending.computeIfPresent(account.name) { name, current ->
+                if (current !== account) {
+                    return@computeIfPresent current
+                }
+                if (changed.remove(name)) {
+                    worlds.send("account", name)
+                }
+                // Before it stops counting as saving, as then it can be claimed again
+                if (leaving.remove(name)) {
+                    worlds.release(name)
+                }
+                null
             }
         }
     }
 
     fun save(player: Player) {
         val bot = player.contains("bot")
-        if ((bot && !saveBots) || Settings["storage.disabled", false]) {
+        if (bot && !saveBots) {
+            return
+        }
+        if (Settings["storage.disabled", false]) {
+            worlds.release(player.accountName)
             return
         }
         val save = player.copy()
@@ -158,6 +175,11 @@ class SaveQueue(
             bots.add(save.name)
         }
         pending[player.accountName] = save
+        if (!bot && player["logged_out", false]) {
+            // After it's pending so an earlier save finishing now can't release it before this one is written
+            leaving.add(player.accountName)
+            worlds.leaving(player.accountName)
+        }
     }
 
     /**
@@ -181,6 +203,16 @@ class SaveQueue(
     }
 
     fun saving(name: String) = pending.containsKey(name)
+
+    /**
+     * Tells other worlds that account [name] has changed, once it has been written as they read it from storage
+     */
+    fun announce(name: String) {
+        changed.add(name)
+        if (!saving(name) && changed.remove(name)) {
+            worlds.send("account", name)
+        }
+    }
 
     /**
      * Applies [change] to a save waiting to be written so it isn't lost when that save reaches storage
