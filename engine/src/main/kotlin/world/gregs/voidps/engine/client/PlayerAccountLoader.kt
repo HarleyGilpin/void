@@ -113,14 +113,18 @@ class PlayerAccountLoader(
                     return null
                 }
                 // Other worlds only know about accounts which have been saved
-                if (storage.create(player.copy())) {
-                    worlds.send("account", username)
+                if (!storage.create(player.copy())) {
+                    // Someone else has just registered it, their password has to be checked first
+                    client.disconnect(Response.COULD_NOT_COMPLETE_LOGIN)
+                    return null
                 }
+                worlds.send("account", username)
             }
-        } else if (player.passwordHash != passwordHash) {
+        } else if (player.passwordHash.startsWith("\$argon2")) {
+            // Any other could have been changed since the password was checked
             logger.info { "Upgrading password hash for $username" }
             player.passwordHash = passwordHash
-            accountDefinitions.getByAccount(username)?.passwordHash = passwordHash
+            accountDefinitions.changePassword(username, passwordHash)
         }
         if (worlds.shared) {
             withContext(gameContext) { accountDefinitions.refreshClan(player) }
