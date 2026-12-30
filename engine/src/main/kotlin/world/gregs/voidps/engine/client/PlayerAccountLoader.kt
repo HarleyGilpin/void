@@ -218,12 +218,17 @@ class PlayerAccountLoader(
     }
 
     /**
-     * @param passwordHash the password was checked against, which another world can have changed while waiting for the save
+     * @param passwordHash the password was checked against, a new one if there wasn't an account yet. It can have been
+     * changed or the account registered by someone else since.
      * @return false if the [client] was turned away
      */
     private suspend fun allowed(client: Client, save: PlayerSave, passwordHash: String): Boolean {
-        // Argon2 hashes are replaced on login, so never match
-        if (worlds.shared && !save.password.startsWith("\$argon2") && save.password != passwordHash) {
+        val known = password(save.name)
+        // Argon2 hashes are replaced on login, so what was checked never matches one
+        val argon2 = save.password.startsWith("\$argon2") && save.password == known
+        // Without other worlds storage can still be changed from outside, which logins only follow after a reload
+        val checked = save.password == passwordHash || argon2 || !worlds.shared && known == passwordHash
+        if (!checked) {
             client.disconnect(Response.INVALID_CREDENTIALS)
             return false
         }
