@@ -137,12 +137,12 @@ sealed class ActionParser {
     }
 
     object PickupAmmoParser : ActionParser() {
-        override val optional = setOf("radius", "if")
+        override val optional = setOf("radius", "if", "own")
 
         override fun parse(map: Map<String, Any>): BotAction {
             val radius = map["radius"] as? Int ?: 8
             radiusCheck(radius)
-            return BotPickupAmmo(radius, requirement(map, "if").singleOrNull())
+            return BotPickupAmmo(radius, requirement(map, "if").singleOrNull(), map["own"] as? Boolean ?: false)
         }
     }
 
@@ -322,7 +322,7 @@ sealed class ActionParser {
 
     object InteractObjectParser : ActionParser() {
         override val required = setOf("option", "id", "success")
-        override val optional = setOf("delay", "radius", "x", "y", "if")
+        override val optional = setOf("delay", "radius", "x", "y", "if", "interrupt")
 
         override fun parse(map: Map<String, Any>): BotAction {
             val option = map["option"] as String
@@ -334,7 +334,8 @@ sealed class ActionParser {
             val x = map["x"] as? Int
             val y = map["y"] as? Int
             val condition = requirement(map, "if").singleOrNull()
-            return BotInteractObject(option, id, delay, success, radius, x, y, condition)
+            val interrupt = map["interrupt"] as? Boolean ?: false
+            return BotInteractObject(option, id, delay, success, radius, x, y, condition, interrupt)
         }
     }
 
@@ -383,6 +384,12 @@ sealed class ActionParser {
             require(max >= ticks) { "Wait max_ticks must be at least ticks." }
             return BotWait(ticks, condition = requirement(map, "if").singleOrNull(), maxTicks = max)
         }
+    }
+
+    object StealingCreationParser : ActionParser() {
+        override val required = setOf("role")
+        override val optional = setOf("style")
+        override fun parse(map: Map<String, Any>) = BotStealingCreation(map["role"] as String, map["style"] as? String ?: "melee")
     }
 
     object EnterParser : ActionParser() {
@@ -488,6 +495,7 @@ sealed class ActionParser {
             "enter" to EnterParser,
             "firemaking" to Firemaking,
             "fletch_logs" to FletchLogsParser,
+            "stealing_creation" to StealingCreationParser,
         )
     }
 }

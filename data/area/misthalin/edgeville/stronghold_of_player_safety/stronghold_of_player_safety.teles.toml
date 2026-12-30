@@ -5,7 +5,7 @@ tile = { x = 3171, y = 4272, level = 3 }
 to = { x = 3174, y = 4273, level = 2 }
 
 # 12354 stronghold_of_player_safety
-[29358]
+[di1_ladder_outside_to_underground]
 option = "Climb-down"
 tile = { x = 3088, y = 3571 }
 to = { x = 3089, y = 9971 }
@@ -75,8 +75,3 @@ to = { x = 3077, y = 4235 }
 option = "Leave"
 tile = { x = 3082, y = 4228 }
 to = { x = 3074, y = 3456 }
-
-[stronghold_of_player_safety_jail_door_locked_2]
-option = "Open"
-tile = { x = 3178, y = 4266 }
-to = { x = 3177, y = 4269, level = 2 }

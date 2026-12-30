@@ -8,6 +8,7 @@ import content.skill.summoning.pet.pet
 import content.skill.summoning.pet.updatePetInterface
 import net.pearx.kasechange.toLowerSpaceCase
 import org.rsmod.game.pathfinder.StepValidator
+import org.rsmod.game.pathfinder.collision.CollisionStrategies
 import world.gregs.voidps.cache.definition.data.NPCDefinition
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
@@ -69,9 +70,12 @@ fun Player.summonFamiliar(familiar: NPCDefinition, restart: Boolean) {
 
     val familiarNpc = NPCs.add(familiar.stringId, tile)
     familiarNpc.mode = Follow(familiarNpc, this)
-    queue("summon_familiar", 2) {
-        follower = familiarNpc
-        familiarNpc.ownerIndex = index
+    follower = familiarNpc
+    familiarNpc.ownerIndex = index
+    queue("summon_familiar", 1) {
+        if (follower != familiarNpc) {
+            return@queue
+        }
         familiarNpc.anim("${familiarNpc.id.removeSuffix("_familiar")}_spawn")
         familiarNpc.gfx("summon_familiar_size_${familiarNpc.size}")
         // Tells the cast button on familiar_details how many points this familiar's special costs.
@@ -98,6 +102,8 @@ fun Player.summonFamiliar(familiar: NPCDefinition, restart: Boolean) {
 fun Player.dismissFamiliar(removeNpc: Boolean = true) {
     dropBeastOfBurdenItems()
     removeFamiliarFarmingBoost()
+    // The squirrel ears minions share the follower slot; does nothing for other followers
+    timers.stop("squirrel_minions")
     if (removeNpc) {
         NPCs.remove(follower)
     }
@@ -338,7 +344,7 @@ class Summoning : Script {
             renewSummoningPoints(target)
         }
 
-        itemOption("Summon", "*_pouch") { option ->
+        itemOption("Summon", "*_pouch,sacred_clay_pouch_class_*") { option ->
             val blocked: String? = get("no_summoning_message")
             if (blocked != null) {
                 message(blocked)
@@ -363,7 +369,15 @@ class Summoning : Script {
                 message("You do not have enough summoning points to summon this familiar.")
                 return@itemOption
             }
+            val steps: StepValidator = get()
+            if (familiar.size > 1 && tile.spiral(familiar.size).asSequence().none { steps.canFit(it, CollisionStrategies.Normal, familiar.size, 0) }) {
+                message("The spirit in this pouch is too big to summon here. You will need to move to a larger area.")
+                return@itemOption
+            }
             summonFamiliar(familiar, false)
+            if (familiar["summoning_beast_of_burden_capacity", 0] > 0) {
+                message("Note: anything your familiar is carrying when it disappears will be placed on the floor.")
+            }
             inventory.remove(option.item.id)
             levels.drain(Skill.Summoning, summonCost)
             set("summoning_special_points_remaining", 60)

@@ -1,11 +1,14 @@
 package content.skill.summoning
 
 import content.area.wilderness.inMultiCombat
+import content.area.wilderness.inPvp
 import content.area.wilderness.inWilderness
 import content.entity.combat.Target
 import content.entity.combat.target
 import content.entity.effect.clearTransform
 import content.entity.effect.transform
+import content.minigame.castle_wars.CastleWars
+import content.minigame.duel_arena.duel
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.data.definition.CombatDefinitions
@@ -84,8 +87,9 @@ fun Player.assistFamiliar(target: Character) {
 
 /**
  * Transforms a combat familiar to its PvP variant (npc id + 1, the form carrying the "Attack"
- * option) while in the wilderness so enemy players can target it, and reverts otherwise. Safe to
- * call on summon, call, and on entering/leaving the wilderness.
+ * option) while in the wilderness, a PvP area, a Castle Wars game or a duel
+ * allowing familiars so enemy players can target it, and reverts
+ * otherwise. Safe to call on summon, call, and on entering/leaving any of them.
  */
 fun Player.updateFamiliarPvpForm() {
     val familiar = follower ?: return
@@ -93,7 +97,8 @@ fun Player.updateFamiliarPvpForm() {
         return
     }
     val variant = "${familiar.id}_combat"
-    if (inWilderness && NPCDefinitions.contains(variant)) {
+    val pvp = inWilderness || inPvp || CastleWars.playingTeam(this) != null || duel?.hasRule("summoning") == true
+    if (pvp && NPCDefinitions.contains(variant)) {
         if (familiar.transform != variant) {
             familiar.transform(variant)
         }
@@ -146,7 +151,11 @@ class FamiliarCombat :
         // fighting familiar alone, so it only picks a new target once its own is dead/gone.
         combatAttack { assistFamiliar(it.target) }
 
-        variableSet("in_wilderness") { _, _, _ ->
+        variableSet("in_wilderness,in_pvp") { _, _, _ ->
+            updateFamiliarPvpForm()
+        }
+
+        variableSet("castle_wars_playing") { _, _, _ ->
             updateFamiliarPvpForm()
         }
     }
