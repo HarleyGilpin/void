@@ -1,6 +1,5 @@
 package content.minigame.stealing_creation
 
-import content.bot.isBot
 import content.entity.player.dialogue.Confused
 import content.entity.player.dialogue.Happy
 import content.entity.player.dialogue.Neutral
@@ -31,11 +30,6 @@ class Mystic : Script {
 
     init {
         npcOperate("Talk-to", "mystic") {
-            // Bots are here to be put on a team, they're spared the conversation
-            if (isBot) {
-                StealingCreationLobby.assign(this)
-                return@npcOperate
-            }
             npc<Neutral>("Greetings, adventurer.")
             mainMenu()
         }
@@ -77,7 +71,6 @@ class Mystic : Script {
         }
         statement("You are teleported into one of the free-for-all enclosures.")
         statement("The mystic assigns you a team.")
-        StealingCreationLobby.assign(this)
     }
 
     private suspend fun Player.canHelpMenu() {

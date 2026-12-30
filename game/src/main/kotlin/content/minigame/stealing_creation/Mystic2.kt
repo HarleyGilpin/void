@@ -64,7 +64,6 @@ class Mystic2 : Script {
         }
         statement("You are teleported into one of the free-for-all enclosures.")
         statement("The mystic assigns you a team.")
-        StealingCreationLobby.assign(this)
     }
 
     private suspend fun Player.primordialRealmQuestions() {

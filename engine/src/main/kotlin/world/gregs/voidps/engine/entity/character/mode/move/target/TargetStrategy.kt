@@ -2,7 +2,6 @@ package world.gregs.voidps.engine.entity.character.mode.move.target
 
 import org.rsmod.game.pathfinder.LineValidator
 import org.rsmod.game.pathfinder.reach.ReachStrategy
-import world.gregs.voidps.engine.client.variable.hasClock
 import world.gregs.voidps.engine.entity.character.Character
 import world.gregs.voidps.engine.entity.character.mode.move.hasLineOfSight
 import world.gregs.voidps.engine.entity.character.npc.NPC
@@ -61,7 +60,7 @@ interface TargetStrategy {
     )
 
     companion object {
-        fun noRun(character: Character) = character is Player && (character.equipped(EquipSlot.Weapon).id == "stone_bowl" || character.equipped(EquipSlot.Hat).id.contains("bedsheet") || character.hasClock("walk_only"))
+        fun noRun(character: Character) = character is Player && (character.equipped(EquipSlot.Weapon).id == "stone_bowl" || character.equipped(EquipSlot.Hat).id.contains("bedsheet"))
 
         operator fun <T : Any> invoke(source: Character, entity: T): TargetStrategy = when (entity) {
             is Tile -> TileTargetStrategy(entity)

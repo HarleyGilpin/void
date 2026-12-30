@@ -8,9 +8,7 @@ class Resting : Script {
 
     init {
         interfaceOption("Rest", id = "energy_orb:*") {
-            if (get("stealing_creation_fog", false)) {
-                message("You cannot rest in this form")
-            } else if (get("movement", "walk") == "rest") {
+            if (get("movement", "walk") == "rest") {
                 message("You are already resting.")
             } else {
                 mode = Rest(this, -1)

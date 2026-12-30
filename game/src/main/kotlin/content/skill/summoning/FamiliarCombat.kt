@@ -1,7 +1,6 @@
 package content.skill.summoning
 
 import content.area.wilderness.inMultiCombat
-import content.area.wilderness.inPvp
 import content.area.wilderness.inWilderness
 import content.entity.combat.Target
 import content.entity.combat.target
@@ -85,8 +84,8 @@ fun Player.assistFamiliar(target: Character) {
 
 /**
  * Transforms a combat familiar to its PvP variant (npc id + 1, the form carrying the "Attack"
- * option) while in the wilderness or a PvP area so enemy players can target it, and reverts otherwise.
- * Safe to call on summon, call, and on entering/leaving the wilderness or PvP area.
+ * option) while in the wilderness so enemy players can target it, and reverts otherwise. Safe to
+ * call on summon, call, and on entering/leaving the wilderness.
  */
 fun Player.updateFamiliarPvpForm() {
     val familiar = follower ?: return
@@ -94,7 +93,7 @@ fun Player.updateFamiliarPvpForm() {
         return
     }
     val variant = "${familiar.id}_combat"
-    if ((inWilderness || inPvp) && NPCDefinitions.contains(variant)) {
+    if (inWilderness && NPCDefinitions.contains(variant)) {
         if (familiar.transform != variant) {
             familiar.transform(variant)
         }
@@ -147,7 +146,7 @@ class FamiliarCombat :
         // fighting familiar alone, so it only picks a new target once its own is dead/gone.
         combatAttack { assistFamiliar(it.target) }
 
-        variableSet("in_wilderness,in_pvp") { _, _, _ ->
+        variableSet("in_wilderness") { _, _, _ ->
             updateFamiliarPvpForm()
         }
     }
