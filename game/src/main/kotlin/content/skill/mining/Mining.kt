@@ -4,6 +4,7 @@ import content.activity.shooting_star.ShootingStarHandler
 import content.area.fremennik_province.miscellania.KingdomHelp
 import content.entity.player.bank.bank
 import content.entity.player.bank.ownsItem
+import content.minigame.tai_bwo_wannai_cleanup.JungleHacking
 import content.quest.questCompleted
 import content.skill.constitution.drink.jujuBank
 import content.skill.summoning.familiarBoost
@@ -229,6 +230,10 @@ class Mining : Script {
         }
         if (obj.id.startsWith("mineral_deposit_")) {
             return false
+        }
+        if (obj.id.startsWith("gem_rock_tai_bwo_wannai_")) {
+            JungleHacking.depleteGemRock(obj)
+            return true
         }
         val life = ore.int("life")
         if (life < 0) {
