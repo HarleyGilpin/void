@@ -27,8 +27,10 @@ import world.gregs.voidps.engine.entity.Spawn
 import world.gregs.voidps.engine.entity.World
 import world.gregs.voidps.engine.entity.character.npc.*
 import world.gregs.voidps.engine.entity.character.npc.hunt.Hunting
+import world.gregs.voidps.engine.entity.character.player.Lobby
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.Players
+import world.gregs.voidps.engine.entity.character.player.RemotePlayers
 import world.gregs.voidps.engine.entity.item.Item
 import world.gregs.voidps.engine.entity.item.floor.FloorItem
 import world.gregs.voidps.engine.entity.item.floor.FloorItems
@@ -124,7 +126,6 @@ abstract class WorldTest : KoinTest {
     fun createNPC(id: String, tile: Tile = Tile.EMPTY, block: (NPC) -> Unit = {}): NPC {
         val npc = NPCs.add(id, tile)
         block.invoke(npc)
-        NPCs.run()
         return npc
     }
 
@@ -215,17 +216,20 @@ abstract class WorldTest : KoinTest {
         if (loadNpcs) {
             NPCSpawnLoader.install(npcSpawns)
             loadNpcSpawns()
-            NPCs.run()
         }
     }
 
     @AfterEach
     fun afterEach() {
         Players.clear()
+        Lobby.clear()
+        RemotePlayers.clear()
         NPCs.clear()
         FloorItems.clear()
         GameObjects.reset()
         World.clear()
+        // Players are equal by index, so a logout finishing late would remove whoever has the same index in the next test
+        get<ConnectionQueue>().clear()
         Settings.clear()
         Instances.reset()
     }
@@ -320,6 +324,9 @@ abstract class WorldTest : KoinTest {
             properties["bots.combat.clan_wars_ffa_safe.count"] = 0
             properties["bots.combat.clan_wars_ffa_dangerous.count"] = 0
             properties["bots.minigame.castle_wars.count"] = 0
+            properties["bots.minigame.stealing_creation.count"] = 0
+            properties["bots.minigame.stealing_creation_hard.count"] = 0
+            properties["bots.minigame.bounty_world.count"] = 0
             properties.remove("world.id")
             properties.remove("world.name")
             properties

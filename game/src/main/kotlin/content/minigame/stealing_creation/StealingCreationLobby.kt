@@ -1,10 +1,13 @@
 package content.minigame.stealing_creation
 
-import content.bot.BotCommands
+import content.bot.Bot
 import content.bot.BotManager
+import content.bot.allocation.BotSpawns
 import content.bot.isBot
 import content.entity.player.dialogue.Neutral
+import content.entity.player.dialogue.type.choice
 import content.entity.player.dialogue.type.npc
+import content.entity.player.modal.tab.EmoteApi
 import content.skill.summoning.follower
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
@@ -24,6 +27,7 @@ import world.gregs.voidps.engine.entity.obj.GameObject
 import world.gregs.voidps.engine.get
 import world.gregs.voidps.engine.inv.equipment
 import world.gregs.voidps.engine.inv.inventory
+import world.gregs.voidps.engine.queue.queue
 import world.gregs.voidps.engine.timer.Timer
 import world.gregs.voidps.engine.timer.epochSeconds
 import world.gregs.voidps.engine.timer.toTicks
@@ -35,25 +39,15 @@ import java.util.concurrent.TimeUnit
  * The free-for-all waiting enclosures. A game starts two minutes after both teams have five players.
  * https://runescape.wiki/w/Stealing_Creation?oldid=5087110#Joining_a_game
  */
-class StealingCreationLobby : Script {
+class StealingCreationLobby :
+    Script,
+    EmoteApi {
 
     init {
+        blockEmotes("Doing an emote in the waiting area might make you miss the start of the game.") { waitingArea(tile) }
+
         objectOperate("Climb-over", "stealing_creation_stile,stealing_creation_stile_2") { (target) ->
-            val team = if (target.id == "stealing_creation_stile") "blue" else "red"
-            if (tile in Areas["stealing_creation_${team}_lobby"]) {
-                climb(this, target, inside = false)
-                return@objectOperate
-            }
-            if (!inventory.isEmpty() || !equipment.isEmpty()) {
-                npc<Neutral>("head_mystic", "You must free yourself of all wordly attachments before you can walk the path between worlds.")
-                return@objectOperate
-            }
-            if (!canJoin(team)) {
-                return@objectOperate
-            }
-            // Joined before climbing so players clicking at the same time are balanced
-            join(this, team)
-            climb(this, target, inside = true)
+            climbStile(target)
         }
 
         exited("stealing_creation_blue_lobby") {
@@ -78,7 +72,7 @@ class StealingCreationLobby : Script {
 
         // A server that stops saves those waiting inside a pen they're no longer listed for
         playerSpawn {
-            if (tile in Areas["stealing_creation_blue_lobby"] || tile in Areas["stealing_creation_red_lobby"] || tile in Areas["stealing_creation_clan_lobby"]) {
+            if (waitingArea(tile)) {
                 tele(Areas["stealing_creation_exit"].random())
             }
         }
@@ -93,7 +87,7 @@ class StealingCreationLobby : Script {
                 }
                 return@teleportTakeOff false
             }
-            if (tile in Areas["stealing_creation_blue_lobby"] || tile in Areas["stealing_creation_red_lobby"] || tile in Areas["stealing_creation_clan_lobby"]) {
+            if (waitingArea(tile)) {
                 message("A magical force prevents you from teleporting from the waiting area.") // TODO proper message
                 return@teleportTakeOff false
             }
@@ -107,13 +101,34 @@ class StealingCreationLobby : Script {
         }
     }
 
+    private fun waitingArea(tile: Tile) = tile in Areas["stealing_creation_blue_lobby"] || tile in Areas["stealing_creation_red_lobby"] || tile in Areas["stealing_creation_clan_lobby"]
+
+    private suspend fun Player.climbStile(target: GameObject) {
+        val team = if (target.id == "stealing_creation_stile") "blue" else "red"
+        if (tile in Areas["stealing_creation_${team}_lobby"]) {
+            climb(this, target, inside = false)
+            return
+        }
+        if (!inventory.isEmpty() || !equipment.isEmpty()) {
+            npc<Neutral>("head_mystic", "You must free yourself of all wordly attachments before you can walk the path between worlds.")
+            return
+        }
+        if (!canJoin(team)) {
+            return
+        }
+        // Joined before climbing so players clicking at the same time are balanced
+        join(this, team)
+        climb(this, target, inside = true)
+        invite(this)
+    }
+
     companion object {
         /**
          * Climbs [player] over a [stile] into its enclosure or back out of it.
          * Stiles are two tiles deep, climbed from right in front to right beside them; landing on the stile itself left
          * other players' clicks on it without a path. The all-comer enclosures are on the west of theirs, the clan area on the east.
          */
-        suspend fun climb(player: Player, stile: GameObject, inside: Boolean, delay: Int = 60) {
+        suspend fun climb(player: Player, stile: GameObject, inside: Boolean) {
             val west = stile.id != "stealing_creation_clan_stile"
             val outside = Tile(stile.tile.x + if (west) 2 else -1, stile.tile.y)
             val within = Tile(stile.tile.x + if (west) -1 else 2, stile.tile.y)
@@ -125,8 +140,8 @@ class StealingCreationLobby : Script {
             if (StealingCreation.controller(player) != null) {
                 return
             }
-            player.anim("rocks_pile_climb")
-            player.exactMoveDelay(if (inside) within else outside, delay, direction)
+            player.anim("stealing_creation_climb_stile")
+            player.exactMoveDelay(if (inside) within else outside, CLIMB, direction)
         }
 
         /**
@@ -153,9 +168,7 @@ class StealingCreationLobby : Script {
          * Puts [player] in the waiting area of the smaller team, or the weaker one when they're the same size
          */
         fun assign(player: Player) {
-            val blue = waiting("blue").size
-            val red = waiting("red").size
-            val team = if (blue < red || (blue == red && strength("blue") <= strength("red"))) "blue" else "red"
+            val team = weaker(waiting("blue"), waiting("red"))
             if (!player.canJoin(team)) {
                 return
             }
@@ -169,7 +182,51 @@ class StealingCreationLobby : Script {
             }
             player.tele(tile)
             join(player, team)
+            invite(player)
         }
+
+        /**
+         * Offers [player] a place in the game being played from the pens rather than have them wait for the next one.
+         * An addition of ours, the wiki only describes waiting for the next game
+         */
+        private fun invite(player: Player) {
+            if (player.isBot || !player.isWaiting() || running() == null) {
+                return
+            }
+            player.queue("stealing_creation_invite") {
+                choice("There's a game in progress - do you want to join it?") {
+                    // TODO proper message
+                    option("Yes, please!") {
+                        // The game can finish or be left behind while they think about it
+                        val npc = running()
+                        if (npc == null) {
+                            message("It's too late to join that game.") // TODO proper message
+                            return@option
+                        }
+                        if (!isWaiting()) {
+                            return@option
+                        }
+                        leaveLobby("blue")
+                        leaveLobby("red")
+                        // Whichever pen they waited in, they even up the teams
+                        StealingCreation.joinLate(npc, this, weaker(StealingCreation.players(npc, "blue"), StealingCreation.players(npc, "red")))
+                    }
+                    option("No, thanks.")
+                }
+            }
+        }
+
+        private fun Player.isWaiting() = this in waiting("blue") || this in waiting("red")
+
+        /**
+         * The game last started from the pens, while it can still be joined
+         */
+        private fun running(): NPC? = headMystic().get<NPC>("stealing_creation_running")?.takeIf { StealingCreation.joinable(it) }
+
+        /**
+         * The smaller team, or the one with the lower levels when they're the same size
+         */
+        private fun weaker(blue: List<Player>, red: List<Player>) = if (blue.size < red.size || (blue.size == red.size && strength(blue) <= strength(red))) "blue" else "red"
 
         /**
          * Players must bring nothing with them and can't join the bigger team, or the stronger one when sizes are even
@@ -182,14 +239,14 @@ class StealingCreationLobby : Script {
             // Head count first so teams fill evenly, otherwise one strong player locks their team below the minimum
             val size = waiting(team).size
             val enemySize = waiting(enemy).size
-            if (size > enemySize || (size == enemySize && strength(team) > strength(enemy))) {
+            if (size > enemySize || (size == enemySize && strength(waiting(team)) > strength(waiting(enemy)))) {
                 message("This team is too strong for you to join at present.")
                 return false
             }
             return true
         }
 
-        private fun strength(team: String) = waiting(team).sumOf { skillTotal(it) + combatTotal(it) }
+        private fun strength(players: List<Player>) = players.sumOf { skillTotal(it) + combatTotal(it) }
 
         private fun skillTotal(player: Player) = skillingSkills.sumOf { player.levels.get(it) }
 
@@ -201,12 +258,8 @@ class StealingCreationLobby : Script {
                 return
             }
             list.add(player)
-            player["no_emote_message"] = EMOTE_REFUSAL
             player.open("stealing_creation")
             refresh()
-            if (!player.isBot) {
-                topUp()
-            }
             val mystic = headMystic()
             if (enoughPlayers() && !mystic.softTimers.contains("stealing_creation_lobby")) {
                 mystic["stealing_creation_countdown"] = TimeUnit.MINUTES.toTicks(Settings["stealingCreation.lobbyMinutes", 2])
@@ -215,10 +268,7 @@ class StealingCreationLobby : Script {
             }
         }
 
-        const val EMOTE_REFUSAL = "Doing an emote in the waiting area might make you miss the start of the game."
-
         private fun Player.leaveLobby(team: String) {
-            clear("no_emote_message")
             if (!waiting(team).remove(this)) {
                 return
             }
@@ -263,7 +313,7 @@ class StealingCreationLobby : Script {
                 player.close("stealing_creation")
                 player.clear("stealing_creation_lobby_countdown")
             }
-            StealingCreation.start(blue, red)
+            headMystic()["stealing_creation_running"] = StealingCreation.start(blue, red)
         }
 
         /**
@@ -291,35 +341,20 @@ class StealingCreationLobby : Script {
         }
 
         /**
-         * Asks for enough bots to fill both teams when a player joins
+         * Whether [bot] isn't needed for another game, as there are now more of its kind than the settings ask for
          */
-        private fun topUp() {
-            val waiting = waiting("blue").size + waiting("red").size
-            val arriving = get<BotManager>().bots.count { it.allocation == allocation && StealingCreation.controller(it.player) == null && it.player !in waiting("blue") && it.player !in waiting("red") }
-            // Bots can fill teams past the size a game needs to start
-            val fill = Settings["stealingCreation.botTeamSize", 16].coerceAtLeast(minimum) * 2
-            val limit = Settings["bots.minigame.stealing_creation.max", fill]
-            // Bots already waiting or playing count towards the limit as much as those on their way
-            val bots = get<BotManager>().bots.count { it.allocation == allocation }
-            val requested = BotCommands.requested(allocation)
-            val needed = (fill - waiting - arriving - requested).coerceAtMost(limit - bots - requested)
-            BotCommands.request(allocation, needed)
+        fun surplus(bot: Bot): Boolean {
+            val allocation = BotSpawns.getOrNull(bot.allocation ?: return true) ?: return true
+            return get<BotManager>().bots.filter { it.allocation == bot.allocation }.indexOf(bot) >= allocation.count
         }
-
-        /**
-         * Hard games are filled with higher level bots
-         */
-        private val allocation: String
-            get() = if (Settings["stealingCreation.botDifficulty", "normal"] == "hard") "stealing_creation_hard" else "stealing_creation"
 
         // Bots make up the numbers, they don't play a game on their own
         private fun enoughPlayers() = waiting("blue").size >= minimum && waiting("red").size >= minimum && attended()
 
-        /**
-         * Whether anyone but bots is waiting
-         */
-        fun attended() = (waiting("blue") + waiting("red")).any { !it.isBot }
+        private fun attended() = (waiting("blue") + waiting("red")).any { !it.isBot }
 
+        // Client cycles of 20ms, as recorded
+        private const val CLIMB = 90
         private const val FENCE_X = 3131
         private const val FENCE_TRIES = 20
 

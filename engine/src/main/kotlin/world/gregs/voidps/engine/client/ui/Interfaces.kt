@@ -79,7 +79,7 @@ class Interfaces(
     }
 
     fun refresh() {
-        for (id in interfaces.values) {
+        for (id in interfaces.values.toList()) {
             sendOpen(id)
             notifyRefresh(id)
         }
@@ -92,7 +92,12 @@ class Interfaces(
 
     private fun sendIfOpened(id: String): Boolean {
         val type = getType(id)
-        if (interfaces[type] != id) {
+        val previous = interfaces[type]
+        if (previous != id) {
+            // Interfaces of the same type take each other's place unless they're in different parts of the screen
+            if (previous != null && getParentComponent(previous) != getParentComponent(id)) {
+                sendClose(previous)
+            }
             interfaces[type] = id
             sendOpen(id)
             InterfaceApi.open(player, id)
@@ -104,20 +109,10 @@ class Interfaces(
     }
 
     private fun closeChildrenOf(parent: String) {
-        val it = interfaces.iterator()
-        val children = mutableListOf<String>()
-        while (it.hasNext()) {
-            val (_, id) = it.next()
-            if (getParent(id) == parent) {
-                it.remove()
-                sendClose(id)
-                InterfaceApi.close(player, id)
-                player.queue.clearWeak()
-                children.add(id)
-            }
-        }
+        // Close handlers can open and close other interfaces
+        val children = interfaces.values.filter { getParent(it) == parent }
         for (child in children) {
-            closeChildrenOf(child)
+            close(child)
         }
     }
 
@@ -129,6 +124,8 @@ class Interfaces(
             InterfaceDefinitions.get(InterfaceDefinition.id(parent)).stringId
         }
     }
+
+    private fun getParentComponent(id: String): Int? = InterfaceDefinitions.getOrNull(id)?.parent(resizable)
 
     private fun getType(id: String): String = InterfaceDefinitions.getOrNull(id)?.type ?: DEFAULT_TYPE
 

@@ -5,9 +5,13 @@ import content.area.wilderness.Wilderness
 import content.area.wilderness.inPvp
 import content.area.wilderness.inSingleCombat
 import content.area.wilderness.inWilderness
+import content.bot.BotTeam.Companion.teamedWith
 import content.entity.combat.hit.Hit
 import content.entity.combat.hit.directHit
 import content.entity.player.equip.Equipment
+import content.minigame.bounty_hunter.bountyWorld
+import content.minigame.bounty_hunter.finishingFight
+import content.minigame.bounty_hunter.hunts
 import content.minigame.castle_wars.CastleWars
 import content.minigame.duel_arena.Duel
 import content.minigame.duel_arena.DuelStage
@@ -60,17 +64,19 @@ object Target {
                     return false
                 }
             }
-            if (source is Player && target.isFamiliar) {
-                val team = CastleWars.playingTeam(source)
-                val owner = target.owner
+            // Familiars can't be sent at their team-mates' familiars either
+            val attacker = dueller(source)
+            if (attacker != null && target.isFamiliar) {
+                val team = CastleWars.playingTeam(attacker)
+                val owner = dueller(target)
                 if (team != null && owner != null && CastleWars.playingTeam(owner) == team) {
                     // https://youtu.be/yWkyD0WOJK8?t=254
-                    if (message) source.message("${team.toTitleCase()} wants you to kill your enemies' familiars instead!")
+                    if (message) attacker.message("${team.toTitleCase()} wants you to kill your enemies' familiars instead!")
                     return false
                 }
-                val creationTeam = StealingCreation.team(source)
+                val creationTeam = StealingCreation.team(attacker)
                 if (creationTeam != null && owner != null && StealingCreation.team(owner) == creationTeam) {
-                    if (message) source.message("This clay familiar is on your team! You can't attack it!")
+                    if (message) attacker.message("This clay familiar is on your team! You can't attack it!")
                     return false
                 }
             }
@@ -123,15 +129,19 @@ object Target {
                 if (message) source.message("Player-vs-player has been disabled in this world.")
                 return false
             }
-            if (!source.inPvp && !source.inWilderness) {
+            if (source.teamedWith(target)) {
+                return false
+            }
+            val finishing = source.finishingFight(target)
+            if (!source.inPvp && !source.inWilderness && !finishing) {
                 if (message) source.message("You can only attack players in a player-vs-player area.")
                 return false
             }
-            if (!target.inPvp && !target.inWilderness) {
+            if (!target.inPvp && !target.inWilderness && !finishing) {
                 if (message) source.message("That player is not in the wilderness.")
                 return false
             }
-            if (target.inWilderness) {
+            if (target.inWilderness && !finishing && !source.hunts(target)) {
                 val range = Wilderness.combatRange(source)
                 if (target.combatLevel !in range) {
                     if (message) {
@@ -145,8 +155,10 @@ object Target {
         if ((isNechryael(target.attacker) && target.attacker == this) || isDeathSpawn(source) || isDeathSpawn(target.attacker) || isDeathSpawn(source.attacker)) {
             return true
         }
+        // Bounty targets can interrupt each other's fights
+        val hunting = source.hunts(target)
         // If the target I'm trying to attack is already in combat and I am not the attacker
-        if (target.inSingleCombat && target.underAttack && target.attacker != source) {
+        if (target.inSingleCombat && target.underAttack && target.attacker != source && !hunting) {
             if (message) {
                 if (target is NPC) {
                     (source as? Player)?.message("Someone else is fighting that.")
@@ -157,7 +169,7 @@ object Target {
             return false
         }
         // If I am already in combat and my attempted target is not my attacker
-        if (source.inSingleCombat && source.underAttack && source.attacker != target) {
+        if (source.inSingleCombat && source.underAttack && source.attacker != target && !hunting) {
             if (message) (source as? Player)?.message("You are already in combat.")
             return false
         }
@@ -181,7 +193,7 @@ object Target {
         if (!Settings["combat.pvp", true]) {
             return false
         }
-        return source.inPvp || source.inWilderness
+        return source.inPvp || source.inWilderness || bountyWorld
     }
 
     /**
@@ -253,11 +265,7 @@ object Target {
         if (character is Player) {
             return character
         }
-        val owner = character["owner_index", -1]
-        if (owner < 0) {
-            return null
-        }
-        return Players.indexed(owner)
+        return Players.indexed((character as NPC).ownerIndex)
     }
 
     /**
@@ -296,10 +304,11 @@ object Target {
 
     fun isMetalDragon(target: Character): Boolean = target is NPC && (target.id == "bronze_dragon" || target.id == "iron_dragon" || target.id == "steel_dragon")
 
-    // TODO other staves and npcs
+    // TODO other npcs
     fun isFirey(target: Character): Boolean {
         if (target is Player) {
-            return target.equipped(EquipSlot.Weapon).id == "staff_of_fire"
+            val staff = target.equipped(EquipSlot.Weapon).id
+            return staff == "staff_of_fire" || staff.endsWith("fire_battlestaff") || staff.endsWith("lava_battlestaff") || staff.endsWith("steam_battlestaff") || staff == "mystic_fire_staff" || staff == "mystic_lava_staff" || staff == "mystic_steam_staff"
         } else if (target is NPC) {
             return target.categories.contains("dragons") || target.id.startsWith("fire_elemental") || target.id.startsWith("fire_giant") || target.id.startsWith("pyrefiend")
         }
@@ -320,10 +329,12 @@ object Target {
                     return 160
                 }
             }
-            if (source.id == "corporeal_beast" && (Hit.meleeType(type) || type == "magic")) {
-                if (target is Player && Equipment.isCorpbaneWeapon(weapon.id) && target.combatStyle == "stab") {
-                    return damage
-                }
+        }
+        // Everything but magic and stabbing with a spear, or the effect of ruby bolts, does half damage
+        // https://runescape.wiki/w/Corporeal_Beast?oldid=3871812
+        if (source is Player && target is NPC && target.id == "corporeal_beast" && !source.hasClock("blood_forfeit")) {
+            val stab = type == "stab" || (type == "melee" && source.combatStyle == "stab")
+            if (type == "range" || (Hit.meleeType(type) && !(stab && Equipment.isSpear(weapon.id)))) {
                 return damage / 2
             }
         }

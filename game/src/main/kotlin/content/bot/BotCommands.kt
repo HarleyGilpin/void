@@ -2,12 +2,14 @@
 
 package content.bot
 
+import content.area.wilderness.inWilderness
 import content.bot.allocation.BotProvisioner
 import content.bot.allocation.BotRole
 import content.bot.allocation.BotSpawnStrategy
 import content.bot.allocation.BotSpawns
 import content.bot.allocation.BotWeightedSpawn
 import content.entity.combat.killer
+import content.minigame.bounty_hunter.fleeing
 import content.minigame.castle_wars.CastleWars
 import content.quest.questJournal
 import kotlinx.coroutines.*
@@ -19,10 +21,13 @@ import world.gregs.voidps.engine.client.command.adminCommand
 import world.gregs.voidps.engine.client.command.intArg
 import world.gregs.voidps.engine.client.command.stringArg
 import world.gregs.voidps.engine.client.message
+import world.gregs.voidps.engine.client.variable.remaining
 import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.data.AccountManager
 import world.gregs.voidps.engine.data.SaveQueue
 import world.gregs.voidps.engine.data.Settings
+import world.gregs.voidps.engine.data.Worlds
+import world.gregs.voidps.engine.data.copy
 import world.gregs.voidps.engine.data.definition.AccountDefinitions
 import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.data.definition.EnumDefinitions
@@ -55,7 +60,8 @@ class BotCommands(
     val manager: BotManager,
     val accounts: AccountManager,
     private val saveQueue: SaveQueue,
-    accountDefinitions: AccountDefinitions,
+    private val accountDefinitions: AccountDefinitions,
+    private val worlds: Worlds,
 ) : Script {
 
     val bots = mutableListOf<Player>()
@@ -118,7 +124,22 @@ class BotCommands(
             val allocation = BotSpawns.getOrNull(bot.allocation ?: return@entered) ?: return@entered
             if (area.name !in allocation.config.restockAreas) return@entered
             val role = allocation.role(bot.role ?: return@entered) ?: return@entered
-            refresh(bot, allocation, role)
+            if (!fleeing) {
+                refresh(bot, allocation, role)
+                return@entered
+            }
+            // They can still be attacked for a moment
+            World.queue("restock_role_$accountName", initialDelay = remaining("bounty_fleeing")) {
+                if (index != -1 && !dead && !inWilderness) {
+                    refresh(bot, allocation, role)
+                }
+            }
+        }
+
+        variableSet("bot_logging_out") { _, _, to ->
+            if (to == true && isBot) {
+                logOut(bot)
+            }
         }
 
         playerDeath {
@@ -367,16 +388,6 @@ class BotCommands(
      */
     private fun spawnAllocations(): Boolean {
         var active = false
-        for ((id, count) in requests.toList()) {
-            val allocation = BotSpawns.getOrNull(id)
-            if (allocation == null || count <= 0) {
-                requests.remove(id)
-                continue
-            }
-            requests[id] = count - 1
-            spawnBot(allocation)
-            active = true
-        }
         for (allocation in BotSpawns.all) {
             val count = allocation.count
             if (count <= 0) {
@@ -416,13 +427,19 @@ class BotCommands(
             counter++
             val name = (if (allocation.config.saved) pickSavedBot() else null) ?: pickBotName()
             val tile = Areas[allocation.config.spawnAreas.random(random)].random()
-            val saved = saveQueue.loadBot(name)?.toPlayer()
-            val player = saved ?: Player(tile = tile, accountName = name)
+            val saved = saveQueue.loadBot(worlds.botAccount(name))?.toPlayer()
+            val player = saved ?: Player(tile = tile, accountName = worlds.botAccount(name))
+            if (player.name != name) {
+                player["display_name"] = name
+            }
             val bot = player.initBot()
             bot.allocation = allocation.id
             // Allocate before suspending so bots spawned together are counted
             val role = forced ?: allocation.allocate(members(allocation.id))
             bot.role = role?.id
+            if (role != null && role.teamSize > 1) {
+                joinTeam(bot, role)
+            }
             if (role != null) {
                 player.tile = tile
             }
@@ -444,11 +461,7 @@ class BotCommands(
                 }
                 manager.add(bot)
                 if (role != null) {
-                    bot.pinned = role.activity
-                    bot.available.clear()
-                    bot.available.add(role.activity)
-                    bot.blocked.remove(role.activity)
-                    manager.assign(bot, role.activity)
+                    start(bot, role)
                 }
                 player.running = true
             } finally {
@@ -456,6 +469,70 @@ class BotCommands(
                 loading.remove(name)
             }
         }
+    }
+
+    private fun start(bot: Bot, role: BotRole) {
+        bot.pinned = role.activity
+        bot.available.clear()
+        bot.available.add(role.activity)
+        bot.blocked.remove(role.activity)
+        manager.assign(bot, role.activity)
+    }
+
+    /**
+     * Log a role [bot] out for about a minute, without another being spawned in its place.
+     */
+    private fun logOut(bot: Bot) {
+        val player = bot.player
+        GlobalScope.launch(Contexts.Game) {
+            accounts.logout(player, safely = true)
+            if (!player["logged_out", false]) {
+                player.clear("bot_logging_out")
+                return@launch
+            }
+            pending.add(bot)
+            manager.remove(bot)
+            World.queue("bot_login_${player.accountName}", initialDelay = random.nextInt(80, 140)) {
+                logIn(bot)
+            }
+        }
+    }
+
+    /**
+     * Log [bot] back in as it was when it left, bots aren't always saved.
+     */
+    private fun logIn(bot: Bot) {
+        GlobalScope.launch(Contexts.Game) {
+            val player = bot.player.copy().toPlayer()
+            val returned = player.initBot()
+            returned.allocation = bot.allocation
+            returned.role = bot.role
+            returned.loadout = bot.loadout
+            returned.buildLevels = bot.buildLevels
+            pending.add(returned)
+            pending.remove(bot)
+            try {
+                loader.connect(player, DummyClient(), viewport = Settings["development.bots.live", false])
+                if (player.index == -1) {
+                    return@launch
+                }
+                player.viewport?.loaded = true
+                bot.player.get<String>("current_loadout")?.let { player["current_loadout"] = it }
+                player.start("bot_logged_out", TimeUnit.MINUTES.toTicks(5))
+                manager.add(returned)
+                val role = BotSpawns.getOrNull(bot.allocation ?: return@launch)?.role(bot.role ?: return@launch) ?: return@launch
+                start(returned, role)
+                player.running = true
+            } finally {
+                pending.remove(returned)
+            }
+        }
+    }
+
+    private fun joinTeam(bot: Bot, role: BotRole) {
+        val team = members(bot.allocation!!).firstNotNullOfOrNull { other -> other.team?.takeIf { other.role == role.id && it.members.size < it.size } } ?: BotTeam(role.teamSize)
+        team.members.add(bot)
+        bot.team = team
     }
 
     /**
@@ -479,13 +556,16 @@ class BotCommands(
         if (chance <= 0 || random.nextInt(100) >= chance) {
             return null
         }
+        val prefix = worlds.botAccount("")
         val name = saveQueue.savedBotNames()
-            .filter { isBotName(it) && Players.findByAccount(it) == null && it !in loading }
+            .filter { it.startsWith(prefix) && Players.findByAccount(it) == null }
+            .map { it.removePrefix(prefix) }
+            .filter { isBotName(it) && it !in loading }
             .randomOrNull(random) ?: return null
         loading.add(name)
         // Stop the same name being picked randomly
-        val prefix = Settings["bots.namePrefix", ""].trim('"')
-        names.removeIf { "$prefix$it".equals(name, ignoreCase = true) }
+        val namePrefix = Settings["bots.namePrefix", ""].trim('"')
+        names.removeIf { "$namePrefix$it".equals(name, ignoreCase = true) }
         return name
     }
 
@@ -513,7 +593,7 @@ class BotCommands(
         if (Settings["bots.numberedNames", false]) return "Bot $counter"
         val prefix = Settings["bots.namePrefix", ""].trim('"')
         val length = 12 - prefix.length
-        val short = names.filter { it.length < length }
+        val short = names.filter { it.length < length && !(worlds.shared && accountDefinitions.get("$prefix$it") != null) }
         val selected = short.randomOrNull(random) ?: names.removeAt(random.nextInt(names.size))
         names.remove(selected)
         return "$prefix$selected"
@@ -548,26 +628,6 @@ class BotCommands(
         private const val CASTLE_WARS = "castle_wars"
         private val DIFFICULTIES = mapOf("easy" to "low", "mid" to "mid", "hard" to "high", "elite" to "elite")
         private val MATCH_SIZES = mapOf("1v1" to 1, "2v2" to 2, "3v3" to 3, "5v5" to 5)
-
-        private val requests = mutableMapOf<String, Int>()
-
-        /**
-         * Spawns [count] more bots into [allocation], one a second, for content which only wants bots when players are waiting
-         */
-        fun request(allocation: String, count: Int) {
-            if (count <= 0) {
-                return
-            }
-            requests[allocation] = (requests[allocation] ?: 0) + count
-            if (!World.timers.contains("bot_allocations")) {
-                World.timers.start("bot_allocations")
-            }
-        }
-
-        /**
-         * Bots of [allocation] still waiting to be spawned
-         */
-        fun requested(allocation: String): Int = requests[allocation] ?: 0
 
         private val NUMBERED_NAME = Regex("Bot \\d+")
     }

@@ -106,7 +106,7 @@ class ItemOnItems(val itemOnItemDefs: ItemOnItemDefinitions) : Script {
             return
         }
         if (def.animation.isNotEmpty()) {
-            player.anim(def.animation)
+            player.anim(player.toolAnimation(def.animation, def.requiresOne.map { it.id }))
         }
         if (def.graphic.isNotEmpty()) {
             player.gfx(def.graphic)
@@ -159,7 +159,7 @@ class ItemOnItems(val itemOnItemDefs: ItemOnItemDefinitions) : Script {
         }
         val definition = overlaps.first()
         val stackable = definition.maximum == -1 && definition.remove.all { inventory.stackable(it.id) } && definition.one.all { inventory.stackable(it.id) }
-        return stackable || maximum == 1 || player["selecting_amount", false] || player.underAttack
+        return stackable || maximum <= 1 || player["selecting_amount", false] || player.underAttack
     }
 
     fun getMaximum(overlaps: List<ItemOnItemDefinition>, player: Player): Int {

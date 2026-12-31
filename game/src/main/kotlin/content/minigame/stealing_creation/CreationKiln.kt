@@ -29,21 +29,7 @@ class CreationKiln : Script {
 
     init {
         objectOperate("Process", "stealing_creation_kiln") {
-            if (controller(this) == null || StealingCreationTutorial.refuses(this, "kiln")) {
-                return@objectOperate
-            }
-            val highest = (5 downTo 1).firstOrNull { inventory.contains("sacred_clay_class_$it") }
-            if (highest == null) {
-                message("You try to use the processing point, but quickly realise you have no sacred clay with you.")
-                return@objectOperate
-            }
-            // The kiln is no way out of a fight already begun: it opens, unprotected, and the next blow shuts it
-            if (!underAttack) {
-                start("stealing_creation_kiln_protection", PROTECTION_TICKS)
-            }
-            open("stealing_creation_kiln")
-            sendScript("stealing_creation_kiln_open")
-            select(highest)
+            openKiln()
         }
 
         interfaceClosed("stealing_creation_kiln") {
@@ -70,15 +56,33 @@ class CreationKiln : Script {
                 return@interfaceOption
             }
             val clay = get("stealing_creation_kiln_class", 1)
-            val available = inventory.count("sacred_clay_class_$clay")
             val amount = when (it.optionIndex) {
                 0 -> 1
                 1 -> 5
                 2 -> intEntry("Enter amount:")
-                else -> available
+                else -> Int.MAX_VALUE
             }
-            make(it.component, clay, amount.coerceAtMost(available))
+            // Counted afterwards, clay can be pickpocketed while an amount is being entered
+            make(it.component, clay, amount.coerceAtMost(inventory.count("sacred_clay_class_$clay")))
         }
+    }
+
+    private suspend fun Player.openKiln() {
+        if (controller(this) == null || StealingCreationTutorial.refuses(this, "kiln")) {
+            return
+        }
+        val highest = (5 downTo 1).firstOrNull { inventory.contains("sacred_clay_class_$it") }
+        if (highest == null) {
+            message("You try to use the processing point, but quickly realise you have no sacred clay with you.")
+            return
+        }
+        // The kiln is no way out of a fight already begun: it opens, unprotected, and the next blow shuts it
+        if (!underAttack) {
+            start("stealing_creation_kiln_protection", PROTECTION_TICKS)
+        }
+        open("stealing_creation_kiln")
+        sendScript("stealing_creation_kiln_open")
+        select(highest)
     }
 
     private fun Player.select(clay: Int) {
@@ -100,7 +104,7 @@ class CreationKiln : Script {
         val row = Rows.get("stealing_creation_kiln_products.$product")
         val skill = row.skill("skill")
         if (!has(skill, (clay - 1) * 20)) {
-            message("You do not have the required ${skill.name} level for that quality of clay.")
+            message("You do not have the required level to work with that quality of clay.")
             return
         }
         val item = row.itemList("items")[clay - 1]
@@ -112,10 +116,6 @@ class CreationKiln : Script {
         if (inventory.transaction.error != TransactionError.None) {
             message("You don't have enough inventory space.") // TODO proper message
             return
-        }
-        when (product) {
-            "food" -> message("The sacred clay has transformed into something bland, but edible.")
-            "hatchet" -> message("The sacred clay has become sharp enough to cut through wood.")
         }
         inc("stealing_creation_processed", POINTS_PER_CLASS * clay * amount)
         // Stays open for the next item, moving on to the best clay left when this class runs out

@@ -145,7 +145,7 @@ object DynamicResolvers {
         if (item.isEmpty()) {
             return false
         }
-        if (!entry.ids.contains(item.id)) {
+        if (!entry.matches(item.id)) {
             return false
         }
         if (entry.usable && !player.hasRequirementsToUse(item)) {
@@ -158,7 +158,7 @@ object DynamicResolvers {
     }
 
     private fun resolveEquipment(player: Player, equipment: Map<EquipSlot, BotItem>): Resolver? {
-        val equipment = equipment.toMutableMap()
+        val equipment = equipment.filterNot { (slot, entry) -> entry.wornBy(player, slot) }.toMutableMap()
         var resolver = unequipItems(player, equipment)
         if (resolver != null) {
             return resolver

@@ -1,8 +1,6 @@
 package content.minigame.stealing_creation
 
 import content.entity.combat.underAttack
-import content.entity.player.dialogue.Neutral
-import content.entity.player.dialogue.type.choice
 import content.entity.player.dialogue.type.npc
 import content.entity.player.effect.energy.MAX_RUN_ENERGY
 import content.entity.player.effect.energy.runEnergy
@@ -71,36 +69,7 @@ class StealingCreationArena :
         }
 
         moved {
-            // The client keeps anyone building or gathering where they are until the animation ends, then hurries them along the whole route
-            if (hasClock("stealing_creation_held")) {
-                stop("stealing_creation_held")
-                clearAnim()
-            }
-            val npc = controller(this) ?: return@moved
-            val index = plot(npc, tile)
-            val inFog = index != -1 && plotType(npc, index) == "fog" && fogged(tile)
-            if (inFog != get("stealing_creation_fog", false)) {
-                set("stealing_creation_fog", inFog)
-                // Nothing can be summoned from hiding
-                // The fog can only be walked through, and whoever leaves it is disoriented and walks for a moment longer
-                if (inFog) {
-                    set("no_summoning_message", "You can't summon a familiar while you are hidden.") // TODO proper message
-                    start("walk_only", -1)
-                    // Whoever was following loses sight of them
-                    for (other in StealingCreation.players(npc, "blue") + StealingCreation.players(npc, "red")) {
-                        if ((other.mode as? Follow)?.target == this) {
-                            other.mode = EmptyMode
-                        }
-                    }
-                } else {
-                    clear("no_summoning_message")
-                    start("walk_only", DISORIENTED_TICKS)
-                    softTimers.start("stealing_creation_disoriented")
-                }
-                // Not just for where they go next, the rest of the way they were already going is walked too
-                steps.update(noRun = true)
-                softTimers.start("stealing_creation_fog")
-            }
+            updateFog()
         }
 
         // The client is up to a tick behind the server, so players vanish and reappear once they are seen to cross the edge
@@ -123,35 +92,47 @@ class StealingCreationArena :
             Timer.CANCEL
         }
 
-        npcOperate("Talk-to", "stealing_creation_mystic*") {
-            if (controller(this) == null) {
-                return@npcOperate
-            }
-            // Recordings show life points and run energy restored in full
-            if (levels.get(Skill.Constitution) < levels.getMax(Skill.Constitution)) {
-                npc<Neutral>("You look hurt! Let me restore you.")
-                levels.set(Skill.Constitution, levels.getMax(Skill.Constitution))
-                runEnergy = MAX_RUN_ENERGY
-            }
-            choice {
-                option("Show me the remaining clay.") {
-                    StealingCreation.showClay(this)
-                }
-                option("I want to quit!") {
-                    npc<Neutral>("If you leave the game early you will not score any points for that game, and you will be unable to join a new game for five minutes.")
-                    choice {
-                        option("Yes, I want to leave.") {
-                            StealingCreation.leave(this, deserter = true)
-                        }
-                        option("No, I'll keep playing.")
-                    }
-                }
-                option("Never mind.")
-            }
-        }
-
         npcOperate("Show-clay", "stealing_creation_mystic*") {
             StealingCreation.showClay(this)
+        }
+    }
+
+    /**
+     * Ends anything holding the player still and hides or reveals them as they cross the edge of a patch of fog
+     */
+    private fun Player.updateFog() {
+        // The client keeps anyone building or gathering where they are until the animation ends, then hurries them along the whole route
+        if (hasClock("stealing_creation_held")) {
+            stop("stealing_creation_held")
+            clearAnim()
+        }
+        val npc = controller(this) ?: return
+        val index = plot(npc, tile)
+        val inFog = index != -1 && plotType(npc, index) == "fog" && fogged(tile)
+        if (inFog != get("stealing_creation_fog", false)) {
+            set("stealing_creation_fog", inFog)
+            // The fog can only be walked around in, and whoever leaves it is disoriented and walks for a moment longer
+            if (inFog) {
+                // Nothing can be summoned from hiding
+                set("no_summoning_message", "You can't summon a familiar while you are hidden.") // TODO proper message
+                start("walk_only", -1)
+                // Everyone stops where they step in, wherever they were going or whatever they were on their way to
+                steps.clear()
+                mode = EmptyMode
+                // Whoever was following loses sight of them
+                for (other in StealingCreation.players(npc, "blue") + StealingCreation.players(npc, "red")) {
+                    if ((other.mode as? Follow)?.target == this) {
+                        other.mode = EmptyMode
+                    }
+                }
+            } else {
+                clear("no_summoning_message")
+                start("walk_only", DISORIENTED_TICKS)
+                softTimers.start("stealing_creation_disoriented")
+                // Not just for where they go next, the rest of the way they were already going is walked too
+                steps.update(noRun = true)
+            }
+            softTimers.start("stealing_creation_fog")
         }
     }
 
@@ -178,9 +159,13 @@ class StealingCreationArena :
             else -> if (tile.y <= target.tile.y) Direction.SOUTH else Direction.NORTH
         }
         var start = target.tile
-        while (blocked(start)) start = start.add(side)
+        while (blocked(start)) {
+            start = start.add(side)
+        }
         var destination = target.tile
-        while (blocked(destination)) destination = destination.add(side.inverse())
+        while (blocked(destination)) {
+            destination = destination.add(side.inverse())
+        }
         var arriving = visuals.moved
         if (tile != start) {
             arriving = true

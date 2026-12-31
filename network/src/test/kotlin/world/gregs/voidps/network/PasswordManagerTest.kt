@@ -160,22 +160,19 @@ class PasswordManagerTest {
 
     @Test
     fun `Encrypt new player returns hashed password`() {
-        val username = "newbie"
         val password = "password"
 
-        val hashedPassword = passwordManager.encrypt(username, password)
+        val hashedPassword = passwordManager.encrypt(password)
 
         assertNotEquals(password, hashedPassword)
     }
 
     @Test
     fun `Encrypt existing player returns stored hash`() {
-        val username = "existing"
         val password = "password"
         val hashedPassword = BCrypt.hashpw(password, BCrypt.gensalt())
-        accountLoader.accountMap[username] = hashedPassword
 
-        val newHashedPassword = passwordManager.encrypt(username, password)
+        val newHashedPassword = passwordManager.encrypt(password, hashedPassword)
 
         assertEquals(hashedPassword, newHashedPassword)
     }
@@ -217,13 +214,11 @@ class PasswordManagerTest {
 
     @Test
     fun `Encrypt with argon2 stored hash returns bcrypt hash`() {
-        val username = "migrated"
         val password = "password"
         val argon2 = Argon2Factory.create(Argon2Factory.Argon2Types.ARGON2i)
         val argon2Hash = argon2.hash(2, 65536, 1, password.toCharArray())
-        accountLoader.accountMap[username] = argon2Hash
 
-        val newHashedPassword = passwordManager.encrypt(username, password)
+        val newHashedPassword = passwordManager.encrypt(password, argon2Hash)
 
         assertNotEquals(argon2Hash, newHashedPassword)
         assertTrue(newHashedPassword.startsWith("\$2"), "Expected bcrypt hash, got: $newHashedPassword")

@@ -31,8 +31,8 @@ class StealingCreationClans : Script {
 
     init {
         objectOperate("Climb-over", "stealing_creation_clan_stile") { (target) ->
-            if (tile in Areas[AREA]) {
-                StealingCreationLobby.climb(this, target, inside = false, CLIMB)
+            if (tile in Areas["stealing_creation_clan_lobby"]) {
+                StealingCreationLobby.climb(this, target, inside = false)
                 return@objectOperate
             }
             if (!inventory.isEmpty() || !equipment.isEmpty()) {
@@ -46,12 +46,11 @@ class StealingCreationClans : Script {
                 message("You need to be in a clan chat channel to enter the clan area.") // TODO proper message
                 return@objectOperate
             }
-            StealingCreationLobby.climb(this, target, inside = true, CLIMB)
+            StealingCreationLobby.climb(this, target, inside = true)
         }
 
-        entered(AREA) {
+        entered("stealing_creation_clan_lobby") {
             waiting().add(this)
-            set("no_emote_message", StealingCreationLobby.EMOTE_REFUSAL)
             set("stealing_creation_clan_arrived", GameLoop.tick)
             open("stealing_creation_clan_lobby")
             options.remove("Trade with")
@@ -68,32 +67,31 @@ class StealingCreationClans : Script {
             }
         }
 
-        exited(AREA) {
+        exited("stealing_creation_clan_lobby") {
             leave()
         }
 
         playerDespawn {
-            if (tile in Areas[AREA]) {
+            if (tile in Areas["stealing_creation_clan_lobby"]) {
                 tele(Areas["stealing_creation_exit"].random())
                 leave()
             }
         }
 
         playerOperate("Challenge") { (target) ->
-            if (tile in Areas[AREA] && target.tile in Areas[AREA]) {
+            if (tile in Areas["stealing_creation_clan_lobby"] && target.tile in Areas["stealing_creation_clan_lobby"]) {
                 challenge(target)
             }
         }
 
         playerOperate("Ally") { (target) ->
-            if (tile in Areas[AREA] && target.tile in Areas[AREA]) {
+            if (tile in Areas["stealing_creation_clan_lobby"] && target.tile in Areas["stealing_creation_clan_lobby"]) {
                 ally(target)
             }
         }
     }
 
     private fun Player.leave() {
-        clear("no_emote_message")
         if (!waiting().remove(this)) {
             return
         }
@@ -263,11 +261,8 @@ class StealingCreationClans : Script {
     private fun alliances(): MutableList<MutableSet<String>> = StealingCreationLobby.headMystic().getOrPut("stealing_creation_clan_alliances") { mutableListOf() }
 
     companion object {
-        private const val AREA = "stealing_creation_clan_lobby"
         private const val ALLIES = 3
 
-        // The climb takes a tick longer than the all-comer stiles'
-        private const val CLIMB = 90
         private const val CHALLENGE_SLOT = 1
         private const val ALLY_SLOT = 3
         private const val TRADE_SLOT = 4

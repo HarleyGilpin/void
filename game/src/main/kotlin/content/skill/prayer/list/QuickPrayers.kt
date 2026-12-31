@@ -2,6 +2,7 @@ package content.skill.prayer.list
 
 import content.entity.player.modal.Tab
 import content.entity.player.modal.tab
+import content.minigame.bounty_hunter.bountyWorld
 import content.skill.prayer.PrayerConfigs.QUICK_CURSES
 import content.skill.prayer.PrayerConfigs.QUICK_PRAYERS
 import content.skill.prayer.PrayerConfigs.SELECTING_QUICK_PRAYERS
@@ -9,6 +10,7 @@ import content.skill.prayer.PrayerConfigs.TEMP_QUICK_PRAYERS
 import content.skill.prayer.PrayerConfigs.USING_QUICK_PRAYERS
 import content.skill.prayer.getActivePrayerVarKey
 import content.skill.prayer.isCurses
+import content.skill.prayer.prayersBlocked
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.data.definition.EnumDefinitions
@@ -18,6 +20,8 @@ import world.gregs.voidps.engine.entity.character.player.skill.Skill
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.has
 import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasMax
 import world.gregs.voidps.engine.entity.character.sound
+
+private const val PROTECT_ITEM = "protect_item"
 
 class QuickPrayers(val definitions: PrayerDefinitions) : Script {
 
@@ -50,9 +54,8 @@ class QuickPrayers(val definitions: PrayerDefinitions) : Script {
         }
 
         interfaceOption("Turn Quick Prayers On", "prayer_orb:orb") {
-            val blocked: String? = get("no_prayer_message")
-            if (blocked != null) {
-                message(blocked)
+            if (prayersBlocked()) {
+                message("Prayers don't seem to work here.")
                 set(USING_QUICK_PRAYERS, false)
                 return@interfaceOption
             }
@@ -64,7 +67,8 @@ class QuickPrayers(val definitions: PrayerDefinitions) : Script {
             val active = toggle(USING_QUICK_PRAYERS)
             val activePrayers = getActivePrayerVarKey()
             if (active) {
-                val quickPrayers: List<Any> = get(TEMP_QUICK_PRAYERS) ?: get(getQuickVarKey(), emptyList())
+                val selected: List<Any> = get(TEMP_QUICK_PRAYERS) ?: get(getQuickVarKey(), emptyList())
+                val quickPrayers = if (bountyWorld) selected.filter { it != PROTECT_ITEM } else selected
                 if (quickPrayers.isNotEmpty()) {
                     set(activePrayers, quickPrayers)
                 } else {
@@ -99,6 +103,10 @@ class QuickPrayers(val definitions: PrayerDefinitions) : Script {
      */
 
     fun Player.togglePrayer(index: Int, listKey: String, quick: Boolean) {
+        if (!quick && prayersBlocked()) {
+            message("Prayers don't seem to work here.")
+            return
+        }
         val curses = isCurses()
         val definition = if (curses) definitions.getCurse(index) else definitions.getPrayer(index)
         val name = definition.stringId
@@ -106,9 +114,8 @@ class QuickPrayers(val definitions: PrayerDefinitions) : Script {
         if (activated) {
             removeVarbit(listKey, name)
         } else {
-            val blocked: String? = get("no_prayer_message")
-            if (!quick && blocked != null) {
-                message(blocked)
+            if (bountyWorld && name == PROTECT_ITEM) {
+                message("You can't use that prayer on a Bounty World.") // TODO proper message
                 return
             }
             if (!quick && !has(Skill.Prayer, 1)) {

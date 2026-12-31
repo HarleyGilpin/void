@@ -2,12 +2,15 @@ package content.minigame.stealing_creation
 
 import content.entity.combat.attackers
 import content.entity.combat.damageDealers
+import content.entity.combat.killer
 import content.entity.combat.target
+import content.entity.combat.underAttack
 import content.entity.world.music.playTrack
 import content.skill.prayer.getActivePrayerVarKey
 import content.skill.prayer.praying
 import content.skill.summoning.dismissFamiliar
 import content.skill.summoning.follower
+import content.social.trade.offer
 import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.clearHinted
 import world.gregs.voidps.engine.client.message
@@ -74,9 +77,11 @@ class StealingCreation : Script {
             dropAll(npc)
         }
 
+        // "If the player has not been able to complete their previous game due to logging out, leaving or lag, they are not allowed
+        // to start another game for five minutes". https://runescape.wiki/w/Stealing_Creation?oldid=5087110#Entering_a_game
         playerDespawn {
             if (controller(this) != null) {
-                leave(this, deserter = false)
+                leave(this, deserter = true)
             }
         }
 
@@ -91,24 +96,12 @@ class StealingCreation : Script {
 
     private fun NPC.gameTick(): Int {
         val ticks = inc("stealing_creation_ticks")
-        if (ticks % BARRIER_DECAY_TICKS == 0) {
-            StealingCreationBarriers.decay(this)
-        }
-        when (this["stealing_creation_end_tick", gameTicks] - ticks) {
-            TimeUnit.MINUTES.toTicks(2) -> warn("TWO minutes left")
-            TimeUnit.MINUTES.toTicks(1) -> warn("One minute left")
-        }
+        StealingCreationBarriers.decay(this)
         if (ticks >= this["stealing_creation_end_tick", gameTicks]) {
             endGame(this)
             return Timer.CANCEL
         }
         return Timer.CONTINUE
-    }
-
-    private fun NPC.warn(message: String) {
-        for (player in players(this, "blue") + players(this, "red")) {
-            player.message(message)
-        }
     }
 
     /**
@@ -117,14 +110,8 @@ class StealingCreation : Script {
      * https://runescape.wiki/w/Stealing_Creation?oldid=5087110#Death
      */
     private fun Player.dropAll(npc: NPC) {
-        val killer = damageDealers.maxByOrNull { it.value }?.key as? Player
-        inc("stealing_creation_deaths")
-        if (killer != null && controller(killer) == npc) {
-            val kills = killer.inc("stealing_creation_kills")
-            killer.message("You killed $name!")
-            killer.message("Kills: $kills")
-            message("${killer.name} killed you!")
-        }
+        // Noted now as the death itself clears it
+        val killer = killer as? Player
         // Anyone still set on them finds nobody there once they're back in their base
         for (player in players(npc, "blue") + players(npc, "red")) {
             if (player.target == this) {
@@ -133,60 +120,38 @@ class StealingCreation : Script {
         }
         // A lesson's items are for the lessons after it, the head mystic's pupil keeps them
         if (npc["stealing_creation_tutorial", false]) {
+            creditKill(npc, killer)
             return
         }
-        // What they carried lies where they fell once they have, both are noted now as the death itself clears them
+        set("stealing_creation_falling", true)
+        // The kill counts and what they carried lies where they fell once they have
         val player = this
-        val fell = tile
         val protect = praying("protect_item")
         npc.queue("stealing_creation_drop_$index", DEATH_TICKS) {
-            if (controller(player) == npc) {
-                player.drop(fell, killer, protect)
+            if (controller(player) == npc && player["stealing_creation_falling", false]) {
+                player.creditKill(npc, killer)
+                // Someone killed on the move goes on another step or two, and what they carried lies with them rather than where they were hit
+                player.drop(player["death_tile", player.tile], killer, protect)
             }
-        }
-    }
-
-    private fun Player.drop(tile: Tile, killer: Player?, protect: Boolean) {
-        val items = (inventory.items + equipment.items).filter { it.isNotEmpty() && !it.id.startsWith("cape_stealing_creation") }
-        val kept = if (protect) items.maxByOrNull { it.def.cost } else null
-        val keptIndex = items.indexOf(kept)
-        for ((index, item) in items.withIndex()) {
-            // Admins can spawn items, so nothing they carry is ever dropped for others
-            if (isAdmin()) {
-                continue
-            }
-            // Only one of a stack is protected
-            val amount = if (index == keptIndex) item.amount - 1 else item.amount
-            if (amount > 0) {
-                FloorItems.add(tile, item.id, amount, revealTicks = REVEAL_TICKS, disappearTicks = DISAPPEAR_TICKS, owner = killer ?: this)
-            }
-        }
-        val cape = equipment[EquipSlot.Cape.index]
-        inventory.clear()
-        equipment.clear()
-        if (cape.isNotEmpty()) {
-            equipment.transaction { set(EquipSlot.Cape.index, cape) }
-        }
-        if (kept != null) {
-            inventory.add(kept.id)
         }
     }
 
     companion object {
         const val PLOTS = 64
 
-        // How long the death animation plays before a player is moved
-        private const val DEATH_TICKS = 5
+        // Until the player has fallen and is moved, the kill was scored and their items appeared on that same tick in a recorded game
+        private const val DEATH_TICKS = 6
 
         // A minute before anyone but the killer can see what was dropped
         private const val REVEAL_TICKS = 100
 
-        // Counted from when it's revealed, three minutes on the ground in all
-        private const val DISAPPEAR_TICKS = 200
+        // Counted from when it's revealed, two minutes on the ground in all
+        private const val DISAPPEAR_TICKS = 100
         const val PLOT_SIZE = 8
         const val GRID = 8
-        const val START_CLAY = 60
-        private const val BARRIER_DECAY_TICKS = 64
+
+        // Whatever its class, a source gave up one for every clay taken and the fragments ran out after 248 in a recorded game
+        const val START_CLAY = 248
         private const val SMALLEST_GRID = 5
         private const val PLAYERS_PER_GRID_STEP = 10
 
@@ -199,6 +164,9 @@ class StealingCreation : Script {
         private const val FIXED_PLOTS = 12
         private const val DESERTER_MINUTES = 5L
         private const val TUTORIAL_FRAGMENTS = 5
+
+        // Estimated, enough time left to make something of the game
+        private const val LATE_MINUTES = 5
 
         /**
          * Where each plot of the training arena is, counted in plots from the base
@@ -348,7 +316,7 @@ class StealingCreation : Script {
         /**
          * Builds a new arena and moves both teams into it
          */
-        fun start(blue: List<Player>, red: List<Player>) {
+        fun start(blue: List<Player>, red: List<Player>): NPC {
             val size = sizeFor(blue.size + red.size)
             val plots = MutableList(PLOTS) { if (it % GRID < size && it / GRID < size) "empty" else "outside" }
             val rotations = IntArray(PLOTS)
@@ -372,6 +340,22 @@ class StealingCreation : Script {
                 player.open("stealing_creation_overlay")
             }
             npc.softTimers.start("stealing_creation_game")
+            return npc
+        }
+
+        /**
+         * Whether there's enough of the game held by [npc] left to be worth joining
+         */
+        fun joinable(npc: NPC): Boolean = npc.index != -1 &&
+            !npc["stealing_creation_ended", false] &&
+            npc["stealing_creation_end_tick", gameTicks] - npc["stealing_creation_ticks", 0] > TimeUnit.MINUTES.toTicks(LATE_MINUTES)
+
+        /**
+         * Adds [player] to [team] in a game already being played
+         */
+        fun joinLate(npc: NPC, player: Player, team: String) {
+            join(npc, player, team)
+            player.open("stealing_creation_overlay")
         }
 
         /**
@@ -433,6 +417,7 @@ class StealingCreation : Script {
             npc["stealing_creation_clay"] = IntArray(PLOTS) { if (resourceClass(plots[it]) > 0) START_CLAY else 0 }
             npc["stealing_creation_barrier_class"] = IntArray(PLOTS)
             npc["stealing_creation_barrier_hp"] = IntArray(PLOTS)
+            npc["stealing_creation_barrier_built"] = IntArray(PLOTS)
             npc["stealing_creation_game"] = npc
             placeDoors(origin, "blue")
             return npc
@@ -622,6 +607,14 @@ class StealingCreation : Script {
             }
             // Items offered on the give screen go back to the inventory first so they are stored with the rest
             player.closeInterfaces()
+            // Nobody escapes a fight by quitting: it's lost, and what they carried with it. That's an assumption, only the five minute ban is known
+            if (team != null && !tutorial && (player.dead || (player.underAttack && !safe(player)))) {
+                val killer = player.killer as? Player
+                if (!player.dead || player["stealing_creation_falling", false]) {
+                    player.creditKill(npc, killer)
+                }
+                player.drop(player.tile, killer, player.praying("protect_item"))
+            }
             // Whatever the player carried appears in their team's base
             if (team != null && !tutorial && !npc["stealing_creation_ended", false]) {
                 val items = player.inventory.items + player.equipment.items + player.beastOfBurden.items
@@ -644,6 +637,10 @@ class StealingCreation : Script {
             }
             if (deserter) {
                 player.start("stealing_creation_deserter", TimeUnit.MINUTES.toSeconds(DESERTER_MINUTES).toInt(), epochSeconds())
+                player.message("You have quit this game of Stealing Creation.")
+                player.message("You left the game before it ended. You lose all of your points.")
+                player.message("YOUR TOTAL SCORE: 0 points.")
+                player.message("You earn: 0 reward points.")
             }
             if (npc["stealing_creation_ended", false]) {
                 return
@@ -653,14 +650,60 @@ class StealingCreation : Script {
             }
         }
 
+        /**
+         * Scores the death for the [killer], whoever did the most damage
+         */
+        private fun Player.creditKill(npc: NPC, killer: Player?) {
+            clear("stealing_creation_falling")
+            inc("stealing_creation_deaths")
+            if (killer != null && controller(killer) == npc) {
+                val kills = killer.inc("stealing_creation_kills")
+                killer.message("You killed $name!")
+                killer.message("Kills: $kills")
+                message("${killer.name} killed you!")
+            }
+        }
+
+        private fun Player.drop(tile: Tile, killer: Player?, protect: Boolean) {
+            val items = (inventory.items + equipment.items).filter { it.isNotEmpty() && !it.id.startsWith("cape_stealing_creation") }
+            val kept = if (protect) items.maxByOrNull { it.def.cost } else null
+            val keptIndex = items.indexOf(kept)
+            for ((index, item) in items.withIndex()) {
+                // Admins can spawn items, so nothing they carry is ever dropped for others
+                if (isAdmin()) {
+                    continue
+                }
+                // Only one of a stack is protected
+                val amount = if (index == keptIndex) item.amount - 1 else item.amount
+                if (amount > 0) {
+                    FloorItems.add(tile, item.id, amount, revealTicks = REVEAL_TICKS, disappearTicks = DISAPPEAR_TICKS, owner = killer ?: this)
+                }
+            }
+            val cape = equipment[EquipSlot.Cape.index]
+            inventory.clear()
+            equipment.clear()
+            if (cape.isNotEmpty()) {
+                equipment.transaction { set(EquipSlot.Cape.index, cape) }
+            }
+            if (kept != null) {
+                inventory.add(kept.id)
+            }
+        }
+
         private fun reset(player: Player) {
             // Closing the give screen returns its items, so it has to happen before the inventory is emptied
             player.closeInterfaces()
+            // Anything which didn't fit back into a full inventory mustn't turn up in a trade outside the game
+            player.offer.clear()
             if (player.follower != null) {
                 player.dismissFamiliar()
             }
+            // Dismissing only forgets these a tick later, too late for somebody logging out, who'd have it back when they return
+            player["familiar_details_minutes_remaining"] = 0
+            player["familiar_details_seconds_remaining"] = 0
             player.get<Death.OnDeath>("stealing_creation_death")?.teleport = Areas["stealing_creation_portal"].random()
             player.clear("stealing_creation_death")
+            player.clear("stealing_creation_falling")
             player.appearance.hidden = false
             player.flagAppearance()
             player.attackers.clear()
@@ -682,6 +725,8 @@ class StealingCreation : Script {
             player.options.remove("Give-to")
             player.options.remove("Pickpocket")
             player.options.set(4, "Trade with")
+            // Taken away in the clan area
+            player.options.set(7, "Req Assist")
             player.close("stealing_creation_overlay")
             player.close("stealing_creation_tutorial")
             player.close("stealing_creation_kiln")

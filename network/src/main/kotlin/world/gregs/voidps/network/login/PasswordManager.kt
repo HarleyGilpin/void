@@ -11,12 +11,14 @@ class PasswordManager(private val account: AccountLoader) {
 
     private val argon2 by lazy { Argon2Factory.create(Argon2Factory.Argon2Types.ARGON2i) }
 
-    fun validate(username: String, password: String): Int {
+    /**
+     * @param passwordHash of the account, null if it isn't known
+     */
+    fun validate(username: String, password: String, passwordHash: String? = account.password(username)): Int {
         if (!AccountNames.valid(username)) {
             // The client shows 11 as a weak password warning, 3 is "Invalid username or password"
             return Response.INVALID_CREDENTIALS
         }
-        val passwordHash = account.password(username)
         if (passwordHash == null) {
             if (account.used(username)) {
                 // Username already in use as a display name
@@ -56,8 +58,10 @@ class PasswordManager(private val account: AccountLoader) {
         else -> passwordHash
     }
 
-    fun encrypt(username: String, password: String): String {
-        val passwordHash = account.password(username)
+    /**
+     * @param passwordHash the [password] was checked against, replaced if it's an argon2 one or the account is new
+     */
+    fun encrypt(password: String, passwordHash: String? = null): String {
         if (passwordHash != null && !passwordHash.startsWith("\$argon2")) {
             return passwordHash
         }

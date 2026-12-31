@@ -36,11 +36,26 @@ open class Client(
         disconnecting = block
     }
 
-    suspend fun disconnect(reason: Int) {
+    suspend fun disconnect(reason: Int, detail: Int? = null) {
         if (disconnected) {
             return
         }
         write.writeByte(reason)
+        if (detail != null) {
+            write.writeByte(detail)
+        }
+        disconnect()
+    }
+
+    /**
+     * @param detail extra byte expected by the client for this [reason]
+     */
+    suspend fun disconnect(reason: Int, detail: Int) {
+        if (disconnected) {
+            return
+        }
+        write.writeByte(reason)
+        write.writeByte(detail)
         disconnect()
     }
 

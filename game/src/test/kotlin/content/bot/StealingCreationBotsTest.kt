@@ -17,6 +17,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test
 import org.koin.test.get
 import world.gregs.voidps.engine.client.ui.close
 import world.gregs.voidps.engine.client.ui.hasOpen
+import world.gregs.voidps.engine.client.ui.menu
 import world.gregs.voidps.engine.client.variable.hasClock
 import world.gregs.voidps.engine.client.variable.start
 import world.gregs.voidps.engine.data.Settings
@@ -35,6 +37,7 @@ import world.gregs.voidps.engine.entity.character.npc.NPC
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.entity.character.player.equip.equipped
 import world.gregs.voidps.engine.entity.character.player.skill.Skill
+import world.gregs.voidps.engine.entity.character.player.skill.level.Level.hasMax
 import world.gregs.voidps.engine.entity.obj.GameObjects
 import world.gregs.voidps.engine.inv.add
 import world.gregs.voidps.engine.inv.beastOfBurden
@@ -55,7 +58,7 @@ class StealingCreationBotsTest : WorldTest() {
     private lateinit var mystic: NPC
     private lateinit var manager: BotManager
     private lateinit var provisioner: BotProvisioner
-    private val configured = listOf("stealingCreation.lobbyMinutes", "stealingCreation.minTeamSize", "stealingCreation.botTeamSize", "stealingCreation.botDifficulty", "stealingCreation.gameMinutes", "summoning.beastOfBurden.maxValue", "bots.minigame.stealing_creation.max").associateWith { Settings[it, ""] }
+    private val configured = listOf("stealingCreation.lobbyMinutes", "stealingCreation.minTeamSize", "bots.minigame.stealing_creation.count", "stealingCreation.botDifficulty", "stealingCreation.gameMinutes", "summoning.beastOfBurden.maxValue").associateWith { Settings[it, ""] }
 
     @BeforeEach
     fun setup() {
@@ -66,7 +69,8 @@ class StealingCreationBotsTest : WorldTest() {
                 maps.loadZone(zone, zone, 0)
             }
         }
-        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "2"))
+        // No bots of their own, they spawn on the game dispatcher and would get in with those a test spawns
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "bots.minigame.stealing_creation.count" to "0"))
         mystic = createNPC("head_mystic", Tile(3134, 3633))
         // Bots ask the camp's mystic for a team
         createNPC("mystic", Tile(3126, 3635))
@@ -84,64 +88,22 @@ class StealingCreationBotsTest : WorldTest() {
     }
 
     @Test
-    fun `A player joining asks for bots to fill both teams`() {
-        val player = createPlayer(Tile(3133, 3627))
-        player.objectOption(GameObjects.find(Tile(3131, 3627), "stealing_creation_stile"), "Climb-over")
-        tickIf(10) { player !in StealingCreationLobby.waiting("blue") }
-
-        assertEquals(listOf(player), StealingCreationLobby.waiting("blue"))
-        assertEquals(3, BotCommands.requested("stealing_creation"))
-    }
-
-    @Test
-    fun `Bots waiting with no player don't start a game, and leave after a while`() {
+    fun `Bots wait for a player however long it takes, then a game starts`() {
         val bots = List(4) { spawn("stealing_creation_skiller") }
         until(150, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 4 }
 
-        // Both pens hold enough for a game, but nobody's there to play it
-        tick(TimeUnit.MINUTES.toTicks(1) + 10)
+        // Longer than any other bot's task is given, and both pens hold enough for a game all the while
+        tick(3100)
         assertTrue(bots.all { StealingCreation.controller(it) == null })
-        tickIf(120) { StealingCreationLobby.waiting("blue").isNotEmpty() || StealingCreationLobby.waiting("red").isNotEmpty() }
-        assertTrue(StealingCreationLobby.waiting("blue").isEmpty() && StealingCreationLobby.waiting("red").isEmpty())
-    }
+        assertEquals(4, StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size) { describe(bots) }
+        assertTrue(bots.none { it["logged_out", false] })
+        assertTrue(bots.all { it.praying("redemption") || it.praying("retribution") || !it.hasMax(Skill.Prayer, 46) }) { describe(bots) }
 
-    @Test
-    fun `Bots already waiting count towards the bot limit`() {
-        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "5", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "4", "bots.minigame.stealing_creation.max" to "2"))
-        val bots = List(2) { spawn("stealing_creation_skiller") }
-        until(150, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 2 }
-        val before = BotCommands.requested("stealing_creation")
         val player = createPlayer(Tile(3133, 3627))
-
-        // Requests are filled within a second, so the most ever asked for is what counts
-        var most = before
-        player.objectOption(GameObjects.find(Tile(3131, 3627), "stealing_creation_stile"), "Climb-over")
-        repeat(6) {
-            tick()
-            most = maxOf(most, BotCommands.requested("stealing_creation"))
-        }
-        if (player !in StealingCreationLobby.waiting("blue")) {
-            player.tele(Tile(3133, 3620))
-            player.objectOption(GameObjects.find(Tile(3131, 3620), "stealing_creation_stile_2"), "Climb-over")
-            repeat(6) {
-                tick()
-                most = maxOf(most, BotCommands.requested("stealing_creation"))
-            }
-        }
-
-        assertTrue(player in StealingCreationLobby.waiting("blue") || player in StealingCreationLobby.waiting("red"))
-        assertEquals(before, most)
-    }
-
-    @Test
-    fun `A hard game asks for the stronger bots`() {
-        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "2", "stealingCreation.botDifficulty" to "hard"))
-        val before = BotCommands.requested("stealing_creation_hard")
-        val player = createPlayer(Tile(3133, 3627))
-        player.objectOption(GameObjects.find(Tile(3131, 3627), "stealing_creation_stile"), "Climb-over")
-        tickIf(10) { player !in StealingCreationLobby.waiting("blue") }
-
-        assertEquals(before + 3, BotCommands.requested("stealing_creation_hard"))
+        StealingCreationLobby.assign(player)
+        tick(TimeUnit.MINUTES.toTicks(1) + 5)
+        assertNotNull(StealingCreation.controller(player))
+        assertTrue(bots.all { StealingCreation.controller(it) == StealingCreation.controller(player) }) { describe(bots) }
     }
 
     @Test
@@ -219,27 +181,31 @@ class StealingCreationBotsTest : WorldTest() {
         val gathered = builder["stealing_creation_gathered", 0]
         // Low class barriers crumble within a few minutes
         val hp = npc.get<IntArray>("stealing_creation_barrier_hp")!!
-        hp[index] = 100
+        hp[index] = 10_000
         until(600, bots) { builder["stealing_creation_gathered", 0] == gathered }
         assertEquals(StealingCreation.team(builder), StealingCreation.plotOwner(npc, index))
 
-        hp[index] = 2
+        hp[index] = 100
         max(builder, Skill.Construction)
         builder.inventory.clear()
         builder.inventory.add("barrier_class_5")
         // Bots decide what to do next between tasks
         builder.mode = EmptyMode
-        // Barriers also lose health over time
-        until(300, bots) { hp[index] in 1..2 }
-        assertTrue(hp[index] > 2) { describe(bots) }
+        until(300, bots) {
+            // Kept from crumbling away in the meantime
+            if (hp[index] < 100) {
+                hp[index] = 100
+            }
+            hp[index] == 100
+        }
+        assertTrue(hp[index] > 100) { describe(bots) }
     }
 
     @Test
     fun `Ranged and magic player-killers arm themselves and fight in their style`() {
         setRandom(Random(4))
         val bots = mutableListOf<Player>()
-        // Each in their own game, with somebody on the other team to shoot at once they're armed.
-        // The second only arrives for its own: a bot left waiting with nobody to play goes home
+        // Each in their own game, with somebody on the other team to shoot at once they're armed
         for ((role, weapon) in listOf("stealing_creation_pk_ranged" to "bow_class_", "stealing_creation_pk_magic" to "staff_class_")) {
             val bot = spawn(role)
             bots.add(bot)
@@ -258,6 +224,20 @@ class StealingCreationBotsTest : WorldTest() {
             }
         }
         assertTrue(bots.last().contains("autocast")) { describe(bots) }
+    }
+
+    @Test
+    fun `Fighters who can't make a weapon from the best clay gather some they can`() {
+        setRandom(Random(4))
+        val bot = spawn("stealing_creation_pk_magic")
+        for (skill in listOf(Skill.Magic, Skill.Runecrafting, Skill.Mining, Skill.Woodcutting, Skill.Fishing, Skill.Hunter)) {
+            max(bot, skill)
+        }
+        bot.experience.set(Skill.Crafting, 0.0)
+        bot.levels.set(Skill.Crafting, 1)
+        StealingCreation.start(listOf(bot), listOf(spawn("stealing_creation_skiller")))
+
+        until(1000, listOf(bot)) { !bot.equipped(EquipSlot.Weapon).id.startsWith("staff_class_") }
     }
 
     @Test
@@ -298,7 +278,7 @@ class StealingCreationBotsTest : WorldTest() {
 
     @Test
     fun `Easy bots fight with melee and use no prayers, potions or familiars`() {
-        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "2", "stealingCreation.botDifficulty" to "easy"))
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "bots.minigame.stealing_creation.count" to "4", "stealingCreation.botDifficulty" to "easy"))
         setRandom(Random(4))
         val bots = List(2) { spawn("stealing_creation_pk_ranged") } + List(2) { spawn("stealing_creation_pk_magic") }
         for (bot in bots) {
@@ -323,7 +303,7 @@ class StealingCreationBotsTest : WorldTest() {
 
     @Test
     fun `Hard player-killers attack whoever a team-mate is already fighting`() {
-        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "2", "stealingCreation.botDifficulty" to "hard"))
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "bots.minigame.stealing_creation.count" to "4", "stealingCreation.botDifficulty" to "hard"))
         setRandom(Random(4))
         val bots = List(4) { spawn("stealing_creation_pk") }
         val (npc, bot) = startAlone(bots)
@@ -348,7 +328,7 @@ class StealingCreationBotsTest : WorldTest() {
 
     @Test
     fun `Skillers pick the pockets of enemies carrying clay and hard ones feed their player-killers`() {
-        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "2", "stealingCreation.botDifficulty" to "hard"))
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "bots.minigame.stealing_creation.count" to "4", "stealingCreation.botDifficulty" to "hard"))
         setRandom(Random(4))
         val bots = List(2) { spawn("stealing_creation_skiller") } + List(2) { spawn("stealing_creation_pk") }
         val (npc, skiller) = startAlone(bots)
@@ -378,7 +358,7 @@ class StealingCreationBotsTest : WorldTest() {
 
     @Test
     fun `Threatened skillers shelter behind their barrier, or in fog when hard`() {
-        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "2", "stealingCreation.botDifficulty" to "hard"))
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "bots.minigame.stealing_creation.count" to "4", "stealingCreation.botDifficulty" to "hard"))
         setRandom(Random(4))
         val bots = List(4) { spawn("stealing_creation_skiller") }
         val (npc, skiller) = startAlone(bots)
@@ -393,7 +373,8 @@ class StealingCreationBotsTest : WorldTest() {
         val index = empty.maxBy { StealingCreation.plotTile(npc, it).distanceTo(StealingCreation.plotTile(npc, base)) }
         StealingCreation.setPlotOwner(npc, index, team)
         val hp = npc.get<IntArray>("stealing_creation_barrier_hp")!!
-        hp[index] = 100
+        npc.get<IntArray>("stealing_creation_barrier_class")!![index] = 1
+        hp[index] = 10_000
         val origin = StealingCreation.plotTile(npc, index)
         skiller.tele(origin.add(7, 0))
         member(npc, enemy, origin.add(0, 7))
@@ -458,6 +439,20 @@ class StealingCreationBotsTest : WorldTest() {
     }
 
     @Test
+    fun `Bots stop collecting to hand in before the game ends`() {
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_skiller") }
+        val (npc, skiller) = startAlone(bots)
+        until(100, bots) { !skiller["stealing_creation_bot_collecting", false] }
+        skiller.inventory.clear()
+        skiller.inventory.add("food_class_1", 1)
+
+        npc["stealing_creation_ticks"] = TimeUnit.MINUTES.toTicks(Settings["stealingCreation.gameMinutes", 20]) - 40
+
+        until(3, bots) { skiller["stealing_creation_bot_collecting", false] }
+    }
+
+    @Test
     fun `A simulation can give each team its own difficulty`() {
         setRandom(Random(4))
         val blue = List(2) { spawn("stealing_creation_pk_ranged") }
@@ -490,8 +485,6 @@ class StealingCreationBotsTest : WorldTest() {
             val total = if (won) (scores.getValue(bot) * 1.1).toInt() else scores.getValue(bot)
             assertEquals(StealingCreation.rewardPoints(total), bot["stealing_creation_reward_points", 0])
         }
-        // Let the bots finish logging out, or they take the next test's players with them
-        tick(5)
     }
 
     @Test
@@ -544,7 +537,9 @@ class StealingCreationBotsTest : WorldTest() {
         tickIf(10) { StealingCreation.plotOwner(npc, index) != enemy }
         assertEquals(enemy, StealingCreation.plotOwner(npc, index))
         val hp = npc.get<IntArray>("stealing_creation_barrier_hp")!!
-        val full = hp[index]
+
+        // They also crumble by themselves, ten at a time
+        fun struck() = hp[index] % 10 != 0
         for (fighter in listOf(bot, mate)) {
             fighter.inventory.clear()
             fighter.equipment.set(EquipSlot.Weapon.index, "scimitar_class_1")
@@ -554,7 +549,7 @@ class StealingCreationBotsTest : WorldTest() {
 
         // Left alone while everyone is building up
         tick(20)
-        assertEquals(full, hp[index])
+        assertFalse(struck())
 
         fight(npc)
         val home = StealingCreation.plotTile(npc, StealingCreation.baseIndex(npc, enemy)).add(4, 4)
@@ -566,7 +561,7 @@ class StealingCreationBotsTest : WorldTest() {
             for (fighter in listOf(bot, mate)) {
                 fighter.inventory.clear()
             }
-            hp[index] > full - 3
+            !struck() && StealingCreation.plotOwner(npc, index) == enemy
         }
         assertEquals(index, npc["stealing_creation_raid_$team", -1])
     }
@@ -690,7 +685,7 @@ class StealingCreationBotsTest : WorldTest() {
     @Test
     fun `Bots walk a haul home when their familiar won't take it`() {
         // No familiar will carry anything worth more than this
-        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "stealingCreation.botTeamSize" to "2", "summoning.beastOfBurden.maxValue" to "-1"))
+        Settings.load(mapOf("stealingCreation.lobbyMinutes" to "1", "stealingCreation.minTeamSize" to "2", "bots.minigame.stealing_creation.count" to "4", "summoning.beastOfBurden.maxValue" to "-1"))
         setRandom(Random(4))
         val bots = List(4) { spawn("stealing_creation_pk") }
         val (npc, bot) = startAlone(bots)
@@ -841,18 +836,38 @@ class StealingCreationBotsTest : WorldTest() {
     }
 
     @Test
-    fun `Bots leave the world after a game with something still queued`() {
+    fun `Bots go back to the pens after a game and play the next one`() {
+        Settings.load(mapOf("bots.minigame.stealing_creation.count" to "4"))
         setRandom(Random(4))
         val bots = List(4) { spawn("stealing_creation_pk") }
         val (npc, bot) = startAlone(bots)
+        bot["stealing_creation_bot_claim"] = 20
         tick(3)
 
         StealingCreation.endGame(npc)
         // Queued actions wait for the score screen to be closed
         bot.queue("test") {}
+        until(150, bots) { StealingCreationLobby.waiting("blue").size + StealingCreationLobby.waiting("red").size < 4 }
+
+        assertEquals(2, StealingCreationLobby.waiting("blue").size)
+        assertTrue(bots.none { it["logged_out", false] || it.contains("stealing_creation_bot_played") || it.contains("stealing_creation_bot_claim") || it.isCurses() }) { describe(bots) }
+
+        StealingCreationLobby.begin()
+        until(400, bots) { bots.none { it["stealing_creation_gathered", 0] > 0 } }
+    }
+
+    @Test
+    fun `Only as many bots as are wanted stay after a game`() {
+        Settings.load(mapOf("bots.minigame.stealing_creation.count" to "2"))
+        setRandom(Random(4))
+        val bots = List(4) { spawn("stealing_creation_pk") }
+        val (npc, _) = startAlone(bots)
+        tick(3)
+
+        StealingCreation.endGame(npc)
         tick(10)
 
-        assertTrue(bot["logged_out", false]) { describe(listOf(bot)) }
+        assertEquals(listOf(false, false, true, true), bots.map { it["logged_out", false] })
     }
 
     @Test
@@ -928,14 +943,16 @@ class StealingCreationBotsTest : WorldTest() {
         }
         val hp = npc.get<IntArray>("stealing_creation_barrier_hp")!!
         for (kiln in kilns) {
-            hp[kiln] = 50
+            hp[kiln] = 10_000
         }
         // Clay to process, and nowhere open to do it
         bot.inventory.clear()
         bot.inventory.add("sacred_clay_class_1", 27)
         bot.mode = EmptyMode
 
-        until(300, bots) { kilns.all { hp[it] == 50 } }
+        // They also crumble by themselves, ten at a time
+        until(300, bots) { kilns.all { hp[it] % 10 == 0 } }
+        assertTrue(kilns.any { hp[it] % 10 != 0 }) { describe(bots) }
     }
 
     /**
@@ -1024,7 +1041,7 @@ class StealingCreationBotsTest : WorldTest() {
 
     private fun describe(bots: List<Player>) = bots.joinToString("\n") { player ->
         val bot = player.bot
-        "${player.accountName} ${player.tile} team=${player["stealing_creation_team", "none"]} inv=${player.inventory.items.filter { it.isNotEmpty() }.groupingBy { it.id }.eachCount()} gathered=${player["stealing_creation_gathered", 0]} processed=${player["stealing_creation_processed", 0]} deposited=${player["stealing_creation_deposited", 0]} kills=${player["stealing_creation_kills", 0]} deaths=${player["stealing_creation_deaths", 0]} eq=${player.equipment.items.filter { it.isNotEmpty() }.map { it.id }} frames=${bot.frames.map { "${it.behaviour.id}[${it.index}]=${it.state}" }}"
+        "${player.accountName} ${player.tile} team=${player["stealing_creation_team", "none"]} inv=${player.inventory.items.filter { it.isNotEmpty() }.groupingBy { it.id }.eachCount()} gathered=${player["stealing_creation_gathered", 0]} processed=${player["stealing_creation_processed", 0]} deposited=${player["stealing_creation_deposited", 0]} kills=${player["stealing_creation_kills", 0]} deaths=${player["stealing_creation_deaths", 0]} eq=${player.equipment.items.filter { it.isNotEmpty() }.map { it.id }} mode=${player.mode::class.simpleName} delayed=${player.delayed} queued=${!player.queue.isEmpty()} menu=${player.menu} frames=${bot.frames.map { "${it.behaviour.id}[${it.index}]=${it.state}" }}"
     }
 
     private var count = 0

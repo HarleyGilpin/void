@@ -117,6 +117,12 @@ open class Interact(
             clear()
             return
         }
+        val frozen = character is Player && character.hasClock("frozen")
+        if (frozen && character.suspension == null && !arrived(approachRange ?: -1)) {
+            character.cantReach()
+            clear()
+            return
+        }
         // Steps are only left over without moving when a step is blocked
         if (character.hasClock("movement_delay") || character.visuals.moved || character.steps.isNotEmpty() || arrived(approachRange ?: -1) || character.suspension != null) {
             return
@@ -142,11 +148,12 @@ open class Interact(
     }
 
     /**
-     * Target hasn't been removed or replaced before interacting
+     * Target hasn't been removed or replaced before interacting.
+     * Objects flagged "interact_while_replaced" remain valid while only temporarily replaced.
      */
     private fun exists(target: Entity): Boolean = when (target) {
         is NPC -> !target.hide
-        is GameObject -> GameObjects.contains(target)
+        is GameObject -> GameObjects.contains(target) || (target.def["interact_while_replaced", false] && GameObjects.timers.contains(target))
         else -> true
     }
 

@@ -79,7 +79,7 @@ legs = { gear = "melee_legs", optional = true }
 shield = { gear = "melee_shields", optional = true }
 ```
 
-Hybrid bots swap kits mid-fight. A loadout lists the other loadouts it `swaps` to, and each kit has a combat `style`. The bot wears the loadout it was given and carries the kits of its swaps in the inventory. A `switch_loadout` reactive with `counter_attacker = true` changes to the kit whose style counters the attacker, falling back to the melee kit. `to = "<loadout id>"` always changes to that loadout.
+Hybrid bots swap kits mid-fight. A loadout lists the other loadouts it `swaps` to, and each kit has a combat `style`. The bot wears the loadout it was given and carries the kits of its swaps in the inventory. A `switch_loadout` reactive with `counter_attacker = true` changes to the kit whose style counters the attacker, falling back to the melee kit. `to = "<loadout id>"` always changes to that loadout. `exploit_target = true` freezes the target with the magic kit and otherwise attacks with a style they aren't praying against, ranged against robes and magic against metal armour.
 
 ```toml
 # pvp.loadouts.toml
@@ -195,7 +195,7 @@ combat_style = "slash"
 
 Role activities use templates from `data/bot/minigame_combat.templates.toml`. Their kit is a PvP loadout (e.g. `pvp_zerker`) from `data/bot/pvp.loadouts.toml`. Slots with several options, such as torva or bandos for `ags_main`, use gear lists from `data/bot/pvp.gear.toml`.
 
-Bots follow the same death rules as players, so respawn tiles and item drops come from the minigame's own content (e.g. `ClanWarsFreeForAll`). `restock_areas` lists areas which re-provision a role bot when it enters them. `clan_wars_ffa_dangerous` sets `restock_areas = ["clan_wars_teleport"]` so bots that retreat are restocked before walking back in. Set `restock_on_death = false` when gear is kept on death, as Castle Wars does so bots keep their team colours.
+Bots follow the same death rules as players, so respawn tiles and item drops come from the minigame's own content (e.g. `ClanWarsFreeForAll`). `restock_areas` lists areas which re-provision a role bot when it enters them. `clan_wars_ffa_dangerous` sets `restock_areas = ["clan_wars"]` so bots that leave through the exit portal are restocked before walking back in. They run for it with a reactive `object` action once they have no food and low health, or no prayer points and no super restores. `interrupt = true` makes the action break off a fight instead of waiting for it to end. Set `restock_on_death = false` when gear is kept on death, as Castle Wars does so bots keep their team colours.
 
 Castle Wars bots (`data/minigame/castle_wars/`) are split into attackers, hunters, defenders, guards, escorts, archers, mages (at the gate or on the wall) and a rare catapult operator on each team by the `castle_wars` allocation (a second attacker row, `castle_wars_*_attacker_2`, gives each team of five two attackers since every role is filled once before any gets a second). Roles pick a build by weight from four tiers (low, mid, high and elite, weighted 1:3:4:2 so most bots are mid or better and a fifth are elite) and the `castle_wars_*_elite` loadouts hold godswords, torva and bandos, the dark bow or zaryte bow with pernix and armadyl, or zuriel's staff with virtus. They join through their team's portal, wait in the waiting room and leave the start room using `castle_wars.nav-edges.toml`, which also covers the stairs up to each flag room. Route searches only start from nav nodes the bot can actually walk to, so walls between a bot and a nearby node are respected. After (re)spawning they take bandages in the start room and visit the supply tables on their castle's ground floor (`go_to` with `if`):
 
@@ -229,7 +229,7 @@ A role (`bot_roles`) has:
 - `activity`: what its bots do.
 - `weight` (default 1), `min` (default 0) and an optional `max`.
 - `builds`: weighted `bot_builds` rows. A role with no builds keeps its existing levels.
-- `combat_style`: optional.
+- `combat_style`: optional. The attack style used with every weapon which has it, ranged weapons are otherwise used on rapid.
 
 A build (`bot_builds`) has a level range `[min, max]` for each skill. Each skill is rolled within its range. Skills not listed are left alone. Constitution is given in levels, not x10.
 
