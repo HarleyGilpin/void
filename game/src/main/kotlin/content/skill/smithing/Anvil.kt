@@ -31,7 +31,6 @@ import world.gregs.voidps.engine.inv.transact.operation.RemoveItem.remove
 import world.gregs.voidps.engine.queue.weakQueue
 
 class Anvil : Script {
-    private val hammers = listOf("hammer", "sacred_clay_hammer", "volatile_clay_hammer")
 
     val types = listOf(
         "dagger",
@@ -85,7 +84,10 @@ class Anvil : Script {
         }
 
         itemOnObjectOperate("*_bar", "anvil*") {
-            if (hammers.none { inventory.contains(it) }) {
+            if (it.target.id == "anvil_blast_furnace" && !has(Skill.Smithing, 60, message = true)) {
+                return@itemOnObjectOperate
+            }
+            if (!hasHammer(this)) {
                 statement("You need a hammer to work the metal with.")
                 return@itemOnObjectOperate
             }
@@ -125,7 +127,7 @@ class Anvil : Script {
             interfaces.sendVisibility("smithing", "pickaxes", questCompleted("perils_of_ice_mountain"))
         }
 
-        itemOnObjectOperate("hammer", "anvil*", arrive = false) {
+        itemOnObjectOperate("hammer,blast_fusion_hammer", "anvil*", arrive = false) {
             message("To smith metal equipment, you must use the metal bar on the anvil.")
         }
 
@@ -169,7 +171,7 @@ class Anvil : Script {
             softTimers.stop("smithing")
             return
         }
-        if (hammers.none { inventory.contains(it) }) {
+        if (!hasHammer(this)) {
             message("You need a Hammer to smith items.")
             softTimers.stop("smithing")
             return
@@ -204,5 +206,14 @@ class Anvil : Script {
                 else -> logger.warn { "Error smithing ${this@smith} ${row.rowId} ${inventory.transaction.error} ${inventory.items.contentToString()}" }
             }
         }
+    }
+
+    companion object {
+        /**
+         * The blast fusion hammer works metal just as well as a regular one
+         */
+        private val hammers = listOf("hammer", "blast_fusion_hammer", "sacred_clay_hammer", "volatile_clay_hammer")
+
+        fun hasHammer(player: Player) = hammers.any { player.inventory.contains(it) }
     }
 }
