@@ -76,7 +76,7 @@ class FarmingPatchTreat : Script {
         if (!farmed(player, target)) {
             return
         }
-        if (!target.id.startsWith("farming_veg") && !target.id.startsWith("farming_flower") && !target.id.startsWith("farming_hops")) {
+        if (!target.id.startsWith("farming_veg") && !target.id.contains("flower_patch") && !target.id.startsWith("farming_hops")) {
             player.message("This patch doesn't need watering.")
             return
         }
@@ -94,7 +94,7 @@ class FarmingPatchTreat : Script {
             player.message("Water isn't going to cure that!")
             return
         }
-        val watered = value.replaceFirst("_", "_watered_")
+        val watered = "${value.substringBeforeLast("_")}_watered_${value.substringAfterLast("_")}"
         // White lilies and scarecrows can't be watered
         if ((VariableDefinitions.get(target.id)?.values as? MapValues)?.values?.containsKey(watered) != true) {
             player.message("This patch doesn't need watering.")
