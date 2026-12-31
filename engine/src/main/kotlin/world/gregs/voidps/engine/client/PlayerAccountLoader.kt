@@ -510,9 +510,15 @@ class PlayerAccountLoader(
                 client.disconnect(Response.ACCOUNT_ONLINE)
                 return@withContext
             }
+            val refusal = Spawn.login(player)
+            if (refusal != null) {
+                forget(player)
+                client.disconnect(Response.DISALLOWED, refusal)
+                return@withContext
+            }
             if (!accounts.index(player)) {
                 logger.warn { "Error setting up account" }
-                worlds.release(player.accountName)
+                forget(player)
                 client.disconnect(Response.WORLD_FULL)
                 return@withContext
             }
@@ -520,6 +526,16 @@ class PlayerAccountLoader(
             client.login(player.name, player.index, player.rights.ordinal, member = World.members, membersWorld = World.members)
             accounts.spawn(player, client)
             AuditLog.event(player, "connected", player.tile)
+        }
+    }
+
+    /**
+     * New accounts which never made it into the world have nothing saved unless worlds are shared, so their name is free to be used again
+     */
+    private fun forget(player: Player) {
+        worlds.release(player.accountName)
+        if (!worlds.shared && player.contains("new_player")) {
+            accountDefinitions.remove(player.accountName)
         }
     }
 

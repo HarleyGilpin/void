@@ -13,7 +13,7 @@ import world.gregs.voidps.network.login.protocol.encode.WorldListing
 fun worldList(): List<WorldListing> = listOf(
     WorldListing(
         id = Settings.world,
-        flags = if (World.members) WorldFlag.MEMBERS else 0,
+        flags = (if (World.members) WorldFlag.MEMBERS else 0) or (if (Settings["world.bounty", false]) WorldFlag.BOUNTY else 0),
         activity = Settings["world.activity", ""],
         address = Settings["world.address", ""],
         // By index as the web server lists worlds too, while players come and go on the game thread

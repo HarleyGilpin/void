@@ -12,6 +12,15 @@ import world.gregs.voidps.engine.event.Wildcard
 import world.gregs.voidps.engine.event.Wildcards
 
 interface Spawn {
+    /**
+     * Player is about to enter the world
+     * @return a [world.gregs.voidps.network.LoginRefusal] to turn them away or null to let them in
+     */
+    fun playerLogin(handler: Player.() -> Int?) {
+        Script.checkLoading()
+        playerLogins.add(handler)
+    }
+
     fun playerSpawn(handler: Player.() -> Unit) {
         Script.checkLoading()
         playerSpawns.add(handler)
@@ -56,12 +65,15 @@ interface Spawn {
     }
 
     companion object : AutoCloseable {
+        private val playerLogins = ObjectArrayList<(Player) -> Int?>(1)
         private val playerSpawns = ObjectArrayList<(Player) -> Unit>(100)
         private val lobbySpawns = ObjectArrayList<(Player) -> Unit>(5)
         private val npcSpawns = Object2ObjectOpenHashMap<String, MutableList<(NPC) -> Unit>>(250)
         private val objectSpawns = Object2ObjectOpenHashMap<String, MutableList<(GameObject) -> Unit>>(2)
         private val floorItemSpawns = Object2ObjectOpenHashMap<String, MutableList<(FloorItem) -> Unit>>(2)
         private val worldSpawns = ObjectArrayList<(ConfigFiles) -> Unit>(25)
+
+        fun login(player: Player): Int? = playerLogins.firstNotNullOfOrNull { it(player) }
 
         fun player(player: Player) {
             for (handler in playerSpawns) {
@@ -109,6 +121,7 @@ interface Spawn {
         }
 
         override fun close() {
+            playerLogins.clear()
             playerSpawns.clear()
             lobbySpawns.clear()
             npcSpawns.clear()
