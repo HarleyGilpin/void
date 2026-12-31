@@ -137,7 +137,7 @@ drops = [
 [stronghold_goblin_tertiary]
 roll = 5000
 drops = [
-    { id = "goblin_champions_scroll", members = true, lacks = "goblin_champions_scroll" },
+    { id = "goblin_champions_scroll", members = true, variable = "champion_defeated_goblin", equals = false, default = false },
     { table = "easy_clue_scroll", chance = 39 },
 ]
 
@@ -154,5 +154,5 @@ drops = [
 roll = 5000
 drops = [
     { table = "easy_clue_scroll", chance = 156 },
-    { id = "goblin_champions_scroll", lacks = "goblin_champions_scroll" },
+    { id = "goblin_champions_scroll", variable = "champion_defeated_goblin", equals = false, default = false },
 ]

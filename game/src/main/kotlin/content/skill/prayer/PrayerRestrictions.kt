@@ -8,11 +8,11 @@ import world.gregs.voidps.engine.data.definition.Areas
 import world.gregs.voidps.engine.entity.character.player.Player
 import world.gregs.voidps.engine.queue.queue
 
-fun Player.prayersBlocked(): Boolean = penanceWave != null || Areas.get(tile.zone).any { "no_prayer" in it.tags && tile in it.area }
+fun Player.prayersBlocked(): Boolean = penanceWave != null || contains("no_prayer_message") || Areas.get(tile.zone).any { "no_prayer" in it.tags && tile in it.area }
 
 fun Player.refusePrayer() {
     if (penanceWave == null) {
-        message("Prayers don't seem to work here.")
+        message(get("no_prayer_message", "Prayers don't seem to work here."))
         return
     }
     queue("barbarian_assault_prayer") {
