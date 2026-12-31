@@ -326,6 +326,7 @@ abstract class WorldTest : KoinTest {
             properties["bots.minigame.castle_wars.count"] = 0
             properties["bots.minigame.stealing_creation.count"] = 0
             properties["bots.minigame.stealing_creation_hard.count"] = 0
+            properties["bots.minigame.bounty_world.count"] = 0
             properties.remove("world.id")
             properties.remove("world.name")
             properties
