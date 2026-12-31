@@ -1,5 +1,6 @@
 package content.skill.prayer.active
 
+import content.entity.combat.hit.Hit
 import content.entity.combat.hit.hit
 import content.skill.prayer.Prayer
 import content.skill.prayer.PrayerApi
@@ -45,7 +46,7 @@ class PrayerBonus(val definitions: PrayerDefinitions) :
         if (damage > 0) {
             target.anim("deflect", delay)
             target.gfx("deflect_$type", delay)
-            if (random.nextDouble() >= 0.4) {
+            if (random.nextDouble() >= 0.4 && !Hit.blocksReflect(source, target)) {
                 target.hit(target = source, offensiveType = "deflect", delay = delay, spell = "", damage = (damage * 0.10).toInt())
             }
         }

@@ -1,5 +1,6 @@
 package content.skill.magic.book.lunar
 
+import content.entity.combat.hit.Hit
 import content.entity.combat.hit.hit
 import content.skill.magic.spell.removeSpellItems
 import world.gregs.voidps.engine.Script
@@ -46,8 +47,11 @@ class Vengeance : Script {
             if (get("stealing_creation_fog", false)) {
                 return@combatDamage
             }
+            // The spell is still used up: https://youtu.be/V7oVEpZ6cis?t=165
             say("Taste vengeance!")
-            hit(target = source, offensiveType = "damage", delay = 0, damage = (damage * 0.75).toInt())
+            if (!Hit.blocksReflect(source, this)) {
+                hit(target = source, offensiveType = "damage", delay = 0, damage = (damage * 0.75).toInt())
+            }
             stop("vengeance")
         }
     }
