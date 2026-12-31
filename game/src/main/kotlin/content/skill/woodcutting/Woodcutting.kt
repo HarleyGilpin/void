@@ -1,6 +1,7 @@
 package content.skill.woodcutting
 
 import content.activity.evil_tree.evilTreeMagic
+import content.area.fremennik_province.miscellania.KingdomHelp
 import content.area.karamja.kharazi_jungle.KharaziJungle
 import content.area.misthalin.tutorial_island.inTutorial
 import content.entity.player.bank.bank
@@ -75,7 +76,11 @@ class Woodcutting(val drops: DropTables) : Script {
                 break
             }
 
-            if (!ivy && player.inventory.isFull() && !banksLogs(player, log.rowId)) {
+            if (KingdomHelp.refused(player, log.rowId)) {
+                break
+            }
+
+            if (!ivy && player.inventory.isFull() && !banksLogs(player, log.rowId) && !KingdomHelp.donates(player, log.rowId)) {
                 player.message("Your inventory is too full to hold any more logs.")
                 break
             }
@@ -99,7 +104,7 @@ class Woodcutting(val drops: DropTables) : Script {
                 break
             }
             if (success(player.levels.get(Skill.Woodcutting) + player.familiarBoost(Skill.Woodcutting), hatchet, log)) {
-                val xp = log.int("xp") / 10.0
+                val xp = if (KingdomHelp.donates(player, log.rowId)) KingdomHelp.EXPERIENCE else log.int("xp") / 10.0
                 player.set("clay_tool_used", true)
                 player.exp(Skill.Woodcutting, xp)
                 player.clear("clay_tool_used")
@@ -141,6 +146,9 @@ class Woodcutting(val drops: DropTables) : Script {
 
     fun addLog(player: Player, log: String): Boolean {
         if (log == "poison_ivy_berries") {
+            return true
+        }
+        if (KingdomHelp.donate(player, log)) {
             return true
         }
         if (player.jujuBank("juju_woodcutting", log, 1)) {
