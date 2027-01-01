@@ -13,7 +13,7 @@ import world.gregs.voidps.type.random
 import kotlin.math.ceil
 
 /**
- * Extra drops for the killer in a bounty world, better the more earning potential they've built up
+ * Extra drops for the killer in a bounty or PvP world, better the more earning potential they've built up
  * Targets are worth an extra hour of potential, the chances aren't known
  * https://web.archive.org/web/20090819003739/http://www.runescape.com/kbase/guid/pvp_worlds
  */
@@ -25,12 +25,12 @@ class BountyDrops(private val dropTables: DropTables) : Script {
                 // Their equipment is free on any world, so handing it over would flood the economy
                 it.dropItems = false
             }
-            if (!bountyHunter) {
+            if (!playerKiller) {
                 return@playerDeath
             }
             // Damage dealt before logging out and back in belongs to a player who is no longer in the world
             val killer = (killer as? Player)?.let { dealer -> Players.findByAccount(dealer.accountName) } ?: return@playerDeath
-            if (killer == this || !killer.bountyHunter || killer.contains("logged_out") || (!inFullPvp && !finishingFight(killer))) {
+            if (killer == this || !killer.playerKiller || killer.contains("logged_out") || (!inFullPvp && !finishingFight(killer))) {
                 return@playerDeath
             }
             val target = killer.hunts(this)
@@ -40,7 +40,7 @@ class BountyDrops(private val dropTables: DropTables) : Script {
                     player.clear("bounty_target")
                     player.clear("bounty_bullseye")
                 }
-            } else {
+            } else if (bountyWorld) {
                 killer.inc("bounty_rogue_kills")
             }
             if (isBot) {

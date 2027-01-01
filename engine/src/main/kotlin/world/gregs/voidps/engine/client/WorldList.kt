@@ -16,6 +16,7 @@ fun worldList(): List<WorldListing> = listOf(
         flags = (if (World.members) WorldFlag.MEMBERS else 0) or
             (if (Settings["world.quickChat", false]) WorldFlag.QUICK_CHAT else 0) or
             (if (Settings["world.lootShare", true]) WorldFlag.LOOT_SHARE else 0) or
+            (if (Settings["world.pvp", false]) WorldFlag.PVP else 0) or
             (if (Settings["world.bounty", false]) WorldFlag.BOUNTY else 0),
         activity = Settings["world.activity", "Trade"],
         address = Settings["world.address", ""],
