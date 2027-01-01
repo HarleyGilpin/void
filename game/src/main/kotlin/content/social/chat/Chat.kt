@@ -15,8 +15,11 @@ import world.gregs.voidps.engine.Script
 import world.gregs.voidps.engine.client.instruction.instruction
 import world.gregs.voidps.engine.client.message
 import world.gregs.voidps.engine.client.update.view.Viewport.Companion.VIEW_RADIUS
+import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.Worlds
+import world.gregs.voidps.engine.entity.character.player.Lobby
 import world.gregs.voidps.engine.entity.character.player.Player
+import world.gregs.voidps.engine.entity.character.player.PlayerRights
 import world.gregs.voidps.engine.entity.character.player.Players
 import world.gregs.voidps.engine.entity.character.player.RemotePlayers
 import world.gregs.voidps.engine.entity.character.player.chat.ChatType
@@ -47,6 +50,9 @@ class Chat(val huffman: Huffman, val worlds: Worlds) : Script {
                 player.sendMuteMessage()
                 return@instruction
             }
+            if (!canType(player)) {
+                return@instruction
+            }
             val target = findOnline(friend)
             if (target == null || target.ignores(player)) {
                 player.message("Unable to send message - player unavailable.")
@@ -70,6 +76,9 @@ class Chat(val huffman: Huffman, val worlds: Worlds) : Script {
         instruction<ChatPublic> { player ->
             if (player.isMuted) {
                 player.sendMuteMessage()
+                return@instruction
+            }
+            if (!canType(player)) {
                 return@instruction
             }
             val text = if (text.all { it.isUpperCase() }) {
@@ -128,4 +137,9 @@ class Chat(val huffman: Huffman, val worlds: Worlds) : Script {
             worlds.send("said", player.accountName, type, text, world = world)
         }
     }
+
+    /**
+     * The client doesn't send anything typed by those who can't either, it only matters in the world and not its lobby
+     */
+    private fun canType(player: Player) = !Settings["world.quickChat", false] || player.rights != PlayerRights.None || player in Lobby
 }

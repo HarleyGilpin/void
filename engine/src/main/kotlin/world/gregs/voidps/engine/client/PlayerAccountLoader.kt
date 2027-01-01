@@ -19,6 +19,7 @@ import world.gregs.voidps.engine.data.PlayerSave
 import world.gregs.voidps.engine.data.SaveQueue
 import world.gregs.voidps.engine.data.Settings
 import world.gregs.voidps.engine.data.Storage
+import world.gregs.voidps.engine.data.Website
 import world.gregs.voidps.engine.data.Worlds
 import world.gregs.voidps.engine.data.copy
 import world.gregs.voidps.engine.data.definition.AccountDefinitions
@@ -41,11 +42,14 @@ import world.gregs.voidps.network.login.AccountCreator
 import world.gregs.voidps.network.login.AccountLoader
 import world.gregs.voidps.network.login.AccountNames
 import world.gregs.voidps.network.login.Registration
+import world.gregs.voidps.network.login.protocol.encode.EmailStatus
 import world.gregs.voidps.network.login.protocol.encode.login
 import world.gregs.voidps.network.login.protocol.encode.loginLobby
 import world.gregs.voidps.network.login.protocol.encode.sendWorldList
 import world.gregs.voidps.network.login.registration.RegistrationResponse
 import world.gregs.voidps.network.login.registration.RegistrationValidator
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 
 /**
@@ -62,6 +66,7 @@ class PlayerAccountLoader(
     private val lobbyStorage: LobbyStorage,
     private val worlds: Worlds = Worlds.Single,
     private val locks: AccountLocks = AccountLocks(),
+    private val website: Website = Website(),
 ) : AccountLoader,
     AccountCreator {
     private val logger = InlineLogger()
@@ -242,6 +247,7 @@ class PlayerAccountLoader(
     }
 
     private suspend fun connectLobby(player: Player, client: Client) {
+        val details = website.details(player.accountName)
         player.client = client
         player.interfaces = Interfaces(player)
         client.onDisconnecting {
@@ -269,7 +275,13 @@ class PlayerAccountLoader(
                 displayName = player.name,
                 rights = player.rights.ordinal,
                 member = World.members,
-                email = AccountNames.isEmail(player.accountName),
+                email = when {
+                    AccountNames.isEmail(player.accountName) || details?.email == "registered" -> EmailStatus.Registered
+                    details?.email == "pending" -> EmailStatus.Pending
+                    else -> EmailStatus.Unregistered
+                },
+                recoveryDay = details?.recoveryDate?.let { day(LocalDate.parse(it)) } ?: 0,
+                unreadMessages = details?.unreadMessages ?: 0,
                 playtime = player["playtime", 0],
                 lastLoginDay = player["last_login_day", 0],
                 lastLoginAddress = ipv4(player["last_login_address", ""]),
@@ -280,6 +292,11 @@ class PlayerAccountLoader(
             Lobby.add(player)
             player.start("lobby_timeout", TimeUnit.HOURS.toTicks(1))
             client.sendWorldList(worlds.list())
+            val message = details?.message ?: Settings["world.lobby.message", ""]
+            if (message.isNotBlank()) {
+                player["lobby_message"] = message
+                player.start("lobby_loading", TimeUnit.SECONDS.toTicks(3))
+            }
             Spawn.lobby(player)
             client.flush()
             lobbyStorage.save(player)
@@ -364,10 +381,14 @@ class PlayerAccountLoader(
     private fun storedName(username: String) = accountDefinitions.getByAccount(username)?.accountName ?: username
 
     private fun updateLastLogin(player: Player, client: Client) {
-        // The client counts days from 27 February 2002
-        player["last_login_day"] = TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis()).toInt() - 11745
+        player["last_login_day"] = day(LocalDate.now(ZoneOffset.UTC))
         player["last_login_address"] = client.address
     }
+
+    /**
+     * The client counts days from 27 February 2002
+     */
+    private fun day(date: LocalDate) = date.toEpochDay().toInt() - 11745
 
     private fun ipv4(address: String): Int {
         val parts = address.split('.').map { it.toIntOrNull() ?: return 0 }
@@ -523,7 +544,7 @@ class PlayerAccountLoader(
                 return@withContext
             }
             logger.info { "${if (viewport) "Player" else "Bot"} logged in ${player.accountName} index ${player.index}." }
-            client.login(player.name, player.index, player.rights.ordinal, member = World.members, membersWorld = World.members)
+            client.login(player.name, player.index, player.rights.ordinal, member = World.members, membersWorld = World.members, quickChatWorld = Settings["world.quickChat", false])
             accounts.spawn(player, client)
             AuditLog.event(player, "connected", player.tile)
         }

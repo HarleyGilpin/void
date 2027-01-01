@@ -13,8 +13,12 @@ import world.gregs.voidps.network.login.protocol.encode.WorldListing
 fun worldList(): List<WorldListing> = listOf(
     WorldListing(
         id = Settings.world,
-        flags = (if (World.members) WorldFlag.MEMBERS else 0) or (if (Settings["world.bounty", false]) WorldFlag.BOUNTY else 0),
-        activity = Settings["world.activity", ""],
+        flags = (if (World.members) WorldFlag.MEMBERS else 0) or
+            (if (Settings["world.quickChat", false]) WorldFlag.QUICK_CHAT else 0) or
+            (if (Settings["world.lootShare", true]) WorldFlag.LOOT_SHARE else 0) or
+            (if (Settings["world.pvp", false]) WorldFlag.PVP else 0) or
+            (if (Settings["world.bounty", false]) WorldFlag.BOUNTY else 0),
+        activity = Settings["world.activity", "Trade"],
         address = Settings["world.address", ""],
         // By index as the web server lists worlds too, while players come and go on the game thread
         players = (1 until MAX_PLAYERS).count { Players.indexed(it)?.contains("bot") == false },
