@@ -16,12 +16,14 @@ import world.gregs.voidps.network.login.protocol.writeText
 object WorldFlag {
     const val MEMBERS = 0x1
     const val PVP = 0x4
+    const val LOOT_SHARE = 0x8
     const val BOUNTY = 0x20
 }
 
 /**
  * @param flags [WorldFlag]s
  * @param address host players connect to, with an optional `:port`
+ * @param players or [OFFLINE]
  */
 data class WorldListing(
     val id: Int,
@@ -31,7 +33,15 @@ data class WorldListing(
     val players: Int = 0,
     val country: Int = 0,
     val location: String = "",
-)
+) {
+    val online: Boolean
+        get() = players != OFFLINE
+
+    companion object {
+        /** Shown as such by the client */
+        const val OFFLINE = -1
+    }
+}
 
 /**
  * Sends the list of worlds.
